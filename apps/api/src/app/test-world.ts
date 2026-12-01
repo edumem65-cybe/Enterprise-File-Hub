@@ -12,6 +12,9 @@ export class FakeStorage implements StoragePort {
   async remove(stage: Stage, key: string): Promise<void> {
     this.calls.push(['remove', stage, key]);
   }
+  async copy(stage: Stage, fromKey: string, toKey: string): Promise<void> {
+    this.calls.push(['copy', stage, fromKey, toKey]);
+  }
 }
 
 export const PE_HEADER_FOR_TESTS: Uint8Array = (() => {
