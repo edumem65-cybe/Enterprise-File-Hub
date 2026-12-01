@@ -12,18 +12,24 @@ import type { Deps, UploadSessionRecord, UserRecord } from './ports.ts';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; code: string; errors?: FieldError[] };
 
-function fail(code: string, errors?: FieldError[]): { ok: false; code: string; errors?: FieldError[] } {
+export function fail(code: string, errors?: FieldError[]): { ok: false; code: string; errors?: FieldError[] } {
   return errors === undefined ? { ok: false, code } : { ok: false, code, errors };
 }
 
-async function activeActor(deps: Deps, id: string): Promise<UserRecord | undefined> {
+export async function activeActor(deps: Deps, id: string): Promise<UserRecord | undefined> {
   const u = await deps.repo.getUser(id);
   return u !== undefined && u.status === 'active' ? u : undefined;
 }
 
 // ---------------------------------------------------------------- users
 
-export async function createUser(deps: Deps, actorId: string, raw: Record<string, string | undefined>, parentId?: string): Promise<Result<{ userId: string }>> {
+export async function createUser(
+  deps: Deps,
+  actorId: string,
+  raw: Record<string, string | undefined>,
+  parentId?: string,
+  options?: { passwordHash?: string },
+): Promise<Result<{ userId: string }>> {
   const { repo, now } = deps;
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
@@ -54,7 +60,7 @@ export async function createUser(deps: Deps, actorId: string, raw: Record<string
     orgUnit: v.value.orgUnit,
     quotaBytes: v.value.quotaBytes,
     maxFiles: v.value.maxFiles,
-    passwordHash: null,
+    passwordHash: options?.passwordHash ?? null,
     mustChangePassword: true,
     failedLoginCount: 0,
     lockedUntil: null,
@@ -139,11 +145,23 @@ async function closeSession(deps: Deps, s: UploadSessionRecord, state: UploadSes
   await deps.repo.updateUpload({ ...s, state });
 }
 
+// Thrown by the byte-writing callback to reject a chunk with a specific code (e.g. a checksum mismatch).
+export class ChunkRejected extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
+// `write` stores the bytes (after the headers were validated) and must leave the file untouched on failure.
+// The offset in the database only moves forward once the bytes are safely on disk.
 export async function receiveChunk(
   deps: Deps,
   actorId: string,
   sessionId: string,
   headers: { contentType: string | undefined; uploadOffset: string | undefined; contentLength: string | undefined },
+  write?: (session: UploadSessionRecord) => Promise<void>,
 ): Promise<Result<{ offset: bigint }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
@@ -157,8 +175,23 @@ export async function receiveChunk(
   if (next === null) return fail('invalid_state');
   const guard = validatePatch({ ...headers, sessionOffset: s.offset, expectedSize: s.expectedSize, maxChunkBytes: deps.config.maxChunkBytes });
   if (!guard.ok) return fail(guard.code);
+  if (write !== undefined) {
+    try {
+      await write(s);
+    } catch (err) {
+      return fail(err instanceof ChunkRejected ? err.code : 'write_failed');
+    }
+  }
   await deps.repo.updateUpload({ ...s, state: next, offset: guard.value.newOffset });
   return { ok: true, value: { offset: guard.value.newOffset } };
+}
+
+// Used by the maintenance loop: an open session past its deadline gives its quota back and its partial file is removed.
+export async function expireUpload(deps: Deps, s: UploadSessionRecord): Promise<boolean> {
+  if (!isUploadExpired(s.expiresAt, deps.now(), s.state)) return false;
+  await closeSession(deps, s, 'expired');
+  await deps.repo.audit({ at: deps.now(), actorId: null, action: 'upload.expire', resourceType: 'upload', resourceId: s.id, outcome: 'success' });
+  return true;
 }
 
 export async function cancelUpload(deps: Deps, actorId: string, sessionId: string): Promise<Result<null>> {
@@ -260,6 +293,11 @@ export async function completeScan(deps: Deps, versionId: string, result: ScanRe
   await repo.transaction(async () => {
     await repo.updateVersion({ ...version, scanState, rejectReason: decision.rejectReason ?? 'scan_failed' });
     await repo.releaseReservation(session.userId, version.sizeBytes, files);
+    // A new file that never had a clean version would stay 'pending' for ever: move it to the trash, where the owner can purge it.
+    if (file.status === 'pending') {
+      await repo.updateFile({ ...file, status: 'trashed' });
+      await repo.trashFile(file.id, deps.now());
+    }
   });
   if (decision.alert) {
     const kind = result.kind === 'infected' ? 'scan_infected' : result.kind === 'limit' ? 'scan_limit' : 'scan_failed';
