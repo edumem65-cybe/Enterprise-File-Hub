@@ -1,3 +1,4 @@
+import type { UserScope } from '../policy/access-policy.ts';
 import type { ContentPermission, UserRef } from '../policy/types.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { QuotaProfile } from '../users/user-input.ts';
@@ -84,6 +85,102 @@ export interface ScanJob {
   delayMs: number;
 }
 
+
+export interface SessionRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  csrfSecret: string;
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+  revokedAt: number | null;
+}
+
+export interface OrgUnitRecord {
+  id: string;
+  name: string;
+}
+
+export interface QuotaProfileRecord {
+  name: string;
+  quotaBytes: bigint;
+  maxFiles: number;
+}
+
+export interface FolderFull {
+  id: string;
+  parentId: string | null;
+  ownerId: string;
+  name: string;
+  pathIds: string; // '/rootId/childId/'
+}
+
+export interface FileListItem {
+  id: string;
+  name: string;
+  ownerId: string;
+  folderId: string;
+  status: FileRecord['status'];
+  currentVersionId: string | null;
+  sizeBytes: bigint | null;
+  scanState: ScanState | null;
+  versionCount: number;
+  updatedAt: number;
+}
+
+export interface TrashItem {
+  fileId: string;
+  name: string;
+  ownerId: string;
+  trashedAt: number;
+  sizeBytes: bigint;
+}
+
+export interface ShareRecord {
+  id: string;
+  resourceType: 'file' | 'folder';
+  resourceId: string;
+  principalId: string; // a user; groups are not used in v1
+  permissions: ContentPermission[];
+  expiresAt: number | null;
+  revokedAt: number | null;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface AuditRow {
+  id: string;
+  at: number;
+  actorId: string | null;
+  action: string;
+  resourceType: string | null;
+  resourceId: string | null;
+  outcome: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface QuarantineItem {
+  versionId: string;
+  fileId: string;
+  fileName: string;
+  ownerId: string;
+  scanState: ScanState;
+  rejectReason: string | null;
+  sizeBytes: bigint;
+}
+
+export interface MetricsSnapshot {
+  openUploads: number;
+  queuedScanJobs: number;
+  quarantinedVersions: number;
+  rejectedVersions: number;
+  failedVersions: number;
+  activeUsers: number;
+  activeFiles: number;
+  usedBytes: bigint;
+}
+
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
   getUser(id: string): Promise<UserRecord | undefined>;
@@ -118,11 +215,66 @@ export interface Repo {
   alert(a: AlertEvent): Promise<void>;
   enqueueScan(job: ScanJob): Promise<void>;
   transaction<T>(fn: () => Promise<T>): Promise<T>;
+
+  // sessions
+  createSession(s: SessionRecord): Promise<void>;
+  getSessionByTokenHash(hash: string): Promise<SessionRecord | undefined>;
+  touchSession(id: string, at: number): Promise<void>;
+  revokeSession(id: string, at: number): Promise<void>;
+  revokeUserSessions(userId: string, exceptSessionId: string | null, at: number): Promise<void>;
+
+  // users, organisation, quota profiles
+  listUsers(scope: UserScope, q: string | undefined, limit: number, offset: number): Promise<UserRecord[]>;
+  listManagedUserIds(managerId: string): Promise<string[]>;
+  listOrgUnits(): Promise<OrgUnitRecord[]>;
+  insertOrgUnit(o: OrgUnitRecord): Promise<void>;
+  listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
+  upsertQuotaProfile(p: QuotaProfileRecord): Promise<void>;
+
+  // folders
+  insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
+  getFolderFull(id: string): Promise<FolderFull | undefined>;
+  listChildFolders(parentId: string | null, ownerId: string): Promise<FolderFull[]>;
+  renameFolder(id: string, name: string): Promise<void>;
+  moveFolder(id: string, newParentId: string | null): Promise<void>;
+  countFolderContents(id: string): Promise<number>;
+  deleteFolder(id: string): Promise<void>;
+
+  // files, versions, trash
+  listFiles(folderId: string): Promise<FileListItem[]>;
+  searchFiles(ownerIds: string[] | null, q: string, limit: number): Promise<FileListItem[]>;
+  listVersions(fileId: string): Promise<VersionRecord[]>;
+  trashFile(id: string, at: number): Promise<void>;
+  restoreFile(id: string): Promise<void>;
+  listTrash(ownerIds: string[] | null): Promise<TrashItem[]>;
+  // Deletes rows, gives the quota back to whoever was charged, and returns the blob keys to remove from storage.
+  purgeFile(id: string): Promise<{ blobKeys: string[] }>;
+  listPurgeableTrash(trashedBefore: number, limit: number): Promise<string[]>;
+
+  // shares
+  insertShare(s: ShareRecord): Promise<void>;
+  getShare(id: string): Promise<ShareRecord | undefined>;
+  listShares(resourceType: 'file' | 'folder', resourceId: string): Promise<ShareRecord[]>;
+  revokeShare(id: string, at: number): Promise<void>;
+
+  // audit, quarantine, metrics
+  listAudit(actorIds: string[] | null, limit: number, beforeId: string | null): Promise<AuditRow[]>;
+  listQuarantine(ownerIds: string[] | null, limit: number): Promise<QuarantineItem[]>;
+  metrics(): Promise<MetricsSnapshot>;
+
+  // queue and maintenance (a database-backed queue: claimed jobs are leased and re-appear if the worker dies)
+  claimScanJobs(limit: number, now: number, leaseMs: number): Promise<{ id: string; job: ScanJob }[]>;
+  completeScanJob(id: string): Promise<void>;
+  listUploadsForUser(userId: string): Promise<UploadSessionRecord[]>;
+  listExpiredUploads(now: number, limit: number): Promise<UploadSessionRecord[]>;
+  listCompleteUploads(limit: number): Promise<UploadSessionRecord[]>;
 }
 
 export interface StoragePort {
   promote(from: Stage, to: Stage, key: string): Promise<void>;
   remove(stage: Stage, key: string): Promise<void>;
+  // Atomic copy within one stage (used to restore an old version as a new one).
+  copy(stage: Stage, fromKey: string, toKey: string): Promise<void>;
 }
 
 export interface Config {
