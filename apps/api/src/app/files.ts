@@ -1,0 +1,391 @@
+import { decideContentAccess, isInUserScope, canShareWith } from '../policy/access-policy.ts';
+import { sanitizeFileName } from '../policy/file-policy.ts';
+import type { ContentPermission } from '../policy/types.ts';
+import { newBlobKey, STAGES } from '../storage/paths.ts';
+import type {
+  AuditRow,
+  Deps,
+  FileListItem,
+  FileRecord,
+  FolderFull,
+  QuarantineItem,
+  ShareRecord,
+  TrashItem,
+  UploadSessionRecord,
+  UserRecord,
+  VersionRecord,
+} from './ports.ts';
+import { activeActor, fail } from './use-cases.ts';
+import type { Result } from './use-cases.ts';
+
+// ---------------------------------------------------------------- helpers
+
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string }).code === '23505';
+}
+
+// Who the actor may look at: everyone (super admin), themselves and the users they manage, or only themselves.
+export async function scopeOwnerIds(deps: Deps, actor: UserRecord): Promise<string[] | null> {
+  if (actor.role === 'super_admin') return null;
+  if (actor.role === 'region_manager') return [actor.id, ...(await deps.repo.listManagedUserIds(actor.id))];
+  return [actor.id];
+}
+
+async function folderAccess(deps: Deps, actor: UserRecord, folderId: string, permission: ContentPermission): Promise<{ folder: FolderFull; owner: UserRecord; admin: boolean } | undefined> {
+  const folder = await deps.repo.getFolderFull(folderId);
+  const owner = folder === undefined ? undefined : await deps.repo.getUser(folder.ownerId);
+  if (folder === undefined || owner === undefined) return undefined;
+  const d = decideContentAccess({ actor, owner, permission, aclPermissions: await deps.repo.folderPermissions(actor.id, folderId) });
+  return d.allowed ? { folder, owner, admin: d.via === 'admin_scope' } : undefined;
+}
+
+async function fileAccess(deps: Deps, actor: UserRecord, fileId: string, permission: ContentPermission): Promise<{ file: FileRecord; owner: UserRecord; admin: boolean } | undefined> {
+  const file = await deps.repo.getFile(fileId);
+  const owner = file === undefined ? undefined : await deps.repo.getUser(file.ownerId);
+  if (file === undefined || owner === undefined) return undefined;
+  const d = decideContentAccess({
+    actor,
+    owner,
+    permission,
+    aclPermissions: await deps.repo.folderPermissions(actor.id, file.folderId),
+    sharePermissions: await deps.repo.sharePermissions(actor.id, file.id),
+  });
+  return d.allowed ? { file, owner, admin: d.via === 'admin_scope' } : undefined;
+}
+
+async function auditAdmin(deps: Deps, actor: UserRecord, admin: boolean, resourceType: string, resourceId: string): Promise<void> {
+  if (admin) await deps.repo.audit({ at: deps.now(), actorId: actor.id, action: 'admin_content_access', resourceType, resourceId, outcome: 'success' });
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+// ---------------------------------------------------------------- folders
+
+export interface BrowseResult {
+  folder: FolderFull | null;
+  breadcrumb: { id: string; name: string }[];
+  folders: FolderFull[];
+  files: FileListItem[];
+}
+
+// folderId = null lists the root folders of `ownerId` (default: the actor). A manager may list a user's roots.
+export async function browse(deps: Deps, actorId: string, folderId: string | null, ownerId?: string): Promise<Result<BrowseResult>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (folderId === null) {
+    const target = ownerId === undefined ? actor : await deps.repo.getUser(ownerId);
+    if (target === undefined) return fail('not_found');
+    if (target.id !== actor.id) {
+      if (!isInUserScope(actor, target)) return fail('not_found');
+      await deps.repo.audit({ at: deps.now(), actorId, action: 'admin_content_access', resourceType: 'user', resourceId: target.id, outcome: 'success' });
+    }
+    return { ok: true, value: { folder: null, breadcrumb: [], folders: await deps.repo.listChildFolders(null, target.id), files: [] } };
+  }
+  const acc = await folderAccess(deps, actor, folderId, 'VIEW');
+  if (acc === undefined) return fail('not_found');
+  await auditAdmin(deps, actor, acc.admin, 'folder', folderId);
+  const crumbs: { id: string; name: string }[] = [];
+  for (const id of acc.folder.pathIds.split('/').filter(Boolean)) {
+    const f = await deps.repo.getFolderFull(id);
+    if (f !== undefined) crumbs.push({ id: f.id, name: f.name });
+  }
+  return {
+    ok: true,
+    value: {
+      folder: acc.folder,
+      breadcrumb: crumbs,
+      folders: await deps.repo.listChildFolders(folderId, acc.folder.ownerId),
+      files: await deps.repo.listFiles(folderId),
+    },
+  };
+}
+
+export async function createFolder(deps: Deps, actorId: string, parentId: string | null, rawName: string): Promise<Result<{ folderId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const name = sanitizeFileName(rawName);
+  if (name === null) return fail('invalid_name');
+  let ownerId = actor.id;
+  if (parentId !== null) {
+    const acc = await folderAccess(deps, actor, parentId, 'UPLOAD');
+    if (acc === undefined) return fail('not_found');
+    ownerId = acc.owner.id; // one owner per tree, so quota and visibility stay simple
+  }
+  const siblings = await deps.repo.listChildFolders(parentId, ownerId);
+  if (siblings.some((f) => sameName(f.name, name))) return fail('name_taken');
+  const id = deps.newId();
+  try {
+    await deps.repo.insertFolder({ id, parentId, ownerId, name });
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.create', resourceType: 'folder', resourceId: id, outcome: 'success' });
+  return { ok: true, value: { folderId: id } };
+}
+
+export async function renameFolder(deps: Deps, actorId: string, folderId: string, rawName: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const name = sanitizeFileName(rawName);
+  if (name === null) return fail('invalid_name');
+  const acc = await folderAccess(deps, actor, folderId, 'EDIT_METADATA');
+  if (acc === undefined) return fail('not_found');
+  const siblings = await deps.repo.listChildFolders(acc.folder.parentId, acc.folder.ownerId);
+  if (siblings.some((f) => f.id !== folderId && sameName(f.name, name))) return fail('name_taken');
+  try {
+    await deps.repo.renameFolder(folderId, name);
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.rename', resourceType: 'folder', resourceId: folderId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function moveFolder(deps: Deps, actorId: string, folderId: string, newParentId: string | null): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await folderAccess(deps, actor, folderId, 'EDIT_METADATA');
+  if (acc === undefined) return fail('not_found');
+  if (newParentId !== null) {
+    const target = await folderAccess(deps, actor, newParentId, 'UPLOAD');
+    if (target === undefined) return fail('not_found');
+    if (target.folder.ownerId !== acc.folder.ownerId) return fail('cross_owner_move');
+    if (newParentId === folderId || target.folder.pathIds.startsWith(acc.folder.pathIds)) return fail('invalid_target'); // into itself or a descendant
+  } else if (acc.folder.ownerId !== actor.id) {
+    return fail('cross_owner_move');
+  }
+  const siblings = await deps.repo.listChildFolders(newParentId, acc.folder.ownerId);
+  if (siblings.some((f) => f.id !== folderId && sameName(f.name, acc.folder.name))) return fail('name_taken');
+  await deps.repo.moveFolder(folderId, newParentId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.move', resourceType: 'folder', resourceId: folderId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function deleteFolder(deps: Deps, actorId: string, folderId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await folderAccess(deps, actor, folderId, 'DELETE');
+  if (acc === undefined) return fail('not_found');
+  if ((await deps.repo.countFolderContents(folderId)) > 0) return fail('not_empty'); // empty folders only; files go to the trash first
+  await deps.repo.deleteFolder(folderId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.delete', resourceType: 'folder', resourceId: folderId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+// ---------------------------------------------------------------- files
+
+export async function renameFile(deps: Deps, actorId: string, fileId: string, rawName: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const name = sanitizeFileName(rawName);
+  if (name === null) return fail('invalid_name');
+  const acc = await fileAccess(deps, actor, fileId, 'EDIT_METADATA');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const siblings = await deps.repo.listFiles(acc.file.folderId);
+  if (siblings.some((f) => f.id !== fileId && sameName(f.name, name))) return fail('name_taken');
+  try {
+    await deps.repo.updateFile({ ...acc.file, name });
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.rename', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function trashFile(deps: Deps, actorId: string, fileId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'DELETE');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  await deps.repo.trashFile(fileId, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.trash', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function restoreFile(deps: Deps, actorId: string, fileId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'DELETE');
+  if (acc === undefined || acc.file.status !== 'trashed') return fail('not_found');
+  const siblings = await deps.repo.listFiles(acc.file.folderId);
+  if (siblings.some((f) => sameName(f.name, acc.file.name))) return fail('name_taken'); // someone created a file with this name meanwhile
+  try {
+    await deps.repo.restoreFile(fileId);
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.restore', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+// Permanent deletion: rows go first (in one transaction, which also returns the quota), then the bytes.
+// A crash in between leaves orphan blobs, which the reconcile job removes; it never leaves rows without bytes.
+export async function purgeFile(deps: Deps, actorId: string | null, fileId: string, reason: string): Promise<Result<null>> {
+  const file = await deps.repo.getFile(fileId);
+  if (file === undefined || file.status !== 'trashed') return fail('not_found');
+  if (actorId !== null) {
+    const actor = await activeActor(deps, actorId);
+    if (actor === undefined) return fail('unauthorized');
+    const acc = await fileAccess(deps, actor, fileId, 'DELETE');
+    if (acc === undefined) return fail('not_found');
+    await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  }
+  const { blobKeys } = await deps.repo.purgeFile(fileId);
+  for (const key of blobKeys) for (const stage of STAGES) await deps.storage.remove(stage, key);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.purge', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { reason, versions: blobKeys.length } });
+  return { ok: true, value: null };
+}
+
+export async function listTrash(deps: Deps, actorId: string): Promise<Result<TrashItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  return { ok: true, value: await deps.repo.listTrash(await scopeOwnerIds(deps, actor)) };
+}
+
+export async function searchFiles(deps: Deps, actorId: string, q: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (q.trim().length < 2) return fail('query_too_short');
+  return { ok: true, value: await deps.repo.searchFiles(await scopeOwnerIds(deps, actor), q.trim(), 50) };
+}
+
+// ---------------------------------------------------------------- versions
+
+export async function listVersions(deps: Deps, actorId: string, fileId: string): Promise<Result<VersionRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'VIEW');
+  if (acc === undefined) return fail('not_found');
+  await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  return { ok: true, value: await deps.repo.listVersions(fileId) };
+}
+
+// Restoring creates a NEW version (history is never rewritten). The bytes were already scanned and hashed, so the copy is
+// clean at once; it still costs quota like any other version.
+export async function restoreVersion(deps: Deps, actorId: string, fileId: string, versionId: string): Promise<Result<{ versionId: string }>> {
+  const { repo, storage } = deps;
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'MANAGE_VERSIONS');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const old = await repo.getVersion(versionId);
+  if (old === undefined || old.fileId !== fileId) return fail('not_found');
+  if (old.scanState !== 'clean') return fail('not_available');
+  if (acc.file.currentVersionId === old.id) return fail('already_current');
+
+  const reserved = await repo.reserveQuota(actorId, old.sizeBytes, 0);
+  if (!reserved.ok) return fail(reserved.reason);
+  const newKey = newBlobKey();
+  try {
+    await storage.copy('blobs', old.blobKey, newKey);
+  } catch (err) {
+    await repo.releaseReservation(actorId, old.sizeBytes, 0);
+    throw err;
+  }
+  const newId = deps.newId();
+  await repo.transaction(async () => {
+    await repo.insertVersion({ ...old, id: newId, versionNo: await repo.nextVersionNo(fileId), blobKey: newKey, scanState: 'clean', rejectReason: null, createdBy: actorId });
+    await repo.updateFile({ ...acc.file, currentVersionId: newId });
+    await repo.commitReservation(actorId, old.sizeBytes, 0);
+  });
+  await repo.audit({ at: deps.now(), actorId, action: 'version.restore', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { from: versionId } });
+  return { ok: true, value: { versionId: newId } };
+}
+
+// ---------------------------------------------------------------- shares
+
+export const SHAREABLE: readonly ContentPermission[] = ['VIEW', 'DOWNLOAD'];
+
+export async function createShare(
+  deps: Deps,
+  actorId: string,
+  input: { fileId: string; targetUserId: string; permissions: string[]; expiresAt: number | null },
+): Promise<Result<{ shareId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, input.fileId, 'SHARE');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const target = await deps.repo.getUser(input.targetUserId);
+  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const perms = [...new Set(input.permissions)] as ContentPermission[];
+  if (perms.length === 0 || perms.some((p) => !SHAREABLE.includes(p))) return fail('invalid_permissions');
+  if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
+  const share: ShareRecord = {
+    id: deps.newId(), resourceType: 'file', resourceId: input.fileId, principalId: target.id, permissions: perms,
+    expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now(),
+  };
+  await deps.repo.insertShare(share);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.create', resourceType: 'file', resourceId: input.fileId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  return { ok: true, value: { shareId: share.id } };
+}
+
+export async function listShares(deps: Deps, actorId: string, fileId: string): Promise<Result<ShareRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'SHARE');
+  if (acc === undefined) return fail('not_found');
+  return { ok: true, value: await deps.repo.listShares('file', fileId) };
+}
+
+export async function revokeShare(deps: Deps, actorId: string, shareId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const share = await deps.repo.getShare(shareId);
+  if (share === undefined || share.revokedAt !== null) return fail('not_found');
+  const acc = await fileAccess(deps, actor, share.resourceId, 'SHARE');
+  if (acc === undefined) return fail('not_found');
+  await deps.repo.revokeShare(shareId, deps.now()); // takes effect immediately: shares are read on every access
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.revoke', resourceType: 'file', resourceId: share.resourceId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+// ---------------------------------------------------------------- uploads, audit, quarantine
+
+export async function listMyUploads(deps: Deps, actorId: string): Promise<Result<UploadSessionRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  return { ok: true, value: await deps.repo.listUploadsForUser(actorId) };
+}
+
+export interface UploadStatus {
+  sessionId: string;
+  state: UploadSessionRecord['state'];
+  offset: bigint;
+  size: bigint;
+  fileName: string;
+  versionId: string | null;
+  scanState: VersionRecord['scanState'] | null;
+  rejectReason: string | null;
+}
+
+export async function uploadStatus(deps: Deps, actorId: string, sessionId: string): Promise<Result<UploadStatus>> {
+  const s = await deps.repo.getUpload(sessionId);
+  if (s === undefined || s.userId !== actorId) return fail('not_found');
+  const v = s.versionId === null ? undefined : await deps.repo.getVersion(s.versionId);
+  return {
+    ok: true,
+    value: { sessionId: s.id, state: s.state, offset: s.offset, size: s.expectedSize, fileName: s.originalName, versionId: s.versionId, scanState: v?.scanState ?? null, rejectReason: v?.rejectReason ?? null },
+  };
+}
+
+export async function listAudit(deps: Deps, actorId: string, limit: number, beforeId: string | null): Promise<Result<AuditRow[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  return { ok: true, value: await deps.repo.listAudit(await scopeOwnerIds(deps, actor), Math.min(limit, 200), beforeId) };
+}
+
+// Metadata only: a quarantined file is never downloadable, not even by managers (ADR-0004).
+export async function listQuarantine(deps: Deps, actorId: string): Promise<Result<QuarantineItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  return { ok: true, value: await deps.repo.listQuarantine(await scopeOwnerIds(deps, actor), 200) };
+}
