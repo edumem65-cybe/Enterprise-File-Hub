@@ -61,3 +61,22 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:ci@localhost:5432/filehub
         run: node --test "src/**/*.integration.test.ts"
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm install --no-audit --no-fund
+      - name: Frontend typecheck
+        working-directory: apps/web
+        run: npm run typecheck
+      - name: Build Next.js frontend
+        working-directory: apps/web
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:8080
+        run: npm run build

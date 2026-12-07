@@ -2,14 +2,14 @@
 
 سامانه آپلود و مدیریت فایل سازمانی: آپلود قابل ادامه (tus)، قرنطینه و اسکن امنیتی، کنترل دسترسی سازمانی، نسخه‌بندی، اشتراک‌گذاری، Audit و نگهداری کنترل‌شده.
 
-> **وضعیت:** هسته Backend در `main` ادغام شده است. مرحله تثبیت Backend با CI موفق تکمیل شده؛ تکمیل امنیت، MIME/Archive scanning، Legal Hold و retention روی شاخه `phase-2-security-retention` در حال انجام است. رابط کاربری و استقرار Production هنوز آماده نیستند.
+ > **وضعیت:** هسته Backend و سخت‌سازی امنیت/Retention در `main` ادغام شده‌اند. رابط وب Next.js فارسی در شاخه `phase-3-frontend-integration` پیاده‌سازی و به API واقعی متصل شده است؛ تا تکمیل CI و ادغام PR، نسخه رسمی `main` همچنان بدون این رابط است. استقرار Production و آزمون بازیابی هنوز نیازمند کار جداگانه‌اند.
 
 ## ساختار مخزن
 
 | مسیر | وضعیت |
 |---|---|
 | `apps/api` | Node.js + TypeScript، HTTP server/Router داخلی، Auth، مدیریت کاربران، فایل، tus، دانلود، اسکن، Audit و retention |
-| `apps/web` | رابط Next.js برنامه‌ریزی شده؛ UI هنوز ساخته نشده |
+| `apps/web` | Next.js App Router، RTL فارسی، نشست، مرور فایل، آپلود tus، نسخه‌ها، اشتراک، سطل زباله و پنل مدیر |
 | `apps/worker` | Worker مستقل برنامه‌ریزی شده؛ فعلاً jobها در API و outbox PostgreSQL اجرا می‌شوند |
 | `packages/contracts` | قراردادهای مشترک |
 | `infra/compose` | Docker Compose توسعه |
