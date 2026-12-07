@@ -533,7 +533,7 @@ export class PostgresRepo implements Repo {
       WHERE f.status='trashed' AND f.deleted_at<=to_timestamp($1::bigint/1000.0)-(COALESCE(rp.trash_days,30)*interval '1 day') AND NOT f.legal_hold
         AND NOT COALESCE(rp.permanent_delete_admin_only,false)
         AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.file_id=f.id AND v.immutable_until>now())
-      ORDER BY f.deleted_at LIMIT $2`,[trashedBefore,limit]);return r.rows.map(x=>str(x.id));
+      ORDER BY f.deleted_at LIMIT $2`,[now,limit]);return r.rows.map(x=>str(x.id));
   }
 
   // ---- shares
