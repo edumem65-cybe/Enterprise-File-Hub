@@ -576,7 +576,7 @@ export class PostgresRepo implements Repo {
       (SELECT count(*) FROM users WHERE status='active')::int AS active_users,
       (SELECT count(*) FROM files WHERE status='active')::int AS active_files,
       (SELECT COALESCE(sum(used_bytes),0)::bigint FROM user_usage) AS used_bytes`);
-    const x=r.rows[0];return {openUploads:Number(x.open_uploads),queuedScanJobs:Number(x.queued_scan_jobs),quarantinedVersions:Number(x.quarantined_versions),
+    const x=r.rows[0];if(x===undefined)throw new Error('metrics query returned no row');return {openUploads:Number(x.open_uploads),queuedScanJobs:Number(x.queued_scan_jobs),quarantinedVersions:Number(x.quarantined_versions),
       rejectedVersions:Number(x.rejected_versions),failedVersions:Number(x.failed_versions),activeUsers:Number(x.active_users),activeFiles:Number(x.active_files),usedBytes:big(x.used_bytes)};
   }
 
