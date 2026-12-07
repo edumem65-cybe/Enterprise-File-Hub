@@ -62,6 +62,7 @@ export interface VersionRecord {
   rejectReason: string | null;
   createdBy: string;
   detectedMime?: string | null;
+  createdAt?: number;
 }
 
 export interface AuditEvent {
