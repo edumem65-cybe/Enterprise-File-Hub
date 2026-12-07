@@ -31,13 +31,15 @@ export type ScanResult =
   | { kind: 'error' }
   | { kind: 'timeout' }
   | { kind: 'limit' }
-  | { kind: 'integrity_mismatch' }; // the bytes on disk differ from the bytes that were uploaded
+  | { kind: 'integrity_mismatch' }
+  | { kind: 'archive_limit' }
+  | { kind: 'archive_policy_violation' }; // bounded archive inspection rejects unsafe or excessive archives
 
 export interface ScanDecision {
   scanState: 'clean' | 'rejected' | 'failed' | 'quarantined';
   retry: boolean;
   retryDelayMs: number;
-  rejectReason: 'infected' | 'scan_limit' | 'integrity_mismatch' | null;
+  rejectReason: 'infected' | 'scan_limit' | 'integrity_mismatch' | 'archive_limit' | 'archive_policy_violation' | null;
   alert: boolean; // notify super admin and the owner's region manager
 }
 
@@ -54,6 +56,10 @@ export function decideScanOutcome(result: ScanResult, attempt: number, maxAttemp
       return { scanState: 'rejected', retry: false, retryDelayMs: 0, rejectReason: 'scan_limit', alert: true };
     case 'integrity_mismatch':
       return { scanState: 'rejected', retry: false, retryDelayMs: 0, rejectReason: 'integrity_mismatch', alert: true };
+    case 'archive_limit':
+      return { scanState: 'rejected', retry: false, retryDelayMs: 0, rejectReason: 'archive_limit', alert: true };
+    case 'archive_policy_violation':
+      return { scanState: 'rejected', retry: false, retryDelayMs: 0, rejectReason: 'archive_policy_violation', alert: true };
     default:
       if (attempt < maxAttempts) {
         const delay = Math.min(30_000 * 2 ** (attempt - 1), 600_000);
