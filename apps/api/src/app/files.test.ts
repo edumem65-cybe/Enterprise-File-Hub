@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './test-world.ts';
+import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
+import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, trashFile } from './files.ts';
+
+const CT='application/offset+octet-stream';
+
+async function makeCleanFile(w:Awaited<ReturnType<typeof setup>>):Promise<string>{
+  const started=await startUpload(w.deps,w.userA1,{folderId:'f-uA1',fileName:'contract.pdf',uploadLength:'10'});
+  assert.ok(started.ok);
+  const sent=await receiveChunk(w.deps,w.userA1,started.value.sessionId,{contentType:CT,uploadOffset:'0',contentLength:'10'});
+  assert.ok(sent.ok);
+  const finalized=await finalizeUpload(w.deps,w.userA1,started.value.sessionId,{finalizeKey:'finish',sha256:'a'.repeat(64),header:new TextEncoder().encode('%PDF-1.7')});
+  assert.ok(finalized.ok);
+  const scanned=await completeScan(w.deps,finalized.value.versionId,{kind:'clean'},1);
+  assert.ok(scanned.ok);
+  return (await w.repo.getVersion(finalized.value.versionId))!.fileId;
+}
+
+test('legal hold prevents permanent deletion until a separately audited release',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  assert.ok((await trashFile(w.deps,w.userA1,fileId)).ok);
+  assert.ok((await setLegalHold(w.deps,w.admin,fileId,true,'court preservation order')).ok);
+  const blocked=await purgeFile(w.deps,w.admin,fileId,'requested cleanup');
+  assert.deepEqual(blocked,{ok:false,code:'legal_hold'});
+  assert.ok((await setLegalHold(w.deps,w.admin,fileId,false,'counsel confirms release')).ok);
+  assert.ok((await purgeFile(w.deps,w.admin,fileId,'approved final purge')).ok);
+  assert.equal(await w.repo.getFile(fileId),undefined);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.legal_hold.enable'));
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.legal_hold.release'));
+});
+
+test('admin-only retention requires super admin and a documented purge reason',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  assert.ok((await trashFile(w.deps,w.userA1,fileId)).ok);
+  assert.ok((await saveRetentionPolicy(w.deps,w.admin,{name:'protected',trashDays:0,oldVersionDays:0,minVersionsKept:1,permanentDeleteAdminOnly:true,isDefault:false})).ok);
+  assert.ok((await setRetentionPolicy(w.deps,w.admin,fileId,'protected')).ok);
+  assert.deepEqual(await purgeFile(w.deps,w.userA1,fileId,'owner request'),{ok:false,code:'admin_required'});
+  assert.deepEqual(await purgeFile(w.deps,w.admin,fileId,'no'),{ok:false,code:'purge_reason_required'});
+  assert.ok((await purgeFile(w.deps,w.admin,fileId,'approved by records manager')).ok);
+});
