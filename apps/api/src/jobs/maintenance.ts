@@ -44,8 +44,8 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
   });
 
   every('trash', 3_600_000, async () => {
-    const before = deps.now() - app.config.trashRetentionDays * 86_400_000;
-    for (const id of await deps.repo.listPurgeableTrash(before, 50)) await purgeFile(deps, null, id, 'retention');
+    const now = deps.now();
+    for (const id of await deps.repo.listPurgeableTrash(now, 50)) await purgeFile(deps, null, id, 'retention');
   });
 
   every('old-versions', 3_600_000, async () => {
