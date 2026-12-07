@@ -301,7 +301,7 @@ export class MemoryRepo implements Repo {
       for(const v of versions.slice(g.minVersionsKept)){
         if(v.id===file.currentVersionId)continue;
         const createdAt=v.createdAt??0;
-        if(createdAt===0||now-createdAt<g.oldVersionDays*86_400_000)continue;
+        if(createdAt===0||now-createdAt<g.oldVersionDays*86_400_000||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>now))continue;
         out.push(v.id);if(out.length>=limit)return out;
       }
     }
@@ -310,12 +310,17 @@ export class MemoryRepo implements Repo {
   async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
     const v=this.versions.get(id);if(!v)return null;
     const f=this.files.get(v.fileId);if(!f||f.currentVersionId===id)return null;
-    const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly))return null;
+    const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly)||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>Date.now()))return null;
     const siblings=[...this.versions.values()].filter(x=>x.fileId===f.id);
     if(siblings.length<=g.minVersionsKept)return null;
     this.versions.delete(id);
     const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-v.sizeBytes});
     return {blobKey:v.blobKey,sizeBytes:v.sizeBytes};
+  }
+
+
+  async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
+    const v=this.versions.get(id);if(!v)throw new Error('version not found');this.versions.set(id,{...v,immutableUntil:until});
   }
 
 }
