@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectExecutable, evaluateFilePolicy, extensionOf, sanitizeFileName } from './file-policy.ts';
+import { detectExecutable, detectMime, evaluateFilePolicy, extensionOf, sanitizeFileName } from './file-policy.ts';
 
 const config = { blockedExtensions: new Set(['exe', 'bat', 'ps1', 'dll']), maxFileBytes: 5n * 1024n ** 3n };
 const text = new TextEncoder().encode('hello world');
@@ -63,4 +63,15 @@ test('Persian names with ZWNJ are kept and normalised', () => {
   assert.equal(extensionOf('گزارش.PDF'), 'pdf');
   assert.equal(extensionOf('noext'), null);
   assert.equal(extensionOf('trailingdot.'), null);
+});
+
+
+test('MIME is derived from bytes rather than the supplied filename', () => {
+  assert.equal(detectMime(new Uint8Array([0x25,0x50,0x44,0x46,0x2d,0x31])), 'application/pdf');
+  assert.equal(detectMime(new Uint8Array([0x50,0x4b,0x03,0x04])), 'application/zip');
+  assert.equal(detectMime(new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])), 'image/png');
+  assert.equal(detectMime(new TextEncoder().encode('plain text')), 'text/plain');
+  const policy = evaluateFilePolicy({ name: 'misleading.pdf', sizeBytes: 20n, header: new Uint8Array([0x50,0x4b,0x03,0x04]) }, config);
+  assert.ok(policy.allowed);
+  if (policy.allowed) assert.equal(policy.detectedMime, 'application/zip');
 });
