@@ -24,6 +24,7 @@ export class MemoryRepo implements Repo {
   shareRecords = new Map<string, ShareRecord>();
   trashedAt = new Map<string, number>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
+  private queueSequence = 0;
 
 
   async getUser(id: string): Promise<UserRecord | undefined> {
@@ -252,9 +253,9 @@ export class MemoryRepo implements Repo {
 
   // ---- queue and maintenance
   async claimScanJobs(limit:number,now:number,leaseMs:number):Promise<{id:string;job:ScanJob}[]>{
-    const out:{id:string;job:ScanJob}[]=[];let i=0;
+    const out:{id:string;job:ScanJob}[]=[];
     for(const [id,q] of this.queue){if(out.length>=limit)break;if(!q.done&&q.availableAt<=now&&q.leaseUntil<=now){q.leaseUntil=now+leaseMs;out.push({id,job:q.job});}}
-    while(out.length<limit&&this.scanQueue.length){const job=this.scanQueue.shift() as ScanJob;const id=String(++i);this.queue.set(id,{job,availableAt:now,leaseUntil:now+leaseMs,done:false});out.push({id,job});}
+    while(out.length<limit&&this.scanQueue.length){const job=this.scanQueue.shift() as ScanJob;const id=String(++this.queueSequence);this.queue.set(id,{job,availableAt:now,leaseUntil:now+leaseMs,done:false});out.push({id,job});}
     return out;
   }
   async completeScanJob(id:string):Promise<void>{const q=this.queue.get(id);if(q)q.done=true;}
