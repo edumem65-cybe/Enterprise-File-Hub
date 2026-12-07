@@ -230,7 +230,7 @@ export class MemoryRepo implements Repo {
     return {blobKeys:vs.map(v=>v.blobKey)};
   }
   async listPurgeableTrash(before:number,limit:number):Promise<string[]>{
-    return [...this.trashedAt.entries()].filter(([,at])=>at<=before).slice(0,limit).map(([id])=>id);
+    const out:string[]=[];for(const [id,at] of this.trashedAt){const g=await this.getFileGovernance(id);if(g&&!g.legalHold&&!g.permanentDeleteAdminOnly&&at<=before&&Date.now()-at>=g.trashDays*86_400_000){out.push(id);if(out.length>=limit)break;}}return out;
   }
 
   // ---- shares
@@ -274,7 +274,7 @@ export class MemoryRepo implements Repo {
     const p=[...this.retentionPolicies.values()].find(x=>x.isDefault)??{name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true};
     return {legalHold:false,retentionPolicyId:null,retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
   }
-  async setLegalHold(id:string,enabled:boolean,_actorId:string,reason:string,_at:number):Promise<void>{
+  async setLegalHold(id:string,enabled:boolean,_actorId:string,_reason:string,_at:number):Promise<void>{
     const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');this.governance.set(id,{...g,legalHold:enabled});
   }
   async setFileRetentionPolicy(id:string,policyId:string|null):Promise<void>{
