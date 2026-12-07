@@ -626,12 +626,13 @@ export class PostgresRepo implements Repo {
   // ---- file governance and retention
   async getFileGovernance(id:string):Promise<FileGovernance|undefined>{
     const r=await this.db().query(\`SELECT f.legal_hold,f.retention_policy_id,
+      EXISTS(SELECT 1 FROM file_versions iv WHERE iv.file_id=f.id AND iv.immutable_until>now()) AS has_immutable_versions,
       COALESCE(rp.name,'standard') AS policy_name,COALESCE(rp.trash_days,30) AS trash_days,
       COALESCE(rp.old_version_days,90) AS old_version_days,COALESCE(rp.min_versions_kept,1) AS min_versions_kept,
       COALESCE(rp.permanent_delete_admin_only,false) AS permanent_delete_admin_only
       FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id WHERE f.id=$1\`,[id]);
     const x=r.rows[0];if(!x)return undefined;
-    return {legalHold:Boolean(x.legal_hold),retentionPolicyId:(x.retention_policy_id as string|null)??null,retentionPolicyName:str(x.policy_name),
+    return {legalHold:Boolean(x.legal_hold),hasImmutableVersions:Boolean(x.has_immutable_versions),retentionPolicyId:(x.retention_policy_id as string|null)??null,retentionPolicyName:str(x.policy_name),
       trashDays:Number(x.trash_days),oldVersionDays:Number(x.old_version_days),minVersionsKept:Number(x.min_versions_kept),
       permanentDeleteAdminOnly:Boolean(x.permanent_delete_admin_only)};
   }
@@ -658,18 +659,19 @@ export class PostgresRepo implements Repo {
         [p.name,p.trashDays,p.oldVersionDays,p.minVersionsKept,p.permanentDeleteAdminOnly,p.isDefault]);
     });
   }
-  async listPurgeableVersions(before:number,limit:number):Promise<string[]>{
-    const r=await this.db().query(\`WITH ranked AS (
-      SELECT v.id,v.file_id,ROW_NUMBER() OVER(PARTITION BY v.file_id ORDER BY v.version_no DESC) AS rank,
+  async listPurgeableVersions(now:number,limit:number):Promise<string[]>{
+    const r=await this.db().query(`WITH ranked AS (
+      SELECT v.id,v.file_id,f.current_version_id,
+        ROW_NUMBER() OVER(PARTITION BY v.file_id ORDER BY v.version_no DESC) AS rank,
         COALESCE(rp.old_version_days,90) AS old_days,COALESCE(rp.min_versions_kept,1) AS min_keep,
-        COALESCE(rp.permanent_delete_admin_only,false) AS admin_only,f.legal_hold
+        COALESCE(rp.permanent_delete_admin_only,false) AS admin_only,f.legal_hold,
+        v.created_at,v.immutable_until
       FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
-      WHERE v.id<>COALESCE(f.current_version_id,'00000000-0000-0000-0000-000000000000'::uuid)
-        AND v.created_at<=to_timestamp($1::bigint/1000.0)-(COALESCE(rp.old_version_days,90)*interval '1 day') AND (v.immutable_until IS NULL OR v.immutable_until<=to_timestamp($1::bigint/1000.0))
     )
-    SELECT id FROM ranked WHERE NOT legal_hold AND NOT admin_only AND rank>min_keep
-      AND old_days>=0
-    ORDER BY id LIMIT $2\`,[before,limit]);return r.rows.map(x=>str(x.id));
+    SELECT id FROM ranked WHERE id<>current_version_id AND NOT legal_hold AND NOT admin_only AND rank>min_keep
+      AND created_at<=to_timestamp($1::bigint/1000.0)-(old_days*interval '1 day')
+      AND (immutable_until IS NULL OR immutable_until<=to_timestamp($1::bigint/1000.0))
+    ORDER BY id LIMIT $2`,[now,limit]);return r.rows.map(x=>str(x.id));
   }
   async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
     return this.transaction(async()=>{
