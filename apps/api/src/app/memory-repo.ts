@@ -272,7 +272,7 @@ export class MemoryRepo implements Repo {
     if(!this.files.has(id))return undefined;
     const g=this.governance.get(id);if(g)return g;
     const p=[...this.retentionPolicies.values()].find(x=>x.isDefault)??{name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true};
-    return {legalHold:false,retentionPolicyId:null,retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
+    return {legalHold:false,hasImmutableVersions:false,retentionPolicyId:null,retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
   }
   async setLegalHold(id:string,enabled:boolean,_actorId:string,_reason:string,_at:number):Promise<void>{
     const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');this.governance.set(id,{...g,legalHold:enabled});
