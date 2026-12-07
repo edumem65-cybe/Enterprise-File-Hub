@@ -21,7 +21,7 @@ export const fileDto = (f: FileListItem) => ({
 });
 
 export const versionDto = (v: VersionRecord, currentVersionId: string | null) => ({
-  id: v.id, versionNo: v.versionNo, sizeBytes: v.sizeBytes, sha256: v.sha256, scanState: v.scanState, rejectReason: v.rejectReason, createdBy: v.createdBy,
+  id: v.id, versionNo: v.versionNo, sizeBytes: v.sizeBytes, sha256: v.sha256, detectedMime: v.detectedMime ?? null, immutableUntil: v.immutableUntil ?? null, scanState: v.scanState, rejectReason: v.rejectReason, createdBy: v.createdBy,
   current: v.id === currentVersionId,
 });
 

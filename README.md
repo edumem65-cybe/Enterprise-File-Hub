@@ -1,39 +1,42 @@
 # Enterprise File Hub
 
-سامانه آپلود و مدیریت فایل سازمانی: آپلود قابل ادامه (tus)، قرنطینه و اسکن امنیتی، کنترل دسترسی سازمانی (RBAC + ACL)، نسخه‌بندی، اشتراک‌گذاری و Audit.
+سامانه آپلود و مدیریت فایل سازمانی: آپلود قابل ادامه (tus)، قرنطینه و اسکن امنیتی، کنترل دسترسی سازمانی، نسخه‌بندی، اشتراک‌گذاری، Audit و نگهداری کنترل‌شده.
 
-> **وضعیت: فاز B (Foundation).** هنوز کد برنامه‌ای نوشته نشده. این شاخه تصمیم‌های معماری (ADR)، طرح اولیه دیتابیس، ساختار monorepo و محیط توسعه را اضافه می‌کند.
+> **وضعیت:** هسته Backend در `main` ادغام شده است. مرحله تثبیت Backend با CI موفق تکمیل شده؛ تکمیل امنیت، MIME/Archive scanning، Legal Hold و retention روی شاخه `phase-2-security-retention` در حال انجام است. رابط کاربری و استقرار Production هنوز آماده نیستند.
 
 ## ساختار مخزن
 
-| مسیر | محتوا |
-| --- | --- |
-| `apps/web` | Next.js + TypeScript (UI کاربر و پنل مدیر) |
-| `apps/api` | NestJS: auth، سازمان، پوشه/فایل، آپلود، دانلود، Audit |
-| `apps/worker` | Workerها: scan، hash، cleanup، retention |
-| `packages/contracts` | DTO و schema مشترک، error codeها |
-| `infra/compose` | Docker Compose، reverse proxy |
-| `docs` | معماری، ADR، مدل داده، نقشه راه، پرسش‌های باز |
+| مسیر | وضعیت |
+|---|---|
+| `apps/api` | Node.js + TypeScript، HTTP server/Router داخلی، Auth، مدیریت کاربران، فایل، tus، دانلود، اسکن، Audit و retention |
+| `apps/web` | رابط Next.js برنامه‌ریزی شده؛ UI هنوز ساخته نشده |
+| `apps/worker` | Worker مستقل برنامه‌ریزی شده؛ فعلاً jobها در API و outbox PostgreSQL اجرا می‌شوند |
+| `packages/contracts` | قراردادهای مشترک |
+| `infra/compose` | Docker Compose توسعه |
+| `docs` | معماری واقعی، API contract، ADR، عملیات و نقشه راه |
 
-## شروع سریع (محیط توسعه)
+## شروع محیط توسعه
 
-1. `cp .env.example .env` و مقادیر placeholder را عوض کنید (فایل `.env` هرگز commit نمی‌شود).
-2. اجرای سرویس‌های پایه: `pnpm compose:up` (PostgreSQL، Redis، ClamAV، Keycloak برای توسعه).
-3. توقف: `pnpm compose:down`.
+1. `.env.example` را به `.env` کپی کنید و placeholderها را تنظیم کنید؛ فایل `.env` را commit نکنید.
+2. سرویس‌های توسعه را با `pnpm compose:up` اجرا کنید.
+3. برای توقف از `pnpm compose:down` استفاده کنید.
 
-پورت‌ها فقط روی `127.0.0.1` باز می‌شوند.
+Compose توسعه PostgreSQL، Redis و ClamAV را فراهم می‌کند. **صف اسکن فعلی از outbox در PostgreSQL استفاده می‌کند؛ Redis/BullMQ هنوز در مسیر اجرایی نیست.**
 
 ## مستندات
 
-- [معماری](docs/architecture.md)
+- [معماری و چرخه فایل](docs/architecture.md)
+- [قرارداد API پیاده‌سازی‌شده](docs/api-contract.md)
+- [عملیات، امنیت، Backup و بازیابی](docs/operations.md)
 - [ADRها](docs/adr/)
 - [نقشه راه و معیار خروج هر فاز](docs/roadmap.md)
-- [پرسش‌های باز (نیاز به تصمیم سازمان)](docs/open-questions.md)
-- [طرح اولیه دیتابیس](apps/api/db/migrations/0001_init.sql)
+- [پرسش‌های باز](docs/open-questions.md)
 
-## اصول
+## اصول امنیتی
 
-- قواعد امنیتی و دسترسی فقط در Backend اعمال می‌شود؛ UI فقط تجربه کاربری است.
-- هیچ secret ای (رمز، کلید، توکن) در Git قرار نمی‌گیرد.
-- فایل تا نتیجه‌ی اسکن Clean قابل دانلود نیست؛ هر خطای اسکن به معنی رد است (fail closed).
-- هر تغییر روی زیرساخت Production با تأیید مسئول زیرساخت و برنامه بازگشت انجام می‌شود.
+- مجوزها و سیاست‌ها در Backend اعمال می‌شوند؛ UI مرجع امنیتی نیست.
+- هیچ secret، رمز یا توکن خامی در Git قرار نمی‌گیرد.
+- فایل تا نتیجه‌ی اسکن Clean قابل دانلود نیست؛ خطاهای اسکن fail-closed هستند.
+- Audit append-only است.
+- Legal Hold و immutable retention مانع حذف فایل/نسخه‌ی محافظت‌شده می‌شوند.
+- تغییرات Production باید همراه با backup، آزمون بازیابی و برنامه بازگشت انجام شوند.

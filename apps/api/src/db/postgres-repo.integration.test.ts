@@ -18,7 +18,7 @@ const url = process.env.DATABASE_URL;
 const skip = url === undefined ? 'set DATABASE_URL to run the PostgreSQL integration tests' : false;
 
 const CT = 'application/offset+octet-stream';
-const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql', '0005_queue_and_audit_hardening.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql', '0005_queue_and_audit_hardening.sql', '0006_legal_hold_retention_guards.sql'];
 
 test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
   const pgModule = 'pg';
@@ -169,6 +169,39 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
         }),
         /boom/,
       );
+      assert.equal(await repo.getFile(fileId), undefined);
+    });
+
+    await t.test('legal hold and retention policy protect file deletion', async () => {
+      const fileId = randomUUID();
+      await repo.insertFile({ id: fileId, folderId: fA1.id, ownerId: userA1.id, name: `governed-${fileId}`, status: 'active', currentVersionId: null });
+      await repo.upsertRetentionPolicy({
+        name: 'important-records', trashDays: 3650, oldVersionDays: 3650, minVersionsKept: 3,
+        permanentDeleteAdminOnly: true, isDefault: false,
+      });
+      const policy = (await repo.listRetentionPolicies()).find((p) => p.name === 'important-records');
+      assert.ok(policy?.id);
+      await repo.setFileRetentionPolicy(fileId, policy.id);
+      const assigned = await repo.getFileGovernance(fileId);
+      assert.equal(assigned?.permanentDeleteAdminOnly, true);
+      assert.equal(assigned?.minVersionsKept, 3);
+
+      const versionId = randomUUID();
+      await repo.insertVersion({ id: versionId, fileId, versionNo: 1, blobKey: randomUUID(), sizeBytes: 123n,
+        sha256: 'c'.repeat(64), scanState: 'clean', rejectReason: null, createdBy: admin1.id, detectedMime: 'application/pdf' });
+      const now = Date.now();
+      await repo.setVersionImmutableUntil(versionId, now + 7 * 86_400_000);
+      assert.equal((await repo.getVersion(versionId))?.immutableUntil, now + 7 * 86_400_000);
+      await repo.setVersionImmutableUntil(versionId, null);
+      assert.equal((await repo.getVersion(versionId))?.immutableUntil, null);
+      await repo.setLegalHold(fileId, true, admin1.id, 'litigation hold', now);
+      assert.equal((await repo.getFileGovernance(fileId))?.legalHold, true);
+      await assert.rejects(repo.purgeFile(fileId, true), /legal hold/);
+
+      await repo.setLegalHold(fileId, false, admin1.id, 'hold released by counsel', now + 1);
+      assert.equal((await repo.getFileGovernance(fileId))?.legalHold, false);
+      await assert.rejects(repo.purgeFile(fileId, false), /retention policy requires admin purge/);
+      await repo.purgeFile(fileId, true);
       assert.equal(await repo.getFile(fileId), undefined);
     });
 

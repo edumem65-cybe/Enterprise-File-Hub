@@ -22,6 +22,8 @@ import type {
   AuditRow,
   QuarantineItem,
   MetricsSnapshot,
+  FileGovernance,
+  RetentionPolicyRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -113,6 +115,9 @@ function toVersion(r: Record<string, unknown>): VersionRecord {
     scanState: r.scan_state as VersionRecord['scanState'],
     rejectReason: (r.reject_reason as string | null) ?? null,
     createdBy: str(r.created_by),
+    detectedMime: (r.detected_mime as string | null) ?? null,
+    createdAt: ms(r.created_at) ?? undefined,
+    immutableUntil: ms(r.immutable_until),
   };
 }
 
@@ -321,15 +326,15 @@ export class PostgresRepo implements Repo {
 
   async insertVersion(v: VersionRecord): Promise<void> {
     await this.db().query(
-      `INSERT INTO file_versions (id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by)
-       VALUES ($1,$2,$3,$4,$5::bigint,$6,$7,$8,$9)`,
-      [v.id, v.fileId, v.versionNo, v.blobKey, v.sizeBytes.toString(), v.sha256, v.scanState, v.rejectReason, v.createdBy],
+      `INSERT INTO file_versions (id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime)
+       VALUES ($1,$2,$3,$4,$5::bigint,$6,$7,$8,$9,$10)`,
+      [v.id, v.fileId, v.versionNo, v.blobKey, v.sizeBytes.toString(), v.sha256, v.scanState, v.rejectReason, v.createdBy, v.detectedMime ?? null],
     );
   }
 
   async getVersion(id: string): Promise<VersionRecord | undefined> {
     const r = await this.db().query(
-      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by FROM file_versions WHERE id = $1',
+      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime, created_at, immutable_until FROM file_versions WHERE id = $1',
       [id],
     );
     return r.rows[0] === undefined ? undefined : toVersion(r.rows[0]);
@@ -488,7 +493,7 @@ export class PostgresRepo implements Repo {
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
   async listVersions(fileId:string):Promise<VersionRecord[]>{
-    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
+    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by,detected_mime,created_at,immutable_until FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
   }
   async trashFile(id:string,at:number):Promise<void>{
     await this.db().query(`UPDATE files SET status='trashed',deleted_at=to_timestamp($2::bigint/1000.0),updated_at=now() WHERE id=$1 AND status='active'`,[id,at]);
@@ -503,17 +508,20 @@ export class PostgresRepo implements Repo {
       GROUP BY f.id ORDER BY f.deleted_at DESC`,[ownerIds]);
     return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),trashedAt:ms(x.deleted_at) as number,sizeBytes:big(x.size_bytes)}));
   }
-  async purgeFile(id:string):Promise<{blobKeys:string[]}>{
+  async purgeFile(id:string,allowAdminOnly=false):Promise<{blobKeys:string[]}>{
     return this.transaction(async()=>{
       const f=await this.db().query('SELECT owner_id,status,legal_hold,retention_policy_id FROM files WHERE id=$1 FOR UPDATE',[id]);
       if(!f.rows[0])return {blobKeys:[]};
       if(Boolean(f.rows[0].legal_hold))throw new Error('legal hold prevents purge');
       const policy=await this.db().query('SELECT permanent_delete_admin_only FROM retention_policies WHERE id=$1',[f.rows[0].retention_policy_id]);
-      if(policy.rows[0]&&Boolean(policy.rows[0].permanent_delete_admin_only))throw new Error('retention policy requires admin purge');
-      const versions=await this.db().query('SELECT id,blob_key,size_bytes FROM file_versions WHERE file_id=$1 FOR UPDATE',[id]);
-      const total=versions.rows.reduce((a,x)=>a+big(x.size_bytes),0n);
+      if(policy.rows[0]&&Boolean(policy.rows[0].permanent_delete_admin_only)&&!allowAdminOnly)throw new Error('retention policy requires admin purge');
+      const versions=await this.db().query('SELECT id,blob_key,size_bytes,scan_state FROM file_versions WHERE file_id=$1 FOR UPDATE',[id]);
+      const cleanVersions=versions.rows.filter(x=>x.scan_state==='clean');
+      const total=cleanVersions.reduce((a,x)=>a+big(x.size_bytes),0n);
       const owner=str(f.rows[0].owner_id);
-      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-1),updated_at=now() WHERE user_id=$1',[owner,total.toString()]);
+      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-$3::int),updated_at=now() WHERE user_id=$1',[owner,total.toString(),cleanVersions.length>0?1:0]);
+      await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId' IN (SELECT id::text FROM file_versions WHERE file_id=$1)",[id]);
+      await this.db().query('DELETE FROM alerts WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('UPDATE files SET current_version_id=NULL WHERE id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('DELETE FROM file_versions WHERE file_id=$1',[id]);
@@ -521,13 +529,12 @@ export class PostgresRepo implements Repo {
       return {blobKeys:versions.rows.map(x=>str(x.blob_key))};
     });
   }
-  async listPurgeableTrash(trashedBefore:number,limit:number):Promise<string[]>{
+  async listPurgeableTrash(now:number,limit:number):Promise<string[]>{
     const r=await this.db().query(`SELECT f.id FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
-      WHERE f.status='trashed' AND f.deleted_at<to_timestamp($1::bigint/1000.0) AND NOT f.legal_hold
-        AND COALESCE(rp.trash_days,30)<=EXTRACT(EPOCH FROM (now()-f.deleted_at))/86400
+      WHERE f.status='trashed' AND f.deleted_at<=to_timestamp($1::bigint/1000.0)-(COALESCE(rp.trash_days,30)*interval '1 day') AND NOT f.legal_hold
         AND NOT COALESCE(rp.permanent_delete_admin_only,false)
         AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.file_id=f.id AND v.immutable_until>now())
-      ORDER BY f.deleted_at LIMIT $2`,[trashedBefore,limit]);return r.rows.map(x=>str(x.id));
+      ORDER BY f.deleted_at LIMIT $2`,[now,limit]);return r.rows.map(x=>str(x.id));
   }
 
   // ---- shares
@@ -560,11 +567,11 @@ export class PostgresRepo implements Repo {
       resourceType:(x.resource_type as string|null)??null,resourceId:(x.resource_id as string|null)??null,outcome:str(x.outcome),metadata:(x.metadata as Record<string,unknown>)??{}}));
   }
   async listQuarantine(ownerIds:string[]|null,limit:number):Promise<QuarantineItem[]>{
-    const r=await this.db().query(`SELECT v.id AS version_id,f.id AS file_id,f.display_name,f.owner_id,v.scan_state,v.reject_reason,v.size_bytes
+    const r=await this.db().query(`SELECT v.id AS version_id,f.id AS file_id,f.display_name,f.owner_id,v.scan_state,v.reject_reason,v.size_bytes,v.detected_mime
       FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.scan_state IN ('quarantined','scanning','rejected','failed')
       AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY v.created_at DESC LIMIT $2`,[ownerIds,limit]);
     return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
-      scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes)}));
+      scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes),detectedMime:(x.detected_mime as string|null)??null}));
   }
   async metrics():Promise<MetricsSnapshot>{
     const r=await this.db().query(`SELECT
@@ -601,9 +608,11 @@ export class PostgresRepo implements Repo {
       await this.db().query('UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE id=$1::bigint',[id]);
       if(typeof versionId!=='string') return;
       const pending=await this.db().query("SELECT EXISTS(SELECT 1 FROM outbox WHERE topic='scan' AND processed_at IS NULL AND payload->>'versionId'=$1) AS pending",[versionId]);
-      const state=await this.db().query('SELECT scan_state FROM file_versions WHERE id=$1',[versionId]);
+      const state=await this.db().query('SELECT scan_state,reject_reason FROM file_versions WHERE id=$1',[versionId]);
       const scanState=state.rows[0]?.scan_state;
-      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?'infected':scanState==='failed'?'error':'queued';
+      const rejectReason=state.rows[0]?.reject_reason;
+      const limited=rejectReason==='scan_limit'||rejectReason==='archive_limit'||rejectReason==='archive_policy_violation';
+      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?(limited?'skipped_limit':'infected'):scanState==='failed'?'error':'queued';
       await this.db().query('UPDATE scan_jobs SET state=$2,finished_at=CASE WHEN $2=\'queued\' THEN NULL ELSE now() END,updated_at=now() WHERE file_version_id=$1',[versionId,next]);
     });
   }
@@ -615,6 +624,89 @@ export class PostgresRepo implements Repo {
   }
   async listCompleteUploads(limit:number):Promise<UploadSessionRecord[]>{
     const r=await this.db().query(`${UPLOAD_SELECT} WHERE state='uploading' AND offset_bytes=expected_size ORDER BY updated_at LIMIT $1`,[limit]);return r.rows.map(toUpload);
+  }
+
+
+  // ---- file governance and retention
+  async getFileGovernance(id:string):Promise<FileGovernance|undefined>{
+    const r=await this.db().query(`SELECT f.legal_hold,f.retention_policy_id,
+      EXISTS(SELECT 1 FROM file_versions iv WHERE iv.file_id=f.id AND iv.immutable_until>now()) AS has_immutable_versions,
+      COALESCE(rp.name,'standard') AS policy_name,COALESCE(rp.trash_days,30) AS trash_days,
+      COALESCE(rp.old_version_days,90) AS old_version_days,COALESCE(rp.min_versions_kept,1) AS min_versions_kept,
+      COALESCE(rp.permanent_delete_admin_only,false) AS permanent_delete_admin_only
+      FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id WHERE f.id=$1`,[id]);
+    const x=r.rows[0];if(!x)return undefined;
+    return {legalHold:Boolean(x.legal_hold),hasImmutableVersions:Boolean(x.has_immutable_versions),retentionPolicyId:(x.retention_policy_id as string|null)??null,retentionPolicyName:str(x.policy_name),
+      trashDays:Number(x.trash_days),oldVersionDays:Number(x.old_version_days),minVersionsKept:Number(x.min_versions_kept),
+      permanentDeleteAdminOnly:Boolean(x.permanent_delete_admin_only)};
+  }
+  async setLegalHold(id:string,enabled:boolean,actorId:string,reason:string,at:number):Promise<void>{
+    const r=await this.db().query(`UPDATE files SET legal_hold=$2,legal_hold_set_by=$3,legal_hold_set_at=to_timestamp($4::bigint/1000.0),legal_hold_reason=$5,updated_at=now() WHERE id=$1 AND status<>'purged'`,[id,enabled,actorId,at,enabled?reason:null]);
+    if(r.rowCount!==1)throw new Error('file not found');
+  }
+  async setFileRetentionPolicy(id:string,policyId:string|null):Promise<void>{
+    const r=await this.db().query('UPDATE files SET retention_policy_id=$2,updated_at=now() WHERE id=$1 AND status<>\'purged\'',[id,policyId]);
+    if(r.rowCount!==1)throw new Error('file not found');
+  }
+  async listRetentionPolicies():Promise<RetentionPolicyRecord[]>{
+    const r=await this.db().query('SELECT id,name,trash_days,old_version_days,min_versions_kept,permanent_delete_admin_only,is_default FROM retention_policies ORDER BY is_default DESC,name');
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),trashDays:Number(x.trash_days),oldVersionDays:Number(x.old_version_days),
+      minVersionsKept:Number(x.min_versions_kept),permanentDeleteAdminOnly:Boolean(x.permanent_delete_admin_only),isDefault:Boolean(x.is_default)}));
+  }
+  async upsertRetentionPolicy(p:RetentionPolicyRecord):Promise<void>{
+    await this.transaction(async()=>{
+      if(p.isDefault)await this.db().query('UPDATE retention_policies SET is_default=false WHERE is_default=true AND name<>$1',[p.name]);
+      await this.db().query(`INSERT INTO retention_policies(name,trash_days,old_version_days,min_versions_kept,permanent_delete_admin_only,is_default)
+        VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(name) DO UPDATE SET trash_days=EXCLUDED.trash_days,old_version_days=EXCLUDED.old_version_days,
+          min_versions_kept=EXCLUDED.min_versions_kept,permanent_delete_admin_only=EXCLUDED.permanent_delete_admin_only,is_default=EXCLUDED.is_default`,
+        [p.name,p.trashDays,p.oldVersionDays,p.minVersionsKept,p.permanentDeleteAdminOnly,p.isDefault]);
+    });
+  }
+  async listPurgeableVersions(now:number,limit:number):Promise<string[]>{
+    const r=await this.db().query(`WITH ranked AS (
+      SELECT v.id,v.file_id,f.current_version_id,
+        ROW_NUMBER() OVER(PARTITION BY v.file_id ORDER BY v.version_no DESC) AS rank,
+        COALESCE(rp.old_version_days,90) AS old_days,COALESCE(rp.min_versions_kept,1) AS min_keep,
+        COALESCE(rp.permanent_delete_admin_only,false) AS admin_only,f.legal_hold,
+        v.created_at,v.immutable_until
+      FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
+      WHERE v.scan_state='clean'
+    )
+    SELECT id FROM ranked WHERE id<>current_version_id AND NOT legal_hold AND NOT admin_only AND rank>min_keep
+      AND created_at<=to_timestamp($1::bigint/1000.0)-(old_days*interval '1 day')
+      AND (immutable_until IS NULL OR immutable_until<=to_timestamp($1::bigint/1000.0))
+    ORDER BY id LIMIT $2`,[now,limit]);return r.rows.map(x=>str(x.id));
+  }
+  async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
+    return this.transaction(async()=>{
+      const r=await this.db().query(`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.scan_state,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
+        COALESCE(rp.min_versions_kept,1) AS min_keep,COALESCE(rp.permanent_delete_admin_only,false) AS admin_only
+        FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
+        WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f`,[id]);
+      const x=r.rows[0];if(!x)return null;
+      if(Boolean(x.legal_hold)||str(x.current_version_id)===id)return null;
+      if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
+      if(x.scan_state==='clean'){
+        const count=await this.db().query("SELECT count(*)::int AS n FROM file_versions WHERE file_id=$1 AND scan_state='clean'",[x.file_id]);
+        if(Number(count.rows[0]?.n??0)<=Number(x.min_keep))return null;
+      }
+      await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId'=$1",[id]);
+      await this.db().query('DELETE FROM alerts WHERE file_version_id=$1',[id]);
+      await this.db().query('DELETE FROM scan_jobs WHERE file_version_id=$1',[id]);
+      await this.db().query('DELETE FROM file_versions WHERE id=$1',[id]);
+      if(x.scan_state==='clean')await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),updated_at=now() WHERE user_id=$1',[x.owner_id,big(x.size_bytes).toString()]);
+      return {blobKey:str(x.blob_key),sizeBytes:big(x.size_bytes)};
+    });
+  }
+
+
+  async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
+    const r=await this.db().query(
+      "UPDATE file_versions SET immutable_until=CASE WHEN $2::bigint IS NULL THEN NULL ELSE to_timestamp($2::bigint/1000.0) END WHERE id=$1",
+      [id,until],
+    );
+    if(r.rowCount!==1)throw new Error('version not found');
   }
 
 }

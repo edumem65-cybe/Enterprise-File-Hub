@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -23,8 +23,11 @@ export class MemoryRepo implements Repo {
   folderDetails = new Map<string, FolderFull>();
   shareRecords = new Map<string, ShareRecord>();
   trashedAt = new Map<string, number>();
+  governance = new Map<string, FileGovernance>();
+  retentionPolicies = new Map<string, RetentionPolicyRecord>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
+  constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
 
 
   async getUser(id: string): Promise<UserRecord | undefined> {
@@ -218,15 +221,16 @@ export class MemoryRepo implements Repo {
   async listTrash(ownerIds:string[]|null):Promise<TrashItem[]>{
     return [...this.files.values()].filter(f=>f.status==='trashed'&&(ownerIds===null||ownerIds.includes(f.ownerId))).map(f=>({fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(f.id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===f.id).reduce((n,v)=>n+v.sizeBytes,0n)}));
   }
-  async purgeFile(id:string):Promise<{blobKeys:string[]}>{
+  async purgeFile(id:string,allowAdminOnly=false):Promise<{blobKeys:string[]}> {
     const f=this.files.get(id);if(!f)return {blobKeys:[]};
+    const g=await this.getFileGovernance(id);if(g?.legalHold|| (g?.permanentDeleteAdminOnly&&!allowAdminOnly))throw new Error('retention prevents purge');
     const vs=[...this.versions.values()].filter(v=>v.fileId===id);
-    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-vs.reduce((n,v)=>n+v.sizeBytes,0n),fileCount:Math.max(0,u.fileCount-1)});
+    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-vs.filter(v=>v.scanState==='clean').reduce((n,v)=>n+v.sizeBytes,0n),fileCount:Math.max(0,u.fileCount-(vs.some(v=>v.scanState==='clean')?1:0))});
     for(const v of vs)this.versions.delete(v.id);this.files.delete(id);this.trashedAt.delete(id);
     return {blobKeys:vs.map(v=>v.blobKey)};
   }
-  async listPurgeableTrash(before:number,limit:number):Promise<string[]>{
-    return [...this.trashedAt.entries()].filter(([,at])=>at<=before).slice(0,limit).map(([id])=>id);
+  async listPurgeableTrash(now:number,limit:number):Promise<string[]>{
+    const out:string[]=[];for(const [id,at] of this.trashedAt){const g=await this.getFileGovernance(id);if(g&&!g.legalHold&&!g.permanentDeleteAdminOnly&&now-at>=g.trashDays*86_400_000){out.push(id);if(out.length>=limit)break;}}return out;
   }
 
   // ---- shares
@@ -241,7 +245,7 @@ export class MemoryRepo implements Repo {
       .filter(e=>(actorIds===null||(e.actorId!==null&&actorIds.includes(e.actorId)))&&(beforeId===null||BigInt(e.id)<BigInt(beforeId))).slice(-limit).reverse();
   }
   async listQuarantine(ownerIds:string[]|null,limit:number):Promise<QuarantineItem[]>{
-    const out:QuarantineItem[]=[];for(const v of this.versions.values()){if(!['quarantined','rejected','failed'].includes(v.scanState))continue;const f=this.files.get(v.fileId);if(f&&(ownerIds===null||ownerIds.includes(f.ownerId)))out.push({versionId:v.id,fileId:f.id,fileName:f.name,ownerId:f.ownerId,scanState:v.scanState,rejectReason:v.rejectReason,sizeBytes:v.sizeBytes});}
+    const out:QuarantineItem[]=[];for(const v of this.versions.values()){if(!['quarantined','scanning','rejected','failed'].includes(v.scanState))continue;const f=this.files.get(v.fileId);if(f&&(ownerIds===null||ownerIds.includes(f.ownerId)))out.push({versionId:v.id,fileId:f.id,fileName:f.name,ownerId:f.ownerId,scanState:v.scanState,rejectReason:v.rejectReason,sizeBytes:v.sizeBytes,detectedMime:v.detectedMime??null});}
     return out.slice(0,limit);
   }
   async metrics():Promise<MetricsSnapshot>{
@@ -262,5 +266,61 @@ export class MemoryRepo implements Repo {
   async listUploadsForUser(userId:string):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>s.userId===userId&&!['finalized','failed','expired','cancelled'].includes(s.state));}
   async listExpiredUploads(now:number,limit:number):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>(s.state==='created'||s.state==='uploading')&&s.expiresAt<=now).slice(0,limit);}
   async listCompleteUploads(limit:number):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>s.state==='uploading'&&s.offset===s.expectedSize).slice(0,limit);}
+
+
+  async getFileGovernance(id:string):Promise<FileGovernance|undefined>{
+    if(!this.files.has(id))return undefined;
+    const stored=this.governance.get(id);
+    const policy=stored?.retentionPolicyId===null||stored?.retentionPolicyId===undefined
+      ? [...this.retentionPolicies.values()].find(x=>x.isDefault)
+      : [...this.retentionPolicies.values()].find(x=>x.id===stored.retentionPolicyId||x.name===stored.retentionPolicyId);
+    const p=policy??{name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true};
+    return {legalHold:stored?.legalHold??false,hasImmutableVersions:false,retentionPolicyId:stored?.retentionPolicyId??null,
+      retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,
+      permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
+  }
+  async setLegalHold(id:string,enabled:boolean,_actorId:string,_reason:string,_at:number):Promise<void>{
+    const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');this.governance.set(id,{...g,legalHold:enabled});
+  }
+  async setFileRetentionPolicy(id:string,policyId:string|null):Promise<void>{
+    const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');
+    const p=policyId===null?[...this.retentionPolicies.values()].find(x=>x.isDefault):[...this.retentionPolicies.values()].find(x=>x.id===policyId||x.name===policyId);
+    if(!p)throw new Error('retention policy not found');
+    this.governance.set(id,{...g,retentionPolicyId:policyId});
+  }
+  async listRetentionPolicies():Promise<RetentionPolicyRecord[]>{return [...this.retentionPolicies.values()];}
+  async upsertRetentionPolicy(p:RetentionPolicyRecord):Promise<void>{
+    if(p.isDefault)for(const [k,v] of this.retentionPolicies)this.retentionPolicies.set(k,{...v,isDefault:false});
+    this.retentionPolicies.set(p.name,{...p,id:p.id??p.name});
+  }
+  async listPurgeableVersions(now:number,limit:number):Promise<string[]>{
+    const out:string[]=[];
+    for(const [fileId,file] of this.files){
+      const g=await this.getFileGovernance(fileId);if(!g||g.legalHold||g.permanentDeleteAdminOnly)continue;
+      const versions=[...this.versions.values()].filter(v=>v.fileId===fileId).sort((a,b)=>b.versionNo-a.versionNo);
+      for(const v of versions.slice(g.minVersionsKept)){
+        if(v.id===file.currentVersionId)continue;
+        const createdAt=v.createdAt??0;
+        if(createdAt===0||now-createdAt<g.oldVersionDays*86_400_000||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>now))continue;
+        out.push(v.id);if(out.length>=limit)return out;
+      }
+    }
+    return out;
+  }
+  async purgeVersion(id:string,allowAdminOnly=false,now=Date.now()):Promise<{blobKey:string;sizeBytes:bigint}|null>{
+    const v=this.versions.get(id);if(!v)return null;
+    const f=this.files.get(v.fileId);if(!f||f.currentVersionId===id)return null;
+    const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly)||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>now))return null;
+    const cleanSiblings=[...this.versions.values()].filter(x=>x.fileId===f.id&&x.scanState==='clean');
+    if(v.scanState==='clean'&&cleanSiblings.length<=g.minVersionsKept)return null;
+    this.versions.delete(id);
+    const u=this.usage.get(f.ownerId);if(u&&v.scanState==='clean')this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-v.sizeBytes});
+    return {blobKey:v.blobKey,sizeBytes:v.sizeBytes};
+  }
+
+
+  async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
+    const v=this.versions.get(id);if(!v)throw new Error('version not found');this.versions.set(id,{...v,immutableUntil:until});
+  }
 
 }

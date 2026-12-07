@@ -14,6 +14,7 @@ import type {
   UploadSessionRecord,
   UserRecord,
   VersionRecord,
+  RetentionPolicyRecord,
 } from './ports.ts';
 import { activeActor, fail } from './use-cases.ts';
 import type { Result } from './use-cases.ts';
@@ -237,7 +238,14 @@ export async function purgeFile(deps: Deps, actorId: string | null, fileId: stri
     if (acc === undefined) return fail('not_found');
     await auditAdmin(deps, actor, acc.admin, 'file', fileId);
   }
-  const { blobKeys } = await deps.repo.purgeFile(fileId);
+  const governance = await deps.repo.getFileGovernance(fileId);
+  if (governance === undefined) return fail('not_found');
+  if (governance.legalHold) return fail('legal_hold');
+  if (governance.hasImmutableVersions || (await deps.repo.listVersions(fileId)).some(v => v.immutableUntil !== null && v.immutableUntil !== undefined && v.immutableUntil > deps.now())) return fail('immutable_retention');
+  const actor = actorId === null ? undefined : await deps.repo.getUser(actorId);
+  if (governance.permanentDeleteAdminOnly && actor?.role !== 'super_admin') return fail('admin_required');
+  if (governance.permanentDeleteAdminOnly && reason.trim().length < 5) return fail('purge_reason_required');
+  const { blobKeys } = await deps.repo.purgeFile(fileId, actor?.role === 'super_admin');
   for (const key of blobKeys) for (const stage of STAGES) await deps.storage.remove(stage, key);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'file.purge', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { reason, versions: blobKeys.length } });
   return { ok: true, value: null };
@@ -291,7 +299,7 @@ export async function restoreVersion(deps: Deps, actorId: string, fileId: string
   }
   const newId = deps.newId();
   await repo.transaction(async () => {
-    await repo.insertVersion({ ...old, id: newId, versionNo: await repo.nextVersionNo(fileId), blobKey: newKey, scanState: 'clean', rejectReason: null, createdBy: actorId });
+    await repo.insertVersion({ ...old, id: newId, versionNo: await repo.nextVersionNo(fileId), blobKey: newKey, scanState: 'clean', rejectReason: null, createdBy: actorId, createdAt: deps.now() });
     await repo.updateFile({ ...acc.file, currentVersionId: newId });
     await repo.commitReservation(actorId, old.sizeBytes, 0);
   });
@@ -388,4 +396,105 @@ export async function listQuarantine(deps: Deps, actorId: string): Promise<Resul
   if (actor === undefined) return fail('unauthorized');
   if (actor.role === 'user') return fail('forbidden');
   return { ok: true, value: await deps.repo.listQuarantine(await scopeOwnerIds(deps, actor), 200) };
+}
+
+
+// ---------------------------------------------------------------- governance and retention
+export async function setLegalHold(deps:Deps,actorId:string,fileId:string,enabled:boolean,reason:string):Promise<Result<null>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  const file=await deps.repo.getFile(fileId);if(!file)return fail('not_found');
+  const clean=reason.normalize('NFC').trim();
+  if(clean.length<5||clean.length>1000)return fail('validation',[{field:'reason',code:'invalid'}]);
+  const current=await deps.repo.getFileGovernance(fileId);
+  if(!current)return fail('not_found');
+  if(current.legalHold===enabled)return fail('invalid_state');
+  await deps.repo.setLegalHold(fileId,enabled,actorId,clean,deps.now());
+  await deps.repo.audit({at:deps.now(),actorId,action:enabled?'file.legal_hold.enable':'file.legal_hold.release',
+    resourceType:'file',resourceId:fileId,outcome:'success',metadata:{reason:clean}});
+  return {ok:true,value:null};
+}
+
+export async function setRetentionPolicy(deps:Deps,actorId:string,fileId:string,policyId:string|null):Promise<Result<null>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  const file=await deps.repo.getFile(fileId);if(!file)return fail('not_found');
+  const policies=await deps.repo.listRetentionPolicies();
+  const selected=policyId===null?null:policies.find(p=>p.id===policyId||p.name===policyId);
+  if(policyId!==null&&!selected)return fail('invalid_target');
+  await deps.repo.setFileRetentionPolicy(fileId,selected?.id??null);
+  await deps.repo.audit({at:deps.now(),actorId,action:'file.retention_policy.set',resourceType:'file',resourceId:fileId,
+    outcome:'success',metadata:{policyId}});
+  return {ok:true,value:null};
+}
+
+export async function listRetentionPolicies(deps:Deps,actorId:string):Promise<Result<RetentionPolicyRecord[]>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  return {ok:true,value:await deps.repo.listRetentionPolicies()};
+}
+
+export async function saveRetentionPolicy(deps:Deps,actorId:string,p:RetentionPolicyRecord):Promise<Result<null>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  const name=p.name.trim().toLowerCase();
+  if(!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(name)||
+    !Number.isInteger(p.trashDays)||p.trashDays<0||p.trashDays>36500||
+    !Number.isInteger(p.oldVersionDays)||p.oldVersionDays<0||p.oldVersionDays>36500||
+    !Number.isInteger(p.minVersionsKept)||p.minVersionsKept<1||p.minVersionsKept>100){
+    return fail('validation',[{field:'retentionPolicy',code:'invalid'}]);
+  }
+  const existing=await deps.repo.listRetentionPolicies();
+  if(!p.isDefault&&existing.some(x=>x.name===name&&x.isDefault))return fail('default_policy_required');
+  await deps.repo.upsertRetentionPolicy({...p,name});
+  await deps.repo.audit({at:deps.now(),actorId,action:'retention_policy.save',resourceType:'retention_policy',resourceId:p.id??name,
+    outcome:'success',metadata:{name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,
+      permanentDeleteAdminOnly:p.permanentDeleteAdminOnly,isDefault:p.isDefault}});
+  return {ok:true,value:null};
+}
+
+
+export async function setVersionImmutability(deps:Deps,actorId:string,versionId:string,until:number|null,reason:string):Promise<Result<null>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  const version=await deps.repo.getVersion(versionId);if(!version)return fail('not_found');
+  const clean=reason.normalize('NFC').trim();
+  if(clean.length<5||clean.length>1000)return fail('validation',[{field:'reason',code:'invalid'}]);
+  if(until!==null&&(!Number.isSafeInteger(until)||until<=deps.now()))return fail('validation',[{field:'until',code:'invalid'}]);
+  await deps.repo.setVersionImmutableUntil(versionId,until);
+  await deps.repo.audit({at:deps.now(),actorId,action:until===null?'version.immutability.release':'version.immutability.set',
+    resourceType:'version',resourceId:versionId,outcome:'success',metadata:{until,reason:clean}});
+  return {ok:true,value:null};
+}
+
+
+export async function purgeQuarantinedVersion(deps:Deps,actorId:string,versionId:string,reason:string):Promise<Result<null>>{
+  const actor=await activeActor(deps,actorId);
+  if(!actor)return fail('unauthorized');
+  if(actor.role!=='super_admin')return fail('forbidden');
+  const version=await deps.repo.getVersion(versionId);if(!version)return fail('not_found');
+  if(version.scanState!=='rejected'&&version.scanState!=='failed')return fail('invalid_state');
+  const file=await deps.repo.getFile(version.fileId);if(!file)return fail('not_found');
+  const clean=reason.normalize('NFC').trim();
+  if(clean.length<5||clean.length>1000)return fail('validation',[{field:'reason',code:'invalid'}]);
+  const governance=await deps.repo.getFileGovernance(file.id);if(!governance)return fail('not_found');
+  if(governance.legalHold)return fail('legal_hold');
+  if(version.immutableUntil!==null&&version.immutableUntil!==undefined&&version.immutableUntil>deps.now())return fail('immutable_retention');
+
+  const versions=await deps.repo.listVersions(file.id);
+  if(file.status==='trashed'&&file.currentVersionId===null&&versions.length===1){
+    const result=await purgeFile(deps,actorId,file.id,clean);
+    return result.ok?{ok:true,value:null}:result;
+  }
+  const removed=await deps.repo.purgeVersion(versionId,true);
+  if(removed===null)return fail('retention_protected');
+  for(const stage of STAGES)await deps.storage.remove(stage,removed.blobKey);
+  await deps.repo.audit({at:deps.now(),actorId,action:'quarantine.purge',resourceType:'version',resourceId:versionId,
+    outcome:'success',metadata:{reason:clean,sizeBytes:removed.sizeBytes.toString()}});
+  return {ok:true,value:null};
 }

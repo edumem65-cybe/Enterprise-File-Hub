@@ -3,6 +3,7 @@ import { expireUpload } from '../app/use-cases.ts';
 import type { App } from '../http/context.ts';
 import { finalizeCompleted } from '../http/tus.ts';
 import { processScanJob } from '../scan/scan-worker.ts';
+import { STAGES } from '../storage/paths.ts';
 import type { Scanner } from '../scan/clamd.ts';
 
 const SCAN_LEASE_MS = 10 * 60_000; // a claimed job reappears after this if the worker dies
@@ -43,8 +44,19 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
   });
 
   every('trash', 3_600_000, async () => {
-    const before = deps.now() - app.config.trashRetentionDays * 86_400_000;
-    for (const id of await deps.repo.listPurgeableTrash(before, 50)) await purgeFile(deps, null, id, 'retention');
+    const now = deps.now();
+    for (const id of await deps.repo.listPurgeableTrash(now, 50)) await purgeFile(deps, null, id, 'retention');
+  });
+
+  every('old-versions', 3_600_000, async () => {
+    const now = deps.now();
+    for (const id of await deps.repo.listPurgeableVersions(now, 100)) {
+      const removed = await deps.repo.purgeVersion(id, false, now);
+      if (removed === null) continue;
+      for (const stage of STAGES) await storage.remove(stage, removed.blobKey);
+      await deps.repo.audit({ at: now, actorId: null, action: 'version.purge', resourceType: 'version', resourceId: id,
+        outcome: 'success', metadata: { reason: 'retention', sizeBytes: removed.sizeBytes.toString() } });
+    }
   });
 
   return async () => {

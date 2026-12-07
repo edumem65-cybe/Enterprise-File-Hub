@@ -28,7 +28,9 @@ export function sendNoContent(res: ServerResponse, headers: Record<string, strin
 }
 
 export function sendError(res: ServerResponse, status: number, code: string, extra: Record<string, unknown> = {}): void {
-  sendJson(res, status, { code, ...extra });
+  const body = JSON.stringify({ type: 'about:blank', title: code, status, code, ...extra }, replacer);
+  res.writeHead(status, { 'Content-Type': 'application/problem+json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(body);
 }
 
 const STATUS: Record<string, number> = {
@@ -40,7 +42,7 @@ const STATUS: Record<string, number> = {
   file_too_large: 413, chunk_too_large: 413, exceeds_declared_size: 413, quota_bytes_exceeded: 413, quota_files_exceeded: 413,
   blocked_extension: 415, detected_executable: 415, invalid_content_type: 415,
   too_many_concurrent_uploads: 429, checksum_mismatch: 460, write_failed: 500,
-  wrong_current_password: 403,
+  wrong_current_password: 403, legal_hold: 409, immutable_retention: 409, retention_protected: 409, default_policy_required: 409, admin_required: 403, purge_reason_required: 422,
 };
 
 export function statusFor(code: string): number {
@@ -88,7 +90,10 @@ export function parseCookies(header: string | undefined): Record<string, string>
   const out: Record<string, string> = {};
   for (const part of (header ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const key = part.slice(0, i).trim();
+      try { out[key] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* malformed cookies are ignored */ }
+    }
   }
   return out;
 }
