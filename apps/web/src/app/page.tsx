@@ -121,6 +121,17 @@ export default function Home() {
     const chosen = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (!chosen.length) return;
+    let destination = folderId;
+    if (!destination) {
+      const root = browse ?? await api<Browse>('/api/v1/folders');
+      const existingFolder = root.folders.find((f) => f.name === 'بارگذاری‌ها');
+      if (existingFolder) destination = existingFolder.id;
+      else {
+        const created = await api<{ folderId: string }>('/api/v1/folders', { method: 'POST', body: json({ parentId: null, name: 'بارگذاری‌ها' }) });
+        destination = created.folderId;
+      }
+      setNotice({ text: 'فایل‌های انتخاب‌شده در پوشه «بارگذاری‌ها» ذخیره می‌شوند.', kind: 'info' });
+    }
     for (const file of chosen) {
       try {
         await uploadTus(file, destination, (p) => setUploads((old) => {
@@ -133,7 +144,7 @@ export default function Home() {
         setUploads((old) => [...old, { name: file.name, sent: 0, total: file.size, state: 'error', message: e instanceof ApiError ? e.code : 'خطا در آپلود' }].slice(-8));
       }
     }
-    await loadBrowse(folderId);
+    await loadBrowse(destination);
     await refreshUsage();
   };
 

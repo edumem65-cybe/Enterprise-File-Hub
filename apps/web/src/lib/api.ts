@@ -58,7 +58,9 @@ export async function uploadTus(
     ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
   });
   const uploads = await api<{ sessionId: string; fileName: string; offset: string; size: string; state: string }[]>('/api/v1/uploads');
-  let existing = uploads.find((u) => u.fileName === file.name && Number(u.size) === file.size && u.state === 'uploading');
+  const fingerprint = `${file.name}:${file.size}:${file.lastModified}`;
+  const rememberedId = localStorage.getItem(`filehub:tus:${fingerprint}`);
+  let existing = uploads.find((u) => u.sessionId === rememberedId && u.fileName === file.name && Number(u.size) === file.size && ['created', 'uploading'].includes(u.state));
   let uploadUrl = '';
   let offset = 0;
   if (existing) {
@@ -84,6 +86,7 @@ export async function uploadTus(
     const location = created.headers.get('Location');
     if (!location) throw new Error('سرور نشانی نشست آپلود را برنگرداند');
     uploadUrl = new URL(location, window.location.origin).pathname;
+    localStorage.setItem(`filehub:tus:${fingerprint}`, decodeURIComponent(uploadUrl.split('/').pop() ?? ''));
   }
   const chunkSize = 8 * 1024 * 1024;
   onProgress({ name: file.name, sent: offset, total: file.size, state: 'uploading' });
@@ -126,5 +129,6 @@ export async function uploadTus(
     }
     onProgress({ name: file.name, sent: offset, total: file.size, state: 'uploading' });
   }
-  onProgress({ name: file.name, sent: file.size, total: file.size, state: 'complete' });\n  localStorage.removeItem(`filehub:tus:${fingerprint}`);
+  onProgress({ name: file.name, sent: file.size, total: file.size, state: 'complete' });
+  localStorage.removeItem(`filehub:tus:${fingerprint}`);\n  localStorage.removeItem(`filehub:tus:${fingerprint}`);
 }
