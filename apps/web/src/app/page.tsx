@@ -141,7 +141,7 @@ export default function Home() {
         }));
       } catch (e) {
         showError(e);
-        setUploads((old) => [...old, { name: file.name, sent: 0, total: file.size, state: 'error', message: e instanceof ApiError ? e.code : 'خطا در آپلود' }].slice(-8));
+        setUploads((old) => [...old, { name: file.name, sent: 0, total: file.size, state: 'error' as const, message: e instanceof ApiError ? e.code : 'خطا در آپلود' }].slice(-8));
       }
     }
     await loadBrowse(destination);
