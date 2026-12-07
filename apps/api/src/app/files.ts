@@ -420,8 +420,10 @@ export async function setRetentionPolicy(deps:Deps,actorId:string,fileId:string,
   if(!actor)return fail('unauthorized');
   if(actor.role!=='super_admin')return fail('forbidden');
   const file=await deps.repo.getFile(fileId);if(!file)return fail('not_found');
-  if(policyId!==null&&!((await deps.repo.listRetentionPolicies()).some(p=>p.id===policyId||p.name===policyId)))return fail('invalid_target');
-  await deps.repo.setFileRetentionPolicy(fileId,policyId);
+  const policies=await deps.repo.listRetentionPolicies();
+  const selected=policyId===null?null:policies.find(p=>p.id===policyId||p.name===policyId);
+  if(policyId!==null&&!selected)return fail('invalid_target');
+  await deps.repo.setFileRetentionPolicy(fileId,selected?.id??null);
   await deps.repo.audit({at:deps.now(),actorId,action:'file.retention_policy.set',resourceType:'file',resourceId:fileId,
     outcome:'success',metadata:{policyId}});
   return {ok:true,value:null};
