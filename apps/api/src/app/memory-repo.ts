@@ -307,10 +307,10 @@ export class MemoryRepo implements Repo {
     }
     return out;
   }
-  async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
+  async purgeVersion(id:string,allowAdminOnly=false,now=Date.now()):Promise<{blobKey:string;sizeBytes:bigint}|null>{
     const v=this.versions.get(id);if(!v)return null;
     const f=this.files.get(v.fileId);if(!f||f.currentVersionId===id)return null;
-    const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly)||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>Date.now()))return null;
+    const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly)||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>now))return null;
     const siblings=[...this.versions.values()].filter(x=>x.fileId===f.id);
     if(siblings.length<=g.minVersionsKept)return null;
     this.versions.delete(id);
