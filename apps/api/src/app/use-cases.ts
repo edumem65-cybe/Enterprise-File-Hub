@@ -302,7 +302,7 @@ export async function completeScan(deps: Deps, versionId: string, result: ScanRe
     }
   });
   if (decision.alert) {
-    const kind = result.kind === 'infected' ? 'scan_infected' : result.kind === 'limit' ? 'scan_limit' : 'scan_failed';
+    const kind = result.kind === 'infected' ? 'scan_infected' : ['limit','archive_limit','archive_policy_violation'].includes(result.kind) ? 'scan_limit' : 'scan_failed';
     await repo.alert({ kind, versionId, ownerId: file.ownerId });
   }
   await repo.audit({ at: deps.now(), actorId: null, action: `scan.${scanState}`, resourceType: 'version', resourceId: versionId, outcome: 'denied' });
