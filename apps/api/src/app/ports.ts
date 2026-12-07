@@ -185,6 +185,7 @@ export interface RetentionPolicyRecord {
 
 export interface FileGovernance {
   legalHold: boolean;
+  hasImmutableVersions: boolean;
   retentionPolicyId: string | null;
   retentionPolicyName: string;
   trashDays: number;
