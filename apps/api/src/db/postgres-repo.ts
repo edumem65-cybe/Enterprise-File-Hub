@@ -514,6 +514,7 @@ export class PostgresRepo implements Repo {
       const total=versions.rows.reduce((a,x)=>a+big(x.size_bytes),0n);
       const owner=str(f.rows[0].owner_id);
       await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-1),updated_at=now() WHERE user_id=$1',[owner,total.toString()]);
+      await this.db().query('UPDATE files SET current_version_id=NULL WHERE id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('DELETE FROM file_versions WHERE file_id=$1',[id]);
       await this.db().query('DELETE FROM files WHERE id=$1',[id]);
@@ -524,6 +525,7 @@ export class PostgresRepo implements Repo {
     const r=await this.db().query(`SELECT f.id FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
       WHERE f.status='trashed' AND f.deleted_at<to_timestamp($1::bigint/1000.0) AND NOT f.legal_hold
         AND COALESCE(rp.trash_days,30)<=EXTRACT(EPOCH FROM (now()-f.deleted_at))/86400
+        AND NOT COALESCE(rp.permanent_delete_admin_only,false)
         AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.file_id=f.id AND v.immutable_until>now())
       ORDER BY f.deleted_at LIMIT $2`,[trashedBefore,limit]);return r.rows.map(x=>str(x.id));
   }
