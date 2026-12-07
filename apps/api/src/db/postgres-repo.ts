@@ -117,6 +117,7 @@ function toVersion(r: Record<string, unknown>): VersionRecord {
     createdBy: str(r.created_by),
     detectedMime: (r.detected_mime as string | null) ?? null,
     createdAt: ms(r.created_at) ?? undefined,
+    immutableUntil: ms(r.immutable_until),
   };
 }
 
@@ -333,7 +334,7 @@ export class PostgresRepo implements Repo {
 
   async getVersion(id: string): Promise<VersionRecord | undefined> {
     const r = await this.db().query(
-      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime, created_at FROM file_versions WHERE id = $1',
+      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime, created_at, immutable_until FROM file_versions WHERE id = $1',
       [id],
     );
     return r.rows[0] === undefined ? undefined : toVersion(r.rows[0]);
@@ -492,7 +493,7 @@ export class PostgresRepo implements Repo {
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
   async listVersions(fileId:string):Promise<VersionRecord[]>{
-    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by,detected_mime,created_at FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
+    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by,detected_mime,created_at,immutable_until FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
   }
   async trashFile(id:string,at:number):Promise<void>{
     await this.db().query(`UPDATE files SET status='trashed',deleted_at=to_timestamp($2::bigint/1000.0),updated_at=now() WHERE id=$1 AND status='active'`,[id,at]);
@@ -691,6 +692,15 @@ export class PostgresRepo implements Repo {
       await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),updated_at=now() WHERE user_id=$1',[x.owner_id,big(x.size_bytes).toString()]);
       return {blobKey:str(x.blob_key),sizeBytes:big(x.size_bytes)};
     });
+  }
+
+
+  async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
+    const r=await this.db().query(
+      "UPDATE file_versions SET immutable_until=CASE WHEN $2::bigint IS NULL THEN NULL ELSE to_timestamp($2::bigint/1000.0) END WHERE id=$1",
+      [id,until],
+    );
+    if(r.rowCount!==1)throw new Error('version not found');
   }
 
 }
