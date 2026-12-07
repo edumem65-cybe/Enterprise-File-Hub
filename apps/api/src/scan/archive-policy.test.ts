@@ -11,7 +11,7 @@ function zipEntry(name:string,compressed:number,uncompressed:number,mode=0o10064
   const h=Buffer.alloc(46);
   h.writeUInt32LE(0x02014b50,0);h.writeUInt16LE(0x0314,4);h.writeUInt16LE(20,6);
   h.writeUInt32LE(compressed,20);h.writeUInt32LE(uncompressed,24);
-  h.writeUInt16LE(n.length,28);h.writeUInt32LE(mode<<16,38);
+  h.writeUInt16LE(n.length,28);h.writeUInt32LE((mode*0x10000)>>>0,38);
   return Buffer.concat([h,n]);
 }
 function zip(entries:Array<{name:string;compressed:number;uncompressed:number;mode?:number}>):Buffer{
