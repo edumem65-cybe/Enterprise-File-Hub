@@ -241,6 +241,7 @@ export async function purgeFile(deps: Deps, actorId: string | null, fileId: stri
   const governance = await deps.repo.getFileGovernance(fileId);
   if (governance === undefined) return fail('not_found');
   if (governance.legalHold) return fail('legal_hold');
+  if (governance.hasImmutableVersions) return fail('immutable_retention');
   const actor = actorId === null ? undefined : await deps.repo.getUser(actorId);
   if (governance.permanentDeleteAdminOnly && actor?.role !== 'super_admin') return fail('admin_required');
   if (governance.permanentDeleteAdminOnly && reason.trim().length < 5) return fail('purge_reason_required');
