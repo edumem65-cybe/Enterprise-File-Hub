@@ -45,7 +45,8 @@
 | `GET/POST /files/:id/shares` | فهرست و ایجاد اشتراک | SHARE |
 | `DELETE /shares/:id` | لغو اشتراک | مالک/مدیر مجاز |
 | `GET /audit` | رویدادهای Audit در محدوده دید | مدیر |
-| `GET /quarantine` | متادیتای فایل‌های قرنطینه/ردشده/ناموفق | مدیر |
+| `GET /quarantine` | متادیتای فایل‌های قرنطینه/درحال‌اسکن/ردشده/ناموفق | مدیر |
+| `POST /quarantine/:versionId/purge` | حذف یک نسخه‌ی ردشده/ناموفق با دلیل؛ نسخه Clean جاری حفظ می‌شود | مدیر ارشد |
 | `POST /files/:id/legal-hold` | فعال‌سازی Legal Hold با دلیل | مدیر ارشد |
 | `DELETE /files/:id/legal-hold` | آزادسازی Legal Hold با دلیل | مدیر ارشد |
 | `PATCH /versions/:versionId/immutability` | تعیین/آزادسازی مهلت immutable با دلیل | مدیر ارشد |
