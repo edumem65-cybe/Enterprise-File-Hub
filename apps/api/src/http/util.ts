@@ -40,7 +40,7 @@ const STATUS: Record<string, number> = {
   file_too_large: 413, chunk_too_large: 413, exceeds_declared_size: 413, quota_bytes_exceeded: 413, quota_files_exceeded: 413,
   blocked_extension: 415, detected_executable: 415, invalid_content_type: 415,
   too_many_concurrent_uploads: 429, checksum_mismatch: 460, write_failed: 500,
-  wrong_current_password: 403,
+  wrong_current_password: 403, legal_hold: 409, admin_required: 403, purge_reason_required: 422,
 };
 
 export function statusFor(code: string): number {
