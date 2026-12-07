@@ -126,5 +126,5 @@ export async function uploadTus(
     }
     onProgress({ name: file.name, sent: offset, total: file.size, state: 'uploading' });
   }
-  onProgress({ name: file.name, sent: file.size, total: file.size, state: 'complete' });
+  onProgress({ name: file.name, sent: file.size, total: file.size, state: 'complete' });\n  localStorage.removeItem(`filehub:tus:${fingerprint}`);
 }

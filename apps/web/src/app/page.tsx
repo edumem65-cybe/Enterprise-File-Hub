@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } from '@/lib/api';
 
-type User = { id: string; role: string; email: string; firstName: string; lastName: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
+type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = { id: string; name: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
@@ -12,8 +12,8 @@ type Version = { id: string; versionNo: number; sizeBytes: string; scanState: st
 type Share = { id: string; principalId: string; permissions: string[]; expiresAt: number | null; createdAt: number };
 type Target = { id: string; firstName: string; lastName: string; email: string };
 type AdminUser = User & { usage: Usage };
-type TrashItem = { id: string; name: string; sizeBytes: string; deletedAt?: number; ownerId?: string };
-type Audit = { id?: string; action: string; actorId: string; resourceType?: string; resourceId?: string; at: number; outcome: string };
+type TrashItem = { fileId: string; name: string; sizeBytes: string; trashedAt: number; ownerId: string };
+type Audit = { id: string; action: string; actorId: string | null; resourceType: string | null; resourceId: string | null; at: number; outcome: string };
 type Quarantine = { versionId: string; fileId: string; fileName: string; scanState: string; rejectReason?: string | null; createdAt?: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -123,7 +123,7 @@ export default function Home() {
     if (!chosen.length) return;
     for (const file of chosen) {
       try {
-        await uploadTus(file, folderId ?? '', (p) => setUploads((old) => {
+        await uploadTus(file, destination, (p) => setUploads((old) => {
           const next = [...old]; const index = next.findIndex((x) => x.name === p.name);
           if (index >= 0) next[index] = p; else next.push(p);
           return next.slice(-8);
@@ -252,7 +252,7 @@ export default function Home() {
             </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty">موردی برای نمایش وجود ندارد. برای شروع یک پوشه بسازید یا فایل بارگذاری کنید.</div> : null}</div>
           </section>
         </>}
-        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.id}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
+        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
         {section === 'users' && isAdmin && <section className="panel"><div className="panel-head"><h3>کاربران و سهمیه‌ها</h3><div className="toolbar"><button className="btn" onClick={() => void loadAdmin('users')}>بروزرسانی</button><button className="btn primary" onClick={() => setModal('new-user')}>＋ کاربر جدید</button></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>فضای مصرف‌شده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{adminUsers.map((u) => <tr key={u.id}><td>{u.firstName} {u.lastName}</td><td dir="ltr">{u.email}</td><td>{roleNames[u.role] ?? u.role}</td><td>{bytes(u.usage.usedBytes)} / {bytes(u.quotaBytes)}</td><td>{u.status === 'active' ? 'فعال' : 'غیرفعال'}</td><td><button className="btn small" onClick={() => void run(async () => { const disabled = u.status === 'active'; await api(`/api/v1/users/${u.id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: '{}' }); setAdminUsers(await api<AdminUser[]>('/api/v1/users')); })}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button><button className="btn small" onClick={() => void run(async () => { const r = await api<{ temporaryPassword: string }>(`/api/v1/users/${u.id}/reset-password`, { method: 'POST', body: '{}' }); window.alert(`گذرواژه موقت جدید:\n${r.temporaryPassword}`); })}>بازنشانی رمز</button></td></tr>)}</tbody></table>{!adminUsers.length && <div className="empty">کاربری در محدوده دسترسی شما یافت نشد.</div>}</div></section>}
         {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadAdmin('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
         {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadAdmin('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
