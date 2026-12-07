@@ -61,6 +61,7 @@ export interface VersionRecord {
   scanState: ScanState;
   rejectReason: string | null;
   createdBy: string;
+  detectedMime?: string | null;
 }
 
 export interface AuditEvent {
@@ -168,6 +169,27 @@ export interface QuarantineItem {
   scanState: ScanState;
   rejectReason: string | null;
   sizeBytes: bigint;
+  detectedMime?: string | null;
+}
+
+export interface RetentionPolicyRecord {
+  id?: string;
+  name: string;
+  trashDays: number;
+  oldVersionDays: number;
+  minVersionsKept: number;
+  permanentDeleteAdminOnly: boolean;
+  isDefault: boolean;
+}
+
+export interface FileGovernance {
+  legalHold: boolean;
+  retentionPolicyId: string | null;
+  retentionPolicyName: string;
+  trashDays: number;
+  oldVersionDays: number;
+  minVersionsKept: number;
+  permanentDeleteAdminOnly: boolean;
 }
 
 export interface MetricsSnapshot {
@@ -248,7 +270,14 @@ export interface Repo {
   restoreFile(id: string): Promise<void>;
   listTrash(ownerIds: string[] | null): Promise<TrashItem[]>;
   // Deletes rows, gives the quota back to whoever was charged, and returns the blob keys to remove from storage.
-  purgeFile(id: string): Promise<{ blobKeys: string[] }>;
+  purgeFile(id: string, allowAdminOnly?: boolean): Promise<{ blobKeys: string[] }>;
+  getFileGovernance(id: string): Promise<FileGovernance | undefined>;
+  setLegalHold(id: string, enabled: boolean): Promise<void>;
+  setFileRetentionPolicy(id: string, policyId: string | null): Promise<void>;
+  listRetentionPolicies(): Promise<RetentionPolicyRecord[]>;
+  upsertRetentionPolicy(p: RetentionPolicyRecord): Promise<void>;
+  listPurgeableVersions(before: number, limit: number): Promise<string[]>;
+  purgeVersion(id: string, allowAdminOnly?: boolean): Promise<{ blobKey: string; sizeBytes: bigint } | null>;
   listPurgeableTrash(trashedBefore: number, limit: number): Promise<string[]>;
 
   // shares
