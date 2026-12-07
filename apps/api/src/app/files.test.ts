@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
-import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, trashFile } from './files.ts';
+import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -54,4 +54,18 @@ test('immutable version deadline blocks purge until an audited release',async()=
   assert.deepEqual(await purgeFile(w.deps,w.admin,fileId,'approved final purge'),{ok:false,code:'immutable_retention'});
   assert.ok((await setVersionImmutability(w.deps,w.admin,versions[0]!.id,null,'retention order released')).ok);
   assert.ok((await purgeFile(w.deps,w.admin,fileId,'approved final purge')).ok);
+});
+
+
+test('quarantine purge removes only a rejected version and preserves the clean current version',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const clean=(await w.repo.listVersions(fileId))[0]!;
+  const rejected={...clean,id:'rejected-version-id',versionNo:2,blobKey:'rejected-blob-key',scanState:'rejected' as const,rejectReason:'infected'};
+  await w.repo.insertVersion(rejected);
+  const purged=await purgeQuarantinedVersion(w.deps,w.admin,rejected.id,'confirmed malware');
+  assert.ok(purged.ok);
+  assert.equal(await w.repo.getVersion(rejected.id),undefined);
+  assert.equal((await w.repo.getFile(fileId))?.currentVersionId,clean.id);
+  assert.equal((await w.repo.listVersions(fileId)).length,1);
 });
