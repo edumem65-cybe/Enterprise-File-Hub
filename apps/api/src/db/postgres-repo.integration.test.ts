@@ -172,6 +172,32 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       assert.equal(await repo.getFile(fileId), undefined);
     });
 
+    await t.test('legal hold and retention policy protect file deletion', async () => {
+      const fileId = randomUUID();
+      await repo.insertFile({ id: fileId, folderId: fA1.id, ownerId: userA1.id, name: `governed-${fileId}`, status: 'active', currentVersionId: null });
+      await repo.upsertRetentionPolicy({
+        name: 'important-records', trashDays: 3650, oldVersionDays: 3650, minVersionsKept: 3,
+        permanentDeleteAdminOnly: true, isDefault: false,
+      });
+      const policy = (await repo.listRetentionPolicies()).find((p) => p.name === 'important-records');
+      assert.ok(policy?.id);
+      await repo.setFileRetentionPolicy(fileId, policy.id);
+      const assigned = await repo.getFileGovernance(fileId);
+      assert.equal(assigned?.permanentDeleteAdminOnly, true);
+      assert.equal(assigned?.minVersionsKept, 3);
+
+      const now = Date.now();
+      await repo.setLegalHold(fileId, true, admin1.id, 'litigation hold', now);
+      assert.equal((await repo.getFileGovernance(fileId))?.legalHold, true);
+      await assert.rejects(repo.purgeFile(fileId, true), /legal hold/);
+
+      await repo.setLegalHold(fileId, false, admin1.id, 'hold released by counsel', now + 1);
+      assert.equal((await repo.getFileGovernance(fileId))?.legalHold, false);
+      await assert.rejects(repo.purgeFile(fileId, false), /retention policy requires admin purge/);
+      await repo.purgeFile(fileId, true);
+      assert.equal(await repo.getFile(fileId), undefined);
+    });
+
     await t.test('local login: timestamps and lockout round-trip through timestamptz', async () => {
       const user = mk('user', regionA.id, MIB, 5);
       user.passwordHash = await hashPassword('the-right-password', { N: 2 ** 10, r: 8, p: 1 });
