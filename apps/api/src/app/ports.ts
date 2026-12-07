@@ -272,7 +272,7 @@ export interface Repo {
   // Deletes rows, gives the quota back to whoever was charged, and returns the blob keys to remove from storage.
   purgeFile(id: string, allowAdminOnly?: boolean): Promise<{ blobKeys: string[] }>;
   getFileGovernance(id: string): Promise<FileGovernance | undefined>;
-  setLegalHold(id: string, enabled: boolean): Promise<void>;
+  setLegalHold(id: string, enabled: boolean, actorId: string, reason: string, at: number): Promise<void>;
   setFileRetentionPolicy(id: string, policyId: string | null): Promise<void>;
   listRetentionPolicies(): Promise<RetentionPolicyRecord[]>;
   upsertRetentionPolicy(p: RetentionPolicyRecord): Promise<void>;
