@@ -300,6 +300,10 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, await files.listAudit(ctx.app.deps, me(ctx).id, Number(q.get('limit') ?? 50), q.get('before')));
   });
   r.add('GET', '/api/v1/quarantine', A, async (ctx) => sendResult(ctx.res, await files.listQuarantine(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/quarantine/:versionId/purge', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.purgeQuarantinedVersion(ctx.app.deps, me(ctx).id, ctx.params.versionId as string, str(body.reason) ?? ''), 204);
+  });
 
   void HttpError;
 }
