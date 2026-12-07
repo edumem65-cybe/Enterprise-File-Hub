@@ -634,8 +634,8 @@ export class PostgresRepo implements Repo {
       trashDays:Number(x.trash_days),oldVersionDays:Number(x.old_version_days),minVersionsKept:Number(x.min_versions_kept),
       permanentDeleteAdminOnly:Boolean(x.permanent_delete_admin_only)};
   }
-  async setLegalHold(id:string,enabled:boolean):Promise<void>{
-    const r=await this.db().query('UPDATE files SET legal_hold=$2,updated_at=now() WHERE id=$1 AND status<>\'purged\'',[id,enabled]);
+  async setLegalHold(id:string,enabled:boolean,actorId:string,reason:string,at:number):Promise<void>{
+    const r=await this.db().query(`UPDATE files SET legal_hold=$2,legal_hold_set_by=$3,legal_hold_set_at=to_timestamp($4::bigint/1000.0),legal_hold_reason=$5,updated_at=now() WHERE id=$1 AND status<>'purged'`,[id,enabled,actorId,at,enabled?reason:null]);
     if(r.rowCount!==1)throw new Error('file not found');
   }
   async setFileRetentionPolicy(id:string,policyId:string|null):Promise<void>{
