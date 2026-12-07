@@ -229,8 +229,8 @@ export class MemoryRepo implements Repo {
     for(const v of vs)this.versions.delete(v.id);this.files.delete(id);this.trashedAt.delete(id);
     return {blobKeys:vs.map(v=>v.blobKey)};
   }
-  async listPurgeableTrash(before:number,limit:number):Promise<string[]>{
-    const out:string[]=[];for(const [id,at] of this.trashedAt){const g=await this.getFileGovernance(id);if(g&&!g.legalHold&&!g.permanentDeleteAdminOnly&&at<=before&&Date.now()-at>=g.trashDays*86_400_000){out.push(id);if(out.length>=limit)break;}}return out;
+  async listPurgeableTrash(now:number,limit:number):Promise<string[]>{
+    const out:string[]=[];for(const [id,at] of this.trashedAt){const g=await this.getFileGovernance(id);if(g&&!g.legalHold&&!g.permanentDeleteAdminOnly&&now-at>=g.trashDays*86_400_000){out.push(id);if(out.length>=limit)break;}}return out;
   }
 
   // ---- shares
