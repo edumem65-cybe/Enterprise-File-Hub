@@ -1,21 +1,63 @@
-# قرارداد API (پیش‌نویس)
+# قرارداد API — وضعیت پیاده‌سازی فعلی
 
-پیشوند `/api/v1`. خطاها به‌صورت `application/problem+json` با فیلد `code` پایدار؛ لیست‌ها با cursor pagination؛ عملیات حساس با هدر `Idempotency-Key`. نسخه‌ی نهایی به‌صورت OpenAPI در `packages/contracts` تولید می‌شود. همه‌ی پاسخ‌ها قبل از ارسال با محدوده‌ی دید نقش فیلتر می‌شوند (ADR-0006).
+پیشوند API برابر `/api/v1` است. خطاها با `application/problem+json` و فیلد پایدار `code` برگردانده می‌شوند. اندازه‌ها و quotaهای bigint در JSON به شکل رشته ارسال می‌شوند. مسیرهای تغییردهنده‌ی وضعیت به نشست معتبر و CSRF token نیاز دارند.
 
-| بخش | Endpointها | دسترسی |
-| --- | --- | --- |
-| Auth | `POST /auth/login`، `POST /auth/logout`، `GET /auth/me`، `POST /auth/change-password` | عمومی/واردشده |
-| Users | `GET/POST /users`، `GET/PATCH /users/:id`، `POST /users/:id/disable`، `POST /users/import` (CSV) | مدیر ارشد: همه؛ مدیر منطقه: زیرمجموعه |
-| Quota | `GET /users/:id/usage`، `PATCH /users/:id/quota`، `GET/POST /quota-profiles` | مدیران (در محدوده) |
-| Org units | `GET/POST/PATCH /org-units` | مدیر ارشد نوشتن، همه خواندن |
-| Folders | `GET/POST /folders`، `PATCH /folders/:id` (نام/انتقال)، `DELETE /folders/:id`، `GET/PUT /folders/:id/acl` | مالک/مجوز |
-| Files | `GET /folders/:id/files`، `GET /files/:id`، `PATCH /files/:id`، `DELETE /files/:id`، `GET /files/search?q=` | مالک/مجوز/مدیر |
-| Uploads | `POST /uploads` (ایجاد نشست + quota + توکن)، tus روی `/files-upload/*`، `POST /uploads/:id/finalize`، `GET /uploads?state=active` (بازیابی بعد از Refresh)، `DELETE /uploads/:id` | کاربر (مالک نشست) |
-| Download | `POST /files/:id/versions/:v/download-token` (بررسی مجوز + Audit)، دانلود با توکن کوتاه‌عمر روی `/files-download/*` | مجوز DOWNLOAD |
-| Versions | `GET /files/:id/versions`، `POST /files/:id/versions/:v/restore` (نسخه‌ی جدید می‌سازد) | MANAGE_VERSIONS |
-| Trash | `GET /trash`، `POST /trash/:id/restore`، `DELETE /trash/:id` (حذف دائمی طبق سیاست؛ با دلیل) | مالک/مدیر |
-| Shares | `POST /shares`، `GET /shares`، `DELETE /shares/:id` | SHARE |
-| Audit | `GET /audit` (فیلتر بر اساس کاربر/عملیات/بازه) | مدیران (در محدوده) |
-| Quarantine | `GET /admin/quarantine` (فقط متادیتا)، `DELETE /admin/quarantine/:versionId` | مدیران |
-| Policy | `GET/PUT /admin/settings`، `GET/PUT /admin/blocked-extensions`، `GET/PUT /admin/retention-policies` | مدیر ارشد |
-| Health | `GET /health/live`، `GET /health/ready` | شبکه‌ی داخلی |
+## احراز هویت و کاربران
+
+| روش و مسیر | توضیح | دسترسی |
+|---|---|---|
+| `POST /auth/login` | ورود محلی | عمومی، rate-limited |
+| `POST /auth/logout` | ابطال نشست فعلی | واردشده |
+| `GET /auth/me` | کاربر، quota و CSRF token | واردشده |
+| `POST /auth/change-password` | تغییر رمز | واردشده |
+| `GET/POST /users` | فهرست محدوده‌ی مجاز و ایجاد کاربر | مدیر |
+| `POST /users/import` | ورود CSV | مدیر |
+| `PATCH /users/:id/limits` | سهمیه و حداکثر تعداد فایل | مدیر در محدوده |
+| `POST /users/:id/disable`، `/enable`، `/reset-password` | مدیریت وضعیت و رمز | مدیر در محدوده |
+| `GET/POST /org-units` | فهرست و ایجاد واحد سازمانی | مدیر؛ ایجاد طبق سیاست مدیر ارشد |
+| `GET/PUT /quota-profiles` | پروفایل‌های quota | مدیر |
+| `GET /share-targets` | فهرست گیرندگان مجاز اشتراک | واردشده |
+
+## پوشه و فایل
+
+| روش و مسیر | توضیح |
+|---|---|
+| `GET /folders`، `GET /folders/:id` | مرور پوشه‌ها، breadcrumb و فایل‌ها |
+| `POST /folders`، `PATCH /folders/:id`، `DELETE /folders/:id` | ایجاد، تغییر نام/انتقال و حذف پوشه خالی |
+| `GET /files/search?q=` | جست‌وجوی نام فایل در محدوده مجاز |
+| `PATCH /files/:id`، `DELETE /files/:id` | تغییر نام و انتقال به Trash |
+| `GET /files/:id/versions` | تاریخچه نسخه‌ها |
+| `POST /files/:id/versions/:versionId/restore` | بازیابی به شکل نسخه‌ی جدید |
+| `POST /versions/:versionId/download-url` | صدور URL کوتاه‌عمر پس از بررسی مجوز |
+| `GET /trash`، `POST /trash/:id/restore` | مشاهده و بازیابی Trash |
+| `DELETE /trash/:id`، `POST /trash/:id/purge` | حذف دائمی؛ برای سیاست admin-only دلیل صریح لازم است |
+
+## آپلود و دانلود
+
+- پروتکل tus روی `/files-upload` و `/files-upload/:id` پیاده شده است: `OPTIONS`، `POST`، `HEAD`، `PATCH` و `DELETE`.
+- وضعیت نشست‌ها: `GET /uploads` و `GET /uploads/:id`.
+- دانلود واقعی: `GET /files-download/:token`. توکن کوتاه‌عمر است و فقط برای نسخه‌ی Clean صادر می‌شود.
+
+## اشتراک، امنیت و نگهداری
+
+| روش و مسیر | توضیح | دسترسی |
+|---|---|---|
+| `GET/POST /files/:id/shares` | فهرست و ایجاد اشتراک | SHARE |
+| `DELETE /shares/:id` | لغو اشتراک | مالک/مدیر مجاز |
+| `GET /audit` | رویدادهای Audit در محدوده دید | مدیر |
+| `GET /quarantine` | متادیتای فایل‌های قرنطینه/ردشده/ناموفق | مدیر |
+| `POST /files/:id/legal-hold` | فعال‌سازی Legal Hold با دلیل | مدیر ارشد |
+| `DELETE /files/:id/legal-hold` | آزادسازی Legal Hold با دلیل | مدیر ارشد |
+| `PATCH /versions/:versionId/immutability` | تعیین/آزادسازی مهلت immutable با دلیل | مدیر ارشد |
+| `PATCH /files/:id/retention-policy` | تخصیص سیاست نگهداری | مدیر ارشد |
+| `GET/PUT /retention-policies` | مشاهده و ذخیره سیاست‌ها | مدیر ارشد |
+
+## Health و metrics
+
+- `GET /health/live`
+- `GET /health/ready`
+- `GET /metrics`
+
+## مواردی که هنوز API ندارند
+
+مدیریت ACL پوشه از API، مدیریت گروه‌ها، مشاهده جزئیات کامل کاربر، ویرایش مشخصات کاربر، تنظیمات عمومی سیستم، API مستقل مدیریت Worker و داشبورد مدیریتی هنوز پیاده‌سازی نشده‌اند. وجود جدول یا منطق داخلی به معنی وجود endpoint عمومی نیست.
