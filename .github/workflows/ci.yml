@@ -35,7 +35,6 @@ jobs:
 
   postgres-integration:
     runs-on: ubuntu-latest
-    # The adapter and its SQL were written without a database at hand. Remove continue-on-error once this job is green.
     services:
       postgres:
         image: postgres:16-alpine
