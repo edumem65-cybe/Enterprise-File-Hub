@@ -280,7 +280,7 @@ export interface Repo {
   listRetentionPolicies(): Promise<RetentionPolicyRecord[]>;
   upsertRetentionPolicy(p: RetentionPolicyRecord): Promise<void>;
   listPurgeableVersions(before: number, limit: number): Promise<string[]>;
-  purgeVersion(id: string, allowAdminOnly?: boolean): Promise<{ blobKey: string; sizeBytes: bigint } | null>;
+  purgeVersion(id: string, allowAdminOnly?: boolean, now?: number): Promise<{ blobKey: string; sizeBytes: bigint } | null>;
   setVersionImmutableUntil(id: string, until: number | null): Promise<void>;
   listPurgeableTrash(trashedBefore: number, limit: number): Promise<string[]>;
 
