@@ -252,6 +252,40 @@ export function registerRoutes(r: Router): void {
   );
   r.add('GET', '/api/v1/uploads/:id', A, async (ctx) => sendResult(ctx.res, await files.uploadStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string)));
 
+  // ------------------------------------------------------------ governance and retention
+  r.add('POST', '/api/v1/files/:id/legal-hold', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.setLegalHold(ctx.app.deps, me(ctx).id, ctx.params.id as string, true, str(body.reason) ?? ''), 204);
+  });
+  r.add('DELETE', '/api/v1/files/:id/legal-hold', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.setLegalHold(ctx.app.deps, me(ctx).id, ctx.params.id as string, false, str(body.reason) ?? ''), 204);
+  });
+  r.add('PATCH', '/api/v1/files/:id/retention-policy', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const policyId = body.policyId === null ? null : str(body.policyId) ?? '';
+    sendResult(ctx.res, await files.setRetentionPolicy(ctx.app.deps, me(ctx).id, ctx.params.id as string, policyId), 204);
+  });
+  r.add('GET', '/api/v1/retention-policies', A, async (ctx) =>
+    sendResult(ctx.res, await files.listRetentionPolicies(ctx.app.deps, me(ctx).id)));
+  r.add('PUT', '/api/v1/retention-policies', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const p = {
+      name: str(body.name) ?? '',
+      trashDays: Number(body.trashDays),
+      oldVersionDays: Number(body.oldVersionDays),
+      minVersionsKept: Number(body.minVersionsKept),
+      permanentDeleteAdminOnly: body.permanentDeleteAdminOnly === true,
+      isDefault: body.isDefault === true,
+      ...(str(body.id) ? { id: str(body.id) } : {}),
+    };
+    sendResult(ctx.res, await files.saveRetentionPolicy(ctx.app.deps, me(ctx).id, p), 204);
+  });
+  r.add('POST', '/api/v1/trash/:id/purge', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
+  });
+
   // ------------------------------------------------------------ audit and quarantine (managers only)
   r.add('GET', '/api/v1/audit', A, async (ctx) => {
     const q = ctx.url.searchParams;
