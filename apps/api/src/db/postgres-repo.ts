@@ -359,6 +359,12 @@ export class PostgresRepo implements Repo {
 
   async enqueueScan(job: ScanJob): Promise<void> {
     await this.db().query(
+      `INSERT INTO scan_jobs(file_version_id,state,attempt,queued_at,updated_at)
+       VALUES($1,'queued',$2,now(),now())
+       ON CONFLICT(file_version_id) DO UPDATE SET state='queued',attempt=EXCLUDED.attempt,queued_at=now(),started_at=NULL,finished_at=NULL,updated_at=now()`,
+      [job.versionId, job.attempt],
+    );
+    await this.db().query(
       "INSERT INTO outbox (topic, payload, available_at) VALUES ('scan', $1::jsonb, now() + make_interval(secs => $2::double precision / 1000))",
       [JSON.stringify({ versionId: job.versionId, attempt: job.attempt }), job.delayMs],
     );
@@ -580,10 +586,24 @@ export class PostgresRepo implements Repo {
       ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $2
     ) UPDATE outbox o SET locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0),attempts=o.attempts+1
       FROM picked WHERE o.id=picked.id RETURNING o.id,o.payload,o.attempts`,[now,limit,leaseMs]);
-    return r.rows.map(x=>({id:str(x.id),job:{versionId:str((x.payload as Record<string,unknown>).versionId),attempt:Number(x.attempts),delayMs:0}}));
+    await Promise.all(r.rows.map(async x => {
+      const p=x.payload as Record<string,unknown>;
+      await this.db().query("UPDATE scan_jobs SET state='running',attempt=$2,started_at=now(),updated_at=now() WHERE file_version_id=$1",[p.versionId,Number(p.attempt)]);
+    }));
+    return r.rows.map(x=>({id:str(x.id),job:{versionId:str((x.payload as Record<string,unknown>).versionId),attempt:Number((x.payload as Record<string,unknown>).attempt),delayMs:0}}));
   }
   async completeScanJob(id:string):Promise<void>{
-    await this.db().query('UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE id=$1::bigint',[id]);
+    await this.transaction(async()=>{
+      const r=await this.db().query("SELECT payload FROM outbox WHERE id=$1::bigint FOR UPDATE",[id]);
+      const versionId=(r.rows[0]?.payload as Record<string,unknown>|undefined)?.versionId;
+      await this.db().query('UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE id=$1::bigint',[id]);
+      if(typeof versionId!=='string') return;
+      const pending=await this.db().query("SELECT EXISTS(SELECT 1 FROM outbox WHERE topic='scan' AND processed_at IS NULL AND payload->>'versionId'=$1) AS pending",[versionId]);
+      const state=await this.db().query('SELECT scan_state FROM file_versions WHERE id=$1',[versionId]);
+      const scanState=state.rows[0]?.scan_state;
+      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?'infected':scanState==='failed'?'error':'queued';
+      await this.db().query('UPDATE scan_jobs SET state=$2,finished_at=CASE WHEN $2=\'queued\' THEN NULL ELSE now() END,updated_at=now() WHERE file_version_id=$1',[versionId,next]);
+    });
   }
   async listUploadsForUser(userId:string):Promise<UploadSessionRecord[]>{
     const r=await this.db().query(`${UPLOAD_SELECT} WHERE user_id=$1 AND state IN ('created','uploading','finalizing') ORDER BY created_at`,[userId]);return r.rows.map(toUpload);
