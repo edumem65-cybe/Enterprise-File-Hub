@@ -515,10 +515,11 @@ export class PostgresRepo implements Repo {
       if(Boolean(f.rows[0].legal_hold))throw new Error('legal hold prevents purge');
       const policy=await this.db().query('SELECT permanent_delete_admin_only FROM retention_policies WHERE id=$1',[f.rows[0].retention_policy_id]);
       if(policy.rows[0]&&Boolean(policy.rows[0].permanent_delete_admin_only)&&!allowAdminOnly)throw new Error('retention policy requires admin purge');
-      const versions=await this.db().query('SELECT id,blob_key,size_bytes FROM file_versions WHERE file_id=$1 FOR UPDATE',[id]);
-      const total=versions.rows.reduce((a,x)=>a+big(x.size_bytes),0n);
+      const versions=await this.db().query('SELECT id,blob_key,size_bytes,scan_state FROM file_versions WHERE file_id=$1 FOR UPDATE',[id]);
+      const cleanVersions=versions.rows.filter(x=>x.scan_state==='clean');
+      const total=cleanVersions.reduce((a,x)=>a+big(x.size_bytes),0n);
       const owner=str(f.rows[0].owner_id);
-      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-1),updated_at=now() WHERE user_id=$1',[owner,total.toString()]);
+      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-$3::int),updated_at=now() WHERE user_id=$1',[owner,total.toString(),cleanVersions.length>0?1:0]);
       await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId' IN (SELECT id::text FROM file_versions WHERE file_id=$1)",[id]);
       await this.db().query('DELETE FROM alerts WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('UPDATE files SET current_version_id=NULL WHERE id=$1',[id]);
@@ -678,7 +679,7 @@ export class PostgresRepo implements Repo {
   }
   async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
     return this.transaction(async()=>{
-      const r=await this.db().query(`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
+      const r=await this.db().query(`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.scan_state,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
         COALESCE(rp.min_versions_kept,1) AS min_keep,COALESCE(rp.permanent_delete_admin_only,false) AS admin_only
         FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
         WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f`,[id]);
@@ -691,7 +692,7 @@ export class PostgresRepo implements Repo {
       await this.db().query('DELETE FROM alerts WHERE file_version_id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id=$1',[id]);
       await this.db().query('DELETE FROM file_versions WHERE id=$1',[id]);
-      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),updated_at=now() WHERE user_id=$1',[x.owner_id,big(x.size_bytes).toString()]);
+      if(x.scan_state==='clean')await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),updated_at=now() WHERE user_id=$1',[x.owner_id,big(x.size_bytes).toString()]);
       return {blobKey:str(x.blob_key),sizeBytes:big(x.size_bytes)};
     });
   }
