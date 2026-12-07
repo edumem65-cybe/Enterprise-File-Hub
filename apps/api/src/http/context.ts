@@ -1,0 +1,35 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Deps, SessionRecord, UserRecord } from '../app/ports.ts';
+import type { FsStorage } from '../storage/fs-storage.ts';
+import type { RateLimiter } from './util.ts';
+
+export interface AppConfig {
+  cookieSecure: boolean;
+  sessionTtlMs: number; // absolute lifetime of a login
+  sessionIdleMs: number; // inactivity limit
+  allowedOrigins: string[]; // extra origins allowed for state-changing requests (same origin is always allowed)
+  trustProxy: boolean;
+  webRoot: string;
+  xAccelPrefix: string | null; // e.g. /internal-blobs: let nginx send the bytes after the application authorised the download
+  trashRetentionDays: number;
+  metricsToken: string | null;
+}
+
+export interface App {
+  deps: Deps;
+  config: AppConfig;
+  storage: FsStorage;
+  loginLimiter: RateLimiter;
+  locks: Set<string>; // upload sessions currently receiving a chunk (single process)
+  log: (line: string) => void;
+}
+
+export interface Ctx {
+  app: App;
+  req: IncomingMessage;
+  res: ServerResponse;
+  url: URL;
+  params: Record<string, string>;
+  user: UserRecord | null;
+  session: SessionRecord | null;
+}

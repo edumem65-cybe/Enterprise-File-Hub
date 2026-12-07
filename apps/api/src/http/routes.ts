@@ -1,0 +1,263 @@
+import { timingSafeEqual } from 'node:crypto';
+import { loginLocal, newSession } from '../auth/login.ts';
+import * as admin from '../app/admin.ts';
+import * as files from '../app/files.ts';
+import type { UserRecord } from '../app/ports.ts';
+import { issueDownload } from '../app/use-cases.ts';
+import { canShareWith } from '../policy/access-policy.ts';
+import type { Ctx } from './context.ts';
+import { fileDto, folderDto, shareDto, userDto, usageDto, versionDto } from './dto.ts';
+import type { Router } from './router.ts';
+import { SESSION_COOKIE } from './session.ts';
+import { clientIp, HttpError, readBody, readJson, sendError, sendJson, sendNoContent, sendResult, serializeCookie, str } from './util.ts';
+
+const me = (ctx: Ctx): UserRecord => ctx.user as UserRecord;
+
+function parseBigInt(v: unknown): bigint | null {
+  const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '';
+  return /^[0-9]{1,18}$/.test(s) ? BigInt(s) : null;
+}
+
+function stringFields(body: Record<string, unknown>): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(body)) if (typeof v === 'string' || typeof v === 'number') out[k] = String(v);
+  return out;
+}
+
+function sameOrigin(ctx: Ctx): boolean {
+  const origin = ctx.req.headers.origin;
+  if (origin === undefined) return true;
+  const host = ctx.req.headers.host ?? '';
+  return origin === `http://${host}` || origin === `https://${host}` || ctx.app.config.allowedOrigins.includes(origin);
+}
+
+export function registerHealth(r: Router): void {
+  const PUBLIC = { auth: false, csrf: false };
+  r.add('GET', '/health/live', PUBLIC, async (ctx) => sendJson(ctx.res, 200, { status: 'ok' }));
+  r.add('GET', '/health/ready', PUBLIC, async (ctx) => {
+    try {
+      await ctx.app.deps.repo.metrics();
+      sendJson(ctx.res, 200, { status: 'ok' });
+    } catch {
+      sendJson(ctx.res, 503, { status: 'unavailable' });
+    }
+  });
+  r.add('GET', '/metrics', PUBLIC, async (ctx) => {
+    const token = ctx.app.config.metricsToken;
+    const given = (ctx.req.headers.authorization ?? '').replace(/^Bearer /, '');
+    const ip = ctx.req.socket.remoteAddress ?? '';
+    const allowed =
+      token !== null ? given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token)) : ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+    if (!allowed) return sendError(ctx.res, 403, 'forbidden');
+    const m = await ctx.app.deps.repo.metrics();
+    const lines = [
+      ['file_open_uploads', m.openUploads], ['file_scan_queue', m.queuedScanJobs], ['file_versions_quarantined', m.quarantinedVersions],
+      ['file_versions_rejected', m.rejectedVersions], ['file_versions_failed', m.failedVersions], ['file_users_active', m.activeUsers],
+      ['file_files_active', m.activeFiles], ['file_used_bytes', m.usedBytes],
+    ].map(([name, value]) => `# TYPE ${name} gauge\n${name} ${String(value)}`);
+    ctx.res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' });
+    ctx.res.end(lines.join('\n') + '\n');
+  });
+}
+
+export function registerRoutes(r: Router): void {
+  const A = { auth: true };
+  const PUBLIC = { auth: false, csrf: false };
+
+  // ------------------------------------------------------------ authentication
+  r.add('POST', '/api/v1/auth/login', PUBLIC, async (ctx) => {
+    const { deps, config, loginLimiter } = ctx.app;
+    if (!sameOrigin(ctx)) return sendError(ctx.res, 403, 'csrf_invalid');
+    const body = await readJson(ctx.req, 10_000);
+    const email = (str(body.email) ?? '').trim().toLowerCase();
+    const password = str(body.password) ?? '';
+    const now = deps.now();
+    if (!loginLimiter.allow(`ip:${clientIp(ctx.req, config.trustProxy)}`, now) || !loginLimiter.allow(`mail:${email}`, now)) {
+      return sendError(ctx.res, 429, 'too_many_attempts');
+    }
+    if (email === '' || password === '' || password.length > 1024) return sendError(ctx.res, 401, 'invalid_credentials');
+    const result = await loginLocal(deps.repo, email, password, now);
+    if (!result.ok) return sendError(ctx.res, 401, 'invalid_credentials'); // one answer for every kind of failure
+    const s = newSession(now, config.sessionTtlMs);
+    await deps.repo.createSession({ id: deps.newId(), userId: result.userId, tokenHash: s.tokenHash, csrfSecret: s.csrfSecret, createdAt: now, lastSeenAt: now, expiresAt: s.expiresAt, revokedAt: null });
+    const user = (await deps.repo.getUser(result.userId)) as UserRecord;
+    sendJson(
+      ctx.res, 200,
+      { user: userDto(user), usage: usageDto(await deps.repo.getUsage(user.id)), csrfToken: s.csrfSecret, mustChangePassword: result.mustChangePassword },
+      { 'Set-Cookie': serializeCookie(SESSION_COOKIE, s.token, { maxAgeSec: Math.floor(config.sessionTtlMs / 1000), secure: config.cookieSecure }) },
+    );
+  });
+
+  r.add('POST', '/api/v1/auth/logout', { auth: true, allowPasswordChange: true }, async (ctx) => {
+    await ctx.app.deps.repo.revokeSession((ctx.session as NonNullable<Ctx['session']>).id, ctx.app.deps.now());
+    sendNoContent(ctx.res, { 'Set-Cookie': serializeCookie(SESSION_COOKIE, '', { maxAgeSec: 0, secure: ctx.app.config.cookieSecure }) });
+  });
+
+  r.add('GET', '/api/v1/auth/me', { auth: true, allowPasswordChange: true }, async (ctx) => {
+    sendJson(ctx.res, 200, {
+      user: userDto(me(ctx)),
+      usage: usageDto(await ctx.app.deps.repo.getUsage(me(ctx).id)),
+      csrfToken: (ctx.session as NonNullable<Ctx['session']>).csrfSecret,
+      mustChangePassword: me(ctx).mustChangePassword,
+    });
+  });
+
+  r.add('POST', '/api/v1/auth/change-password', { auth: true, allowPasswordChange: true }, async (ctx) => {
+    const body = await readJson(ctx.req, 10_000);
+    const result = await admin.changeOwnPassword(ctx.app.deps, me(ctx).id, (ctx.session as NonNullable<Ctx['session']>).id, str(body.currentPassword) ?? '', str(body.newPassword) ?? '');
+    sendResult(ctx.res, result, 204);
+  });
+
+  // ------------------------------------------------------------ users, organisation, quota
+  r.add('GET', '/api/v1/users', A, async (ctx) => {
+    const q = ctx.url.searchParams;
+    const result = await admin.listUsers(ctx.app.deps, me(ctx).id, q.get('q') ?? undefined, Number(q.get('limit') ?? 50), Number(q.get('offset') ?? 0));
+    sendResult(ctx.res, result, 200, (rows) => rows.map((x) => ({ ...userDto(x.user), usage: usageDto(x.usage) })));
+  });
+
+  r.add('POST', '/api/v1/users', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const result = await admin.createUserWithPassword(ctx.app.deps, me(ctx).id, stringFields(body), str(body.parentId));
+    sendResult(ctx.res, result, 201);
+  });
+
+  r.add('POST', '/api/v1/users/import', A, async (ctx) => {
+    const ct = ctx.req.headers['content-type'] ?? '';
+    const raw = await readBody(ctx.req, 5_000_000);
+    const csv = ct.includes('json') ? (str((JSON.parse(raw.toString('utf8')) as Record<string, unknown>).csv) ?? '') : raw.toString('utf8');
+    sendResult(ctx.res, await admin.importUsers(ctx.app.deps, me(ctx).id, csv), 200);
+  });
+
+  r.add('PATCH', '/api/v1/users/:id/limits', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const quota = parseBigInt(body.quotaBytes);
+    const maxFiles = Number(body.maxFiles);
+    if (quota === null) return sendError(ctx.res, 422, 'validation', { errors: [{ field: 'quotaBytes', code: 'invalid' }] });
+    sendResult(ctx.res, await admin.setUserLimits(ctx.app.deps, me(ctx).id, ctx.params.id as string, quota, maxFiles), 204);
+  });
+  r.add('POST', '/api/v1/users/:id/disable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'disabled'), 204));
+  r.add('POST', '/api/v1/users/:id/enable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'active'), 204));
+  r.add('POST', '/api/v1/users/:id/reset-password', A, async (ctx) => sendResult(ctx.res, await admin.resetPassword(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200));
+
+  r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/org-units', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? ''), 201);
+  });
+  r.add('GET', '/api/v1/quota-profiles', A, async (ctx) => sendResult(ctx.res, await admin.listQuotaProfiles(ctx.app.deps, me(ctx).id)));
+  r.add('PUT', '/api/v1/quota-profiles', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const quota = parseBigInt(body.quotaBytes);
+    if (quota === null) return sendError(ctx.res, 422, 'validation', { errors: [{ field: 'quotaBytes', code: 'invalid' }] });
+    sendResult(ctx.res, await admin.saveQuotaProfile(ctx.app.deps, me(ctx).id, { name: str(body.name) ?? '', quotaBytes: quota, maxFiles: Number(body.maxFiles) }), 204);
+  });
+
+  // People the current user may share with (same region), for the share dialog.
+  r.add('GET', '/api/v1/share-targets', A, async (ctx) => {
+    const { repo } = ctx.app.deps;
+    const user = me(ctx);
+    let candidates: UserRecord[] = [];
+    if (user.role === 'user') {
+      if (user.managedBy !== null) {
+        const manager = await repo.getUser(user.managedBy);
+        const peers = await Promise.all((await repo.listManagedUserIds(user.managedBy)).map((id) => repo.getUser(id)));
+        candidates = [manager, ...peers].filter((x): x is UserRecord => x !== undefined);
+      }
+    } else {
+      candidates = await repo.listUsers(user.role === 'super_admin' ? { kind: 'all' } : { kind: 'managed_by', managerId: user.id }, ctx.url.searchParams.get('q') ?? undefined, 100, 0);
+    }
+    sendJson(ctx.res, 200, candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })));
+  });
+
+  // ------------------------------------------------------------ folders and files
+  const browseHandler = async (ctx: Ctx, folderId: string | null) => {
+    const result = await files.browse(ctx.app.deps, me(ctx).id, folderId, ctx.url.searchParams.get('owner') ?? undefined);
+    sendResult(ctx.res, result, 200, (v) => ({
+      folder: v.folder === null ? null : folderDto(v.folder),
+      breadcrumb: v.breadcrumb,
+      folders: v.folders.map(folderDto),
+      files: v.files.map(fileDto),
+    }));
+  };
+  r.add('GET', '/api/v1/folders', A, (ctx) => browseHandler(ctx, null));
+  r.add('GET', '/api/v1/folders/:id', A, (ctx) => browseHandler(ctx, ctx.params.id as string));
+  r.add('POST', '/api/v1/folders', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.createFolder(ctx.app.deps, me(ctx).id, str(body.parentId) ?? null, str(body.name) ?? ''), 201);
+  });
+  r.add('PATCH', '/api/v1/folders/:id', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const id = ctx.params.id as string;
+    if (typeof body.name === 'string') {
+      const renamed = await files.renameFolder(ctx.app.deps, me(ctx).id, id, body.name);
+      if (!renamed.ok) return sendResult(ctx.res, renamed);
+    }
+    if ('parentId' in body) {
+      const moved = await files.moveFolder(ctx.app.deps, me(ctx).id, id, str(body.parentId) ?? null);
+      if (!moved.ok) return sendResult(ctx.res, moved);
+    }
+    sendNoContent(ctx.res);
+  });
+  r.add('DELETE', '/api/v1/folders/:id', A, async (ctx) => sendResult(ctx.res, await files.deleteFolder(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+
+  r.add('GET', '/api/v1/files/search', A, async (ctx) => sendResult(ctx.res, await files.searchFiles(ctx.app.deps, me(ctx).id, ctx.url.searchParams.get('q') ?? ''), 200, (rows) => rows.map(fileDto)));
+  r.add('PATCH', '/api/v1/files/:id', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.renameFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.name) ?? ''), 204);
+  });
+  r.add('DELETE', '/api/v1/files/:id', A, async (ctx) => sendResult(ctx.res, await files.trashFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+
+  // ------------------------------------------------------------ versions and download
+  r.add('GET', '/api/v1/files/:id/versions', A, async (ctx) => {
+    const fileId = ctx.params.id as string;
+    const file = await ctx.app.deps.repo.getFile(fileId);
+    sendResult(ctx.res, await files.listVersions(ctx.app.deps, me(ctx).id, fileId), 200, (rows) => rows.map((v) => versionDto(v, file?.currentVersionId ?? null)));
+  });
+  r.add('POST', '/api/v1/files/:id/versions/:versionId/restore', A, async (ctx) =>
+    sendResult(ctx.res, await files.restoreVersion(ctx.app.deps, me(ctx).id, ctx.params.id as string, ctx.params.versionId as string), 201),
+  );
+  r.add('POST', '/api/v1/versions/:versionId/download-url', A, async (ctx) => {
+    const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
+    sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
+  });
+
+  // ------------------------------------------------------------ trash
+  r.add('GET', '/api/v1/trash', A, async (ctx) => sendResult(ctx.res, await files.listTrash(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/trash/:id/restore', A, async (ctx) => sendResult(ctx.res, await files.restoreFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+  r.add('DELETE', '/api/v1/trash/:id', A, async (ctx) => sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'user_request'), 204));
+
+  // ------------------------------------------------------------ shares
+  r.add('GET', '/api/v1/files/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
+  r.add('POST', '/api/v1/files/:id/shares', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const expires = body.expiresAt === null || body.expiresAt === undefined ? null : Number(body.expiresAt);
+    sendResult(
+      ctx.res,
+      await files.createShare(ctx.app.deps, me(ctx).id, {
+        fileId: ctx.params.id as string,
+        targetUserId: str(body.targetUserId) ?? '',
+        permissions: Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [],
+        expiresAt: expires !== null && Number.isFinite(expires) ? expires : null,
+      }),
+      201,
+    );
+  });
+  r.add('DELETE', '/api/v1/shares/:id', A, async (ctx) => sendResult(ctx.res, await files.revokeShare(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+
+  // ------------------------------------------------------------ upload status (the tus endpoints are in tus.ts)
+  r.add('GET', '/api/v1/uploads', A, async (ctx) =>
+    sendResult(ctx.res, await files.listMyUploads(ctx.app.deps, me(ctx).id), 200, (rows) =>
+      rows.map((s) => ({ sessionId: s.id, fileName: s.originalName, offset: s.offset, size: s.expectedSize, state: s.state, expiresAt: s.expiresAt })),
+    ),
+  );
+  r.add('GET', '/api/v1/uploads/:id', A, async (ctx) => sendResult(ctx.res, await files.uploadStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string)));
+
+  // ------------------------------------------------------------ audit and quarantine (managers only)
+  r.add('GET', '/api/v1/audit', A, async (ctx) => {
+    const q = ctx.url.searchParams;
+    sendResult(ctx.res, await files.listAudit(ctx.app.deps, me(ctx).id, Number(q.get('limit') ?? 50), q.get('before')));
+  });
+  r.add('GET', '/api/v1/quarantine', A, async (ctx) => sendResult(ctx.res, await files.listQuarantine(ctx.app.deps, me(ctx).id)));
+
+  void HttpError;
+}

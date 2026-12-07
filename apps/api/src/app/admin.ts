@@ -1,0 +1,160 @@
+import { randomBytes } from 'node:crypto';
+import { checkPasswordPolicy, hashPassword, verifyPassword } from '../auth/password.ts';
+import { canManageUser, userScope } from '../policy/access-policy.ts';
+import type { Usage } from '../policy/quota.ts';
+import { parseCsv } from '../users/csv.ts';
+import type { FieldError } from '../users/user-input.ts';
+import { validateNewUser } from '../users/user-input.ts';
+import type { Deps, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
+import { activeActor, createUser, fail } from './use-cases.ts';
+import type { Result } from './use-cases.ts';
+
+export function temporaryPassword(): string {
+  return randomBytes(15).toString('base64url'); // 20 characters, shown once to the manager who created the account
+}
+
+export interface UserWithUsage {
+  user: UserRecord;
+  usage: Usage;
+}
+
+export async function listUsers(deps: Deps, actorId: string, q: string | undefined, limit: number, offset: number): Promise<Result<UserWithUsage[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const users = await deps.repo.listUsers(userScope(actor), q, Math.min(Math.max(limit, 1), 100), Math.max(offset, 0));
+  const out: UserWithUsage[] = [];
+  for (const user of users) out.push({ user, usage: await deps.repo.getUsage(user.id) });
+  return { ok: true, value: out };
+}
+
+async function orgUnitExists(deps: Deps, nameOrId: string): Promise<boolean> {
+  return (await deps.repo.listOrgUnits()).some((o) => o.id === nameOrId || o.name === nameOrId);
+}
+
+export async function createUserWithPassword(
+  deps: Deps,
+  actorId: string,
+  raw: Record<string, string | undefined>,
+  parentId?: string,
+): Promise<Result<{ userId: string; temporaryPassword: string }>> {
+  if (raw.org_unit !== undefined && raw.org_unit.trim() !== '' && !(await orgUnitExists(deps, raw.org_unit.trim()))) {
+    return fail('validation', [{ field: 'org_unit', code: 'invalid' }]);
+  }
+  const password = temporaryPassword();
+  const created = await createUser(deps, actorId, raw, parentId, { passwordHash: await hashPassword(password) });
+  return created.ok ? { ok: true, value: { userId: created.value.userId, temporaryPassword: password } } : created;
+}
+
+export interface ImportRowResult {
+  line: number;
+  ok: boolean;
+  email?: string;
+  userId?: string;
+  temporaryPassword?: string;
+  code?: string;
+  errors?: FieldError[];
+}
+
+// Bulk creation from CSV: every row is validated and created on its own, and every failure is reported with its line.
+export async function importUsers(deps: Deps, actorId: string, csv: string, parentId?: string): Promise<Result<ImportRowResult[]>> {
+  const parsed = parseCsv(csv);
+  if (!parsed.ok) return fail(parsed.error);
+  const profiles = new Map((await deps.repo.listQuotaProfiles()).map((p) => [p.name, { quotaBytes: p.quotaBytes, maxFiles: p.maxFiles }]));
+  const scoped: Deps = { ...deps, quotaProfiles: profiles };
+  const results: ImportRowResult[] = [];
+  for (const row of parsed.rows) {
+    const check = validateNewUser(row.values, profiles);
+    if (!check.ok) {
+      results.push({ line: row.line, ok: false, code: 'validation', errors: check.errors });
+      continue;
+    }
+    const r = await createUserWithPassword(scoped, actorId, row.values, parentId);
+    results.push(r.ok ? { line: row.line, ok: true, email: check.value.email, userId: r.value.userId, temporaryPassword: r.value.temporaryPassword } : { line: row.line, ok: false, code: r.code, ...(r.errors ? { errors: r.errors } : {}) });
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.import', outcome: 'success', metadata: { rows: results.length, created: results.filter((x) => x.ok).length } });
+  return { ok: true, value: results };
+}
+
+export async function setUserLimits(deps: Deps, actorId: string, targetId: string, quotaBytes: bigint, maxFiles: number): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || !canManageUser(actor, target, 'set_quota') || target.role === 'super_admin') return fail('not_found');
+  if (quotaBytes <= 0n || !Number.isInteger(maxFiles) || maxFiles < 1) return fail('validation', [{ field: 'quota', code: 'invalid' }]);
+  await deps.repo.updateUser({ ...target, quotaBytes, maxFiles });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.limits', resourceType: 'user', resourceId: targetId, outcome: 'success', metadata: { quotaBytes: quotaBytes.toString(), maxFiles } });
+  return { ok: true, value: null };
+}
+
+export async function setUserStatus(deps: Deps, actorId: string, targetId: string, status: 'active' | 'disabled'): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || !canManageUser(actor, target, 'disable')) return fail('not_found');
+  await deps.repo.updateUser({ ...target, status });
+  if (status === 'disabled') await deps.repo.revokeUserSessions(targetId, null, deps.now()); // access ends immediately
+  await deps.repo.audit({ at: deps.now(), actorId, action: status === 'disabled' ? 'user.disable' : 'user.enable', resourceType: 'user', resourceId: targetId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function resetPassword(deps: Deps, actorId: string, targetId: string): Promise<Result<{ temporaryPassword: string }>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  const password = temporaryPassword();
+  await deps.repo.updateUser({ ...target, passwordHash: await hashPassword(password), mustChangePassword: true, failedLoginCount: 0, lockedUntil: null });
+  await deps.repo.revokeUserSessions(targetId, null, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.password_reset', resourceType: 'user', resourceId: targetId, outcome: 'success' });
+  return { ok: true, value: { temporaryPassword: password } };
+}
+
+export async function changeOwnPassword(deps: Deps, actorId: string, currentSessionId: string, current: string, next: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined || actor.passwordHash === null) return fail('unauthorized');
+  if (!(await verifyPassword(current, actor.passwordHash))) {
+    await deps.repo.audit({ at: deps.now(), actorId, action: 'password.change', outcome: 'denied', metadata: { reason: 'wrong_current' } });
+    return fail('wrong_current_password');
+  }
+  const issues = checkPasswordPolicy(next, actor.email);
+  if (issues.length > 0) return fail('weak_password', issues.map((i) => ({ field: 'new_password', code: i === 'too_long' ? 'too_long' : 'invalid' })));
+  if (await verifyPassword(next, actor.passwordHash)) return fail('same_password');
+  await deps.repo.updateUser({ ...actor, passwordHash: await hashPassword(next), mustChangePassword: false });
+  await deps.repo.revokeUserSessions(actorId, currentSessionId, deps.now()); // other devices must sign in again
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'password.change', outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function listOrgUnits(deps: Deps, actorId: string): Promise<Result<OrgUnitRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  return { ok: true, value: await deps.repo.listOrgUnits() };
+}
+
+export async function createOrgUnit(deps: Deps, actorId: string, name: string): Promise<Result<{ id: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role !== 'super_admin') return fail('forbidden');
+  const clean = name.normalize('NFC').trim();
+  if (clean === '' || clean.length > 200) return fail('validation', [{ field: 'name', code: 'invalid' }]);
+  if ((await deps.repo.listOrgUnits()).some((o) => o.name === clean)) return fail('name_taken');
+  const id = deps.newId();
+  await deps.repo.insertOrgUnit({ id, name: clean });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'org_unit.create', resourceType: 'org_unit', resourceId: id, outcome: 'success' });
+  return { ok: true, value: { id } };
+}
+
+export async function listQuotaProfiles(deps: Deps, actorId: string): Promise<Result<QuotaProfileRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  return { ok: true, value: await deps.repo.listQuotaProfiles() };
+}
+
+export async function saveQuotaProfile(deps: Deps, actorId: string, p: QuotaProfileRecord): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role !== 'super_admin') return fail('forbidden');
+  if (p.name.trim() === '' || p.quotaBytes <= 0n || p.maxFiles < 1) return fail('validation', [{ field: 'profile', code: 'invalid' }]);
+  await deps.repo.upsertQuotaProfile({ ...p, name: p.name.trim() });
+  return { ok: true, value: null };
+}
