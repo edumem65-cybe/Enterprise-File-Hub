@@ -2,6 +2,7 @@ import type { Deps, ScanJob } from '../app/ports.ts';
 import { completeScan } from '../app/use-cases.ts';
 import type { Result, ScanCompletion } from '../app/use-cases.ts';
 import { sha256File } from '../storage/hash.ts';
+import { inspectArchive } from './archive-policy.ts';
 import type { ScanResult } from '../upload/state-machine.ts';
 import type { Scanner } from './clamd.ts';
 
@@ -26,7 +27,9 @@ export async function processScanJob(w: ScanWorkerDeps, job: ScanJob): Promise<R
     if (actual.sha256 !== version.sha256 || actual.size !== version.sizeBytes) {
       verdict = { kind: 'integrity_mismatch' };
     } else {
-      verdict = await w.scanner.scan(path);
+      const archive = await inspectArchive(path, version.detectedMime);
+      if (archive.kind === 'reject') verdict = { kind: archive.reason };
+      else verdict = await w.scanner.scan(path);
     }
   } catch {
     verdict = { kind: 'error' }; // e.g. the file is missing or the storage is unreachable: retry, then fail closed
