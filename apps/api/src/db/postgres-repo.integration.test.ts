@@ -186,7 +186,14 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       assert.equal(assigned?.permanentDeleteAdminOnly, true);
       assert.equal(assigned?.minVersionsKept, 3);
 
+      const versionId = randomUUID();
+      await repo.insertVersion({ id: versionId, fileId, versionNo: 1, blobKey: randomUUID(), sizeBytes: 123n,
+        sha256: 'c'.repeat(64), scanState: 'clean', rejectReason: null, createdBy: admin1.id, detectedMime: 'application/pdf' });
       const now = Date.now();
+      await repo.setVersionImmutableUntil(versionId, now + 7 * 86_400_000);
+      assert.equal((await repo.getVersion(versionId))?.immutableUntil, now + 7 * 86_400_000);
+      await repo.setVersionImmutableUntil(versionId, null);
+      assert.equal((await repo.getVersion(versionId))?.immutableUntil, null);
       await repo.setLegalHold(fileId, true, admin1.id, 'litigation hold', now);
       assert.equal((await repo.getFileGovernance(fileId))?.legalHold, true);
       await assert.rejects(repo.purgeFile(fileId, true), /legal hold/);
