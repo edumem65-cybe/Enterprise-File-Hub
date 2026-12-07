@@ -295,8 +295,7 @@ export class MemoryRepo implements Repo {
       const versions=[...this.versions.values()].filter(v=>v.fileId===fileId).sort((a,b)=>b.versionNo-a.versionNo);
       for(const v of versions.slice(g.minVersionsKept)){
         if(v.id===file.currentVersionId)continue;
-        if(now-v.versionNo /* placeholder replaced below */ < 0)continue;
-        const createdAt=(v as VersionRecord & {createdAt?:number}).createdAt??0;
+        const createdAt=v.createdAt??0;
         if(createdAt===0||now-createdAt<g.oldVersionDays*86_400_000)continue;
         out.push(v.id);if(out.length>=limit)return out;
       }
