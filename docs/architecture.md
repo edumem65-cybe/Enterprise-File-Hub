@@ -1,56 +1,58 @@
-# معماری
+# معماری — وضعیت اجرایی فعلی
 
-این سند خلاصه‌ی تصمیم‌های اجرایی است. جزئیات هر تصمیم در [ADRها](adr/) آمده است.
+این سند معماری موجود در کد را توصیف می‌کند؛ طرح‌های آینده جداگانه مشخص شده‌اند.
 
-## اجزا
+## اجزای اجراشده
 
-| جزء | نقش |
-| --- | --- |
-| nginx | TLS، routing، مسیر آپلود با محدودیت و timeout جدا، `X-Accel-Redirect` برای دانلود |
-| web (Next.js) | UI؛ بدون منطق امنیتی |
-| api (NestJS) | auth، مجوز، متادیتا، tus (`@tus/server`)، دانلود، Audit |
-| worker | verify، scan، promote، cleanup، retention، reconcile |
-| PostgreSQL | منبع حقیقت متادیتا و وضعیت‌ها |
-| Redis | فقط صف BullMQ (`noeviction` + AOF)؛ session در PostgreSQL |
-| ClamAV | اسکن با path روی volume مشترک |
+| جزء | وضعیت و نقش |
+|---|---|
+| API | سرور HTTP سفارشی Node.js + TypeScript و Router داخلی؛ ماژول‌های Auth، Users، Files، Upload، Download، Audit و Admin |
+| PostgreSQL | منبع حقیقت متادیتا، نشست‌ها، quota، ACL، اشتراک، Audit و outbox |
+| Storage | فایل‌سیستم محلی روی mount مشترک؛ مرحله‌های incoming، quarantine و blobs |
+| Scanner | اتصال ClamAV از طریق پروتکل clamd |
+| Background jobs | حلقه‌های maintenance داخل process نقش file-store؛ claim از outbox PostgreSQL با lease |
+| Web | پوشه‌ی Next.js فعلاً فقط مستندات دارد؛ UI هنوز پیاده‌سازی نشده |
+| Worker مستقل | پوشه‌ی apps/worker فعلاً فقط README دارد؛ Worker جداگانه اجرا نمی‌شود |
+| Redis/BullMQ | در Compose توسعه سرویس Redis تعریف شده، اما صف اجرایی فعلی از outbox دیتابیس استفاده می‌کند و BullMQ در مسیر اجرا نیست |
 
-Docker Compose در نسخه اول؛ بدون Kubernetes.
-
-## چیدمان Storage (روی یک filesystem)
+## Storage
 
 ```
 STORAGE_ROOT/
-  incoming/    # قطعات tus
-  quarantine/  # فایل کامل، منتظر/در حال اسکن
-  blobs/ab/cd/<blob_key>   # فقط فایل‌های Clean
+  incoming/
+  quarantine/
+  blobs/ab/cd/<blob_key>
 ```
 
-هر سه مسیر باید روی **همان filesystem (همان mount)** باشند تا `rename` اتمیک باشد. هرگز بین دو filesystem rename فرض نشود. مسیر فیزیکی از API پنهان است و نام کاربر هرگز بخشی از مسیر نیست.
+هر سه stage باید روی یک filesystem باشند تا promote با rename اتمیک انجام شود. نام فایل کاربر هرگز در مسیر فیزیکی استفاده نمی‌شود. فایل‌ها با blob key تصادفی ذخیره می‌شوند.
 
-## چرخه‌ی آپلود
+## چرخه آپلود و اسکن
 
-| گام | upload_sessions.state | file_versions.scan_state | محل فایل |
-| --- | --- | --- | --- |
-| ایجاد session، رزرو quota | created | - | - |
-| دریافت قطعه‌ها | uploading | - | incoming/ |
-| بررسی اندازه و sha256 (قفل finalize با idempotency key) | finalizing | - | incoming/ |
-| انتقال به قرنطینه (rename) | finalized | quarantined | quarantine/ |
-| اسکن | finalized | scanning | quarantine/ |
-| موفق | finalized | clean | rename به blobs/، سپس تراکنش DB |
-| ردشده (آلوده، نوع ممنوع، خارج از محدوده اسکن) | finalized | rejected | حذف/نگهداری کنترل‌شده |
-| خطای اسکن/timeout بعد از retry | finalized | failed | quarantine/ + alert |
+1. ایجاد نشست tus و رزرو quota در دیتابیس.
+2. دریافت قطعه‌ها با کنترل مالکیت، offset، اندازه و checksum.
+3. محاسبه SHA-256 کامل، تشخیص MIME از امضای محتوا و اعمال سیاست فایل.
+4. انتقال به quarantine و درج file version با scan state برابر quarantined.
+5. ثبت job در outbox PostgreSQL و جدول scan_jobs.
+6. Worker داخلی با `FOR UPDATE SKIP LOCKED` job را claim می‌کند و lease می‌گیرد.
+7. بررسی دوباره hash و اندازه، بررسی محدودشده‌ی ZIP/GZIP بدون استخراج، سپس اسکن ClamAV.
+8. فقط نتیجه Clean به blobs منتقل و current_version_id به‌روزرسانی می‌شود؛ نسخه‌های دیگر قابل دانلود نیستند.
+9. خطاها retry می‌شوند و پس از سقف تلاش fail-closed می‌شوند.
 
-قواعد:
+## صف و بازیابی
 
-- `files.current_version_id` فقط بعد از `clean` و در همان تراکنشی که quota commit می‌شود تغییر می‌کند. نسخه‌ی جدید در قرنطینه، نسخه‌ی Clean قبلی را از Current برنمی‌دارد.
-- فایل جدید تا اولین نسخه‌ی Clean در وضعیت `pending` است و در فهرست دیده نمی‌شود.
-- Reconcile دوره‌ای: فایل بدون ردیف DB (بعد از N ساعت) حذف می‌شود؛ ردیف DB بدون فایل alert می‌دهد.
-- هر job idempotent است؛ اجرای تکراری نسخه یا blob تکراری نمی‌سازد.
+outbox ستون‌های lease، attempts و processed_at دارد. اگر process هنگام اسکن از کار بیفتد، job پس از انقضای lease دوباره قابل claim است. وضعیت scan_jobs برای هر version ثبت می‌شود. این صف PostgreSQL-backed است و به Redis متکی نیست.
 
-## به‌تعویق افتاده از نسخه اول
+## امنیت و نگهداری
 
-لینک عمومی، preview/thumbnail، dedup، deny صریح در ACL، جست‌وجوی محتوا، استخراج خودکار آرشیو، ویرایش هم‌زمان اسناد.
+- مجوزها در service layer اعمال می‌شوند؛ default deny.
+- نشست‌ها در PostgreSQL ذخیره می‌شوند؛ فقط hash توکن نشست نگهداری می‌شود.
+- Audit در دیتابیس append-only است.
+- فایل آلوده/نامعتبر در quarantine باقی می‌ماند و دانلود آن مسدود است.
+- Legal Hold در جدول files ذخیره می‌شود و trigger دیتابیس حذف فایل/نسخه‌ی تحت hold را منع می‌کند.
+- immutable_until از حذف نسخه تا پایان موعد جلوگیری می‌کند.
+- سیاست نگهداری برای Trash و نسخه‌های قدیمی قابل تنظیم است؛ نسخه جاری و حداقل تعداد نسخه‌ها حفظ می‌شوند.
+- حذف blob پس از حذف ردیف‌ها انجام می‌شود؛ jobهای cleanup و reconcile باید برای محیط عملیاتی مانیتور شوند.
 
-## Observability
+## محدودیت‌ها و کارهای آینده
 
-لاگ ساختاریافته (Pino) بدون secret؛ health/readiness برای DB، Redis، storage و scanner؛ metrics سازگار با Prometheus؛ هشدار ظرفیت در ۷۵٪ (مقدار نهایی با سیاست سازمان).
+UI واقعی، Worker مستقل، صف Redis/BullMQ، ACL management API، مدیریت گروه‌ها، preview/thumbnail، content search، backup/PITR خودکار و deployment production هنوز تحویل نشده‌اند.
