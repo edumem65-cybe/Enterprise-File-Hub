@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
-import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, trashFile } from './files.ts';
+import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -50,8 +50,6 @@ test('immutable version deadline blocks purge until an audited release',async()=
   assert.ok((await trashFile(w.deps,w.userA1,fileId)).ok);
   const versions=await w.repo.listVersions(fileId);
   const until=w.clock.now+7*86_400_000;
-  assert.ok((await import('./files.ts')).setVersionImmutability);
-  const { setVersionImmutability }=await import('./files.ts');
   assert.ok((await setVersionImmutability(w.deps,w.admin,versions[0]!.id,until,'records retention order')).ok);
   assert.deepEqual(await purgeFile(w.deps,w.admin,fileId,'approved final purge'),{ok:false,code:'immutable_retention'});
   assert.ok((await setVersionImmutability(w.deps,w.admin,versions[0]!.id,null,'retention order released')).ok);
