@@ -251,6 +251,8 @@ export async function finalizeUpload(
       scanState: 'quarantined',
       rejectReason: null,
       createdBy: actorId,
+      detectedMime: verdict.detectedMime,
+      createdAt: deps.now(),
     });
     await repo.updateUpload({ ...s, state: 'finalized', finalizeKey: input.finalizeKey, versionId });
     await repo.enqueueScan({ versionId, attempt: 1, delayMs: 0 });
