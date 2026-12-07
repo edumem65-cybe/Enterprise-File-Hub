@@ -628,12 +628,12 @@ export class PostgresRepo implements Repo {
 
   // ---- file governance and retention
   async getFileGovernance(id:string):Promise<FileGovernance|undefined>{
-    const r=await this.db().query(\`SELECT f.legal_hold,f.retention_policy_id,
+    const r=await this.db().query(`SELECT f.legal_hold,f.retention_policy_id,
       EXISTS(SELECT 1 FROM file_versions iv WHERE iv.file_id=f.id AND iv.immutable_until>now()) AS has_immutable_versions,
       COALESCE(rp.name,'standard') AS policy_name,COALESCE(rp.trash_days,30) AS trash_days,
       COALESCE(rp.old_version_days,90) AS old_version_days,COALESCE(rp.min_versions_kept,1) AS min_versions_kept,
       COALESCE(rp.permanent_delete_admin_only,false) AS permanent_delete_admin_only
-      FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id WHERE f.id=$1\`,[id]);
+      FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id WHERE f.id=$1`,[id]);
     const x=r.rows[0];if(!x)return undefined;
     return {legalHold:Boolean(x.legal_hold),hasImmutableVersions:Boolean(x.has_immutable_versions),retentionPolicyId:(x.retention_policy_id as string|null)??null,retentionPolicyName:str(x.policy_name),
       trashDays:Number(x.trash_days),oldVersionDays:Number(x.old_version_days),minVersionsKept:Number(x.min_versions_kept),
@@ -655,10 +655,10 @@ export class PostgresRepo implements Repo {
   async upsertRetentionPolicy(p:RetentionPolicyRecord):Promise<void>{
     await this.transaction(async()=>{
       if(p.isDefault)await this.db().query('UPDATE retention_policies SET is_default=false WHERE is_default=true AND name<>$1',[p.name]);
-      await this.db().query(\`INSERT INTO retention_policies(name,trash_days,old_version_days,min_versions_kept,permanent_delete_admin_only,is_default)
+      await this.db().query(`INSERT INTO retention_policies(name,trash_days,old_version_days,min_versions_kept,permanent_delete_admin_only,is_default)
         VALUES($1,$2,$3,$4,$5,$6)
         ON CONFLICT(name) DO UPDATE SET trash_days=EXCLUDED.trash_days,old_version_days=EXCLUDED.old_version_days,
-          min_versions_kept=EXCLUDED.min_versions_kept,permanent_delete_admin_only=EXCLUDED.permanent_delete_admin_only,is_default=EXCLUDED.is_default\`,
+          min_versions_kept=EXCLUDED.min_versions_kept,permanent_delete_admin_only=EXCLUDED.permanent_delete_admin_only,is_default=EXCLUDED.is_default`,
         [p.name,p.trashDays,p.oldVersionDays,p.minVersionsKept,p.permanentDeleteAdminOnly,p.isDefault]);
     });
   }
@@ -678,10 +678,10 @@ export class PostgresRepo implements Repo {
   }
   async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
     return this.transaction(async()=>{
-      const r=await this.db().query(\`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
+      const r=await this.db().query(`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
         COALESCE(rp.min_versions_kept,1) AS min_keep,COALESCE(rp.permanent_delete_admin_only,false) AS admin_only
         FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
-        WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f\`,[id]);
+        WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f`,[id]);
       const x=r.rows[0];if(!x)return null;
       if(Boolean(x.legal_hold)||str(x.current_version_id)===id)return null;
       if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
