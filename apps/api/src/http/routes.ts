@@ -264,6 +264,11 @@ export function registerRoutes(r: Router): void {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.setLegalHold(ctx.app.deps, me(ctx).id, ctx.params.id as string, false, str(body.reason) ?? ''), 204);
   });
+  r.add('PATCH', '/api/v1/versions/:versionId/immutability', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const until = body.until === null ? null : Number(body.until);
+    sendResult(ctx.res, await files.setVersionImmutability(ctx.app.deps, me(ctx).id, ctx.params.versionId as string, until, str(body.reason) ?? ''), 204);
+  });
   r.add('PATCH', '/api/v1/files/:id/retention-policy', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const policyId = body.policyId === null ? null : str(body.policyId) ?? '';
