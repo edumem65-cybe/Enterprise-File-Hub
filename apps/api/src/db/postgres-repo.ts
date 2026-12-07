@@ -518,6 +518,8 @@ export class PostgresRepo implements Repo {
       const total=versions.rows.reduce((a,x)=>a+big(x.size_bytes),0n);
       const owner=str(f.rows[0].owner_id);
       await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-1),updated_at=now() WHERE user_id=$1',[owner,total.toString()]);
+      await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId' IN (SELECT id::text FROM file_versions WHERE file_id=$1)",[id]);
+      await this.db().query('DELETE FROM alerts WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('UPDATE files SET current_version_id=NULL WHERE id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
       await this.db().query('DELETE FROM file_versions WHERE file_id=$1',[id]);
@@ -681,6 +683,8 @@ export class PostgresRepo implements Repo {
       if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
       const count=await this.db().query('SELECT count(*)::int AS n FROM file_versions WHERE file_id=$1',[x.file_id]);
       if(Number(count.rows[0]?.n??0)<=Number(x.min_keep))return null;
+      await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId'=$1",[id]);
+      await this.db().query('DELETE FROM alerts WHERE file_version_id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id=$1',[id]);
       await this.db().query('DELETE FROM file_versions WHERE id=$1',[id]);
       await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),updated_at=now() WHERE user_id=$1',[x.owner_id,big(x.size_bytes).toString()]);
