@@ -236,8 +236,8 @@ export class PostgresRepo implements Repo {
     await this.db().query(
       `INSERT INTO upload_sessions (id, tus_upload_id, user_id, folder_id, file_id, original_name, expected_size, offset_bytes, state,
                                     blob_key, finalize_key, version_id, reserved_file, expires_at)
-       VALUES ($1, $1::text, $2, $3, $4, $5, $6::bigint, $7::bigint, $8, $9, $10, $11, $12, to_timestamp($13::bigint / 1000.0))`,
-      [s.id, s.userId, s.folderId, s.fileId, s.originalName, s.expectedSize.toString(), s.offset.toString(), s.state, s.blobKey, s.finalizeKey,
+       VALUES ($1, $2, $3, $4, $5, $6, $7::bigint, $8::bigint, $9, $10, $11, $12, $13, to_timestamp($14::bigint / 1000.0))`,
+      [s.id, s.id, s.userId, s.folderId, s.fileId, s.originalName, s.expectedSize.toString(), s.offset.toString(), s.state, s.blobKey, s.finalizeKey,
         s.versionId, s.reservedFile, s.expiresAt],
     );
   }
