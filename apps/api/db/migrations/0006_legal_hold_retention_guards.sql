@@ -6,8 +6,7 @@ ALTER TABLE files
 
 CREATE INDEX files_trash_retention_idx ON files (deleted_at)
   WHERE status='trashed' AND legal_hold=false;
-CREATE INDEX file_versions_retention_idx ON file_versions (created_at)
-  WHERE immutable_until IS NULL;
+CREATE INDEX file_versions_retention_idx ON file_versions (file_id, version_no DESC, created_at);
 
 CREATE FUNCTION files_prevent_legal_hold_delete() RETURNS trigger AS $$
 BEGIN
