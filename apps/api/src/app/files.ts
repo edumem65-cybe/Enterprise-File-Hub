@@ -448,6 +448,8 @@ export async function saveRetentionPolicy(deps:Deps,actorId:string,p:RetentionPo
     !Number.isInteger(p.minVersionsKept)||p.minVersionsKept<1||p.minVersionsKept>100){
     return fail('validation',[{field:'retentionPolicy',code:'invalid'}]);
   }
+  const existing=await deps.repo.listRetentionPolicies();
+  if(!p.isDefault&&existing.some(x=>x.name===name&&x.isDefault))return fail('default_policy_required');
   await deps.repo.upsertRetentionPolicy({...p,name});
   await deps.repo.audit({at:deps.now(),actorId,action:'retention_policy.save',resourceType:'retention_policy',resourceId:p.id??name,
     outcome:'success',metadata:{name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,
