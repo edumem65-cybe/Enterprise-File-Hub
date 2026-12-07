@@ -16,7 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # The core has no runtime dependencies: Node runs the TypeScript tests directly.
+      - name: Install API development tools
+        working-directory: apps/api
+        run: npm install --no-save typescript@5.8 @types/node@22 pg@8
+      - name: TypeScript typecheck
+        working-directory: apps/api
+        run: npx tsc -p .
       - name: Unit tests (apps/api)
         working-directory: apps/api
         run: node --test "src/**/*.test.ts"
@@ -31,7 +36,6 @@ jobs:
   postgres-integration:
     runs-on: ubuntu-latest
     # The adapter and its SQL were written without a database at hand. Remove continue-on-error once this job is green.
-    continue-on-error: true
     services:
       postgres:
         image: postgres:16-alpine

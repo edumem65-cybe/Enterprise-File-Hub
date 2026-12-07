@@ -12,7 +12,18 @@ import type {
   UploadSessionRecord,
   UserRecord,
   VersionRecord,
+  SessionRecord,
+  OrgUnitRecord,
+  QuotaProfileRecord,
+  FolderFull,
+  FileListItem,
+  TrashItem,
+  ShareRecord,
+  AuditRow,
+  QuarantineItem,
+  MetricsSnapshot,
 } from '../app/ports.ts';
+import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
 
 // Minimal structural types: node-postgres (`pg`) Pool/PoolClient satisfy them, so this module needs no driver import.
@@ -225,8 +236,8 @@ export class PostgresRepo implements Repo {
     await this.db().query(
       `INSERT INTO upload_sessions (id, tus_upload_id, user_id, folder_id, file_id, original_name, expected_size, offset_bytes, state,
                                     blob_key, finalize_key, version_id, reserved_file, expires_at)
-       VALUES ($1, $1::text, $2, $3, $4, $5, $6::bigint, $7::bigint, $8, $9, $10, $11, $12, to_timestamp($13::bigint / 1000.0))`,
-      [s.id, s.userId, s.folderId, s.fileId, s.originalName, s.expectedSize.toString(), s.offset.toString(), s.state, s.blobKey, s.finalizeKey,
+       VALUES ($1, $2, $3, $4, $5, $6, $7::bigint, $8::bigint, $9, $10, $11, $12, $13, to_timestamp($14::bigint / 1000.0))`,
+      [s.id, s.id, s.userId, s.folderId, s.fileId, s.originalName, s.expectedSize.toString(), s.offset.toString(), s.state, s.blobKey, s.finalizeKey,
         s.versionId, s.reservedFile, s.expiresAt],
     );
   }
@@ -348,8 +359,262 @@ export class PostgresRepo implements Repo {
 
   async enqueueScan(job: ScanJob): Promise<void> {
     await this.db().query(
+      `INSERT INTO scan_jobs(file_version_id,state,attempt,queued_at,updated_at)
+       VALUES($1,'queued',$2,now(),now())
+       ON CONFLICT(file_version_id) DO UPDATE SET state='queued',attempt=EXCLUDED.attempt,queued_at=now(),started_at=NULL,finished_at=NULL,updated_at=now()`,
+      [job.versionId, job.attempt],
+    );
+    await this.db().query(
       "INSERT INTO outbox (topic, payload, available_at) VALUES ('scan', $1::jsonb, now() + make_interval(secs => $2::double precision / 1000))",
       [JSON.stringify({ versionId: job.versionId, attempt: job.attempt }), job.delayMs],
     );
   }
+
+  // ---- sessions
+  async createSession(s: SessionRecord): Promise<void> {
+    await this.db().query(
+      `INSERT INTO sessions (id,user_id,token_hash,csrf_secret,created_at,last_seen_at,expires_at,revoked_at)
+       VALUES ($1,$2,$3,$4,to_timestamp($5::bigint/1000.0),to_timestamp($6::bigint/1000.0),to_timestamp($7::bigint/1000.0),
+               CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END)`,
+      [s.id,s.userId,s.tokenHash,s.csrfSecret,s.createdAt,s.lastSeenAt,s.expiresAt,s.revokedAt],
+    );
+  }
+  async getSessionByTokenHash(hash: string): Promise<SessionRecord | undefined> {
+    const r=await this.db().query('SELECT * FROM sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()', [hash]);
+    const x=r.rows[0]; if(!x) return undefined;
+    return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+  }
+  async touchSession(id:string,at:number):Promise<void>{
+    await this.db().query('UPDATE sessions SET last_seen_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+  async revokeSession(id:string,at:number):Promise<void>{
+    await this.db().query('UPDATE sessions SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+  async revokeUserSessions(userId:string,exceptSessionId:string|null,at:number):Promise<void>{
+    await this.db().query('UPDATE sessions SET revoked_at=to_timestamp($3::bigint/1000.0) WHERE user_id=$1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id<>$2)',[userId,exceptSessionId,at]);
+  }
+
+  // ---- users, organisation and quota profiles
+  async listUsers(scope:UserScope,q:string|undefined,limit:number,offset:number):Promise<UserRecord[]>{
+    const where:string[]=[]; const p:unknown[]=[];
+    if(scope.kind==='none') return [];
+    if(scope.kind==='self'){p.push(scope.userId);where.push(`u.id=${p.length}`);}
+    if(scope.kind==='managed_by'){p.push(scope.managerId);where.push(`(u.id=${p.length} OR u.managed_by=${p.length})`);}
+    if(q?.trim()){p.push(`%${q.trim()}%`);where.push(`(u.email ILIKE ${p.length} OR u.first_name ILIKE ${p.length} OR u.last_name ILIKE ${p.length})`);}
+    p.push(limit);const lim=p.length;p.push(offset);const off=p.length;
+    const sql=`${USER_SELECT} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY u.created_at DESC LIMIT ${lim} OFFSET ${off}`;
+    const r=await this.db().query(sql,p);return r.rows.map(toUser);
+  }
+  async listManagedUserIds(managerId:string):Promise<string[]>{
+    const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
+  }
+  async listOrgUnits():Promise<OrgUnitRecord[]>{
+    const r=await this.db().query('SELECT id,name FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name)}));
+  }
+  async insertOrgUnit(o:OrgUnitRecord):Promise<void>{
+    await this.db().query('INSERT INTO org_units(id,name,path_ids) VALUES($1,$2,$3)',[o.id,o.name,`/${o.id}/`]);
+  }
+  async listQuotaProfiles():Promise<QuotaProfileRecord[]>{
+    const r=await this.db().query('SELECT name,quota_bytes,max_files FROM quota_profiles ORDER BY name');
+    return r.rows.map(x=>({name:str(x.name),quotaBytes:big(x.quota_bytes),maxFiles:Number(x.max_files)}));
+  }
+  async upsertQuotaProfile(p:QuotaProfileRecord):Promise<void>{
+    await this.db().query(`INSERT INTO quota_profiles(name,quota_bytes,max_files) VALUES($1,$2::bigint,$3)
+      ON CONFLICT(name) DO UPDATE SET quota_bytes=EXCLUDED.quota_bytes,max_files=EXCLUDED.max_files`,[p.name,p.quotaBytes.toString(),p.maxFiles]);
+  }
+
+  // ---- folders
+  async insertFolder(f:{id:string;parentId:string|null;ownerId:string;name:string}):Promise<void>{
+    const owner=await this.db().query('SELECT org_unit_id FROM users WHERE id=$1',[f.ownerId]);
+    if(!owner.rows[0]) throw new Error('folder owner not found');
+    let pathIds=`/${f.id}/`;
+    if(f.parentId!==null){
+      const parent=await this.db().query('SELECT path_ids,owner_id FROM folders WHERE id=$1 AND deleted_at IS NULL',[f.parentId]);
+      if(!parent.rows[0]||str(parent.rows[0].owner_id)!==f.ownerId) throw new Error('invalid parent folder');
+      pathIds=`${str(parent.rows[0].path_ids)}${f.id}/`;
+    }
+    await this.db().query('INSERT INTO folders(id,parent_id,org_unit_id,owner_id,name,path_ids) VALUES($1,$2,$3,$4,$5,$6)',
+      [f.id,f.parentId,owner.rows[0].org_unit_id,f.ownerId,f.name,pathIds]);
+  }
+  async getFolderFull(id:string):Promise<FolderFull|undefined>{
+    const r=await this.db().query('SELECT id,parent_id,owner_id,name,path_ids FROM folders WHERE id=$1 AND deleted_at IS NULL',[id]);
+    const x=r.rows[0];return x?{id:str(x.id),parentId:(x.parent_id as string|null)??null,ownerId:str(x.owner_id),name:str(x.name),pathIds:str(x.path_ids)}:undefined;
+  }
+  async listChildFolders(parentId:string|null,ownerId:string):Promise<FolderFull[]>{
+    const r=await this.db().query('SELECT id,parent_id,owner_id,name,path_ids FROM folders WHERE parent_id IS NOT DISTINCT FROM $1::uuid AND owner_id=$2 AND deleted_at IS NULL ORDER BY lower(name)',[parentId,ownerId]);
+    return r.rows.map(x=>({id:str(x.id),parentId:(x.parent_id as string|null)??null,ownerId:str(x.owner_id),name:str(x.name),pathIds:str(x.path_ids)}));
+  }
+  async renameFolder(id:string,name:string):Promise<void>{
+    await this.db().query('UPDATE folders SET name=$2 WHERE id=$1 AND deleted_at IS NULL',[id,name]);
+  }
+  async moveFolder(id:string,newParentId:string|null):Promise<void>{
+    await this.transaction(async()=>{
+      const f=await this.getFolderFull(id);if(!f)throw new Error('folder not found');
+      let newPath=`/${id}/`;
+      if(newParentId!==null){const p=await this.getFolderFull(newParentId);if(!p||p.ownerId!==f.ownerId||p.pathIds.startsWith(f.pathIds))throw new Error('invalid folder parent');newPath=`${p.pathIds}${id}/`;}
+      await this.db().query('UPDATE folders SET parent_id=$2,path_ids=$3 WHERE id=$1',[id,newParentId,newPath]);
+      await this.db().query(`UPDATE folders child SET path_ids=$2 || substring(child.path_ids from length($3)+1)
+        WHERE child.id<>$1 AND child.path_ids LIKE $3 || '%'`,[id,newPath,f.pathIds]);
+    });
+  }
+  async countFolderContents(id:string):Promise<number>{
+    const r=await this.db().query(`SELECT
+      (SELECT count(*) FROM folders WHERE parent_id=$1 AND deleted_at IS NULL)+
+      (SELECT count(*) FROM files WHERE folder_id=$1 AND status IN ('pending','active','trashed')) AS n`,[id]);return Number(r.rows[0]?.n??0);
+  }
+  async deleteFolder(id:string):Promise<void>{
+    await this.db().query('UPDATE folders SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL',[id]);
+  }
+
+  // ---- files, versions and trash
+  async listFiles(folderId:string):Promise<FileListItem[]>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,
+      v.size_bytes,v.scan_state,(SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
+      FROM files f LEFT JOIN file_versions v ON v.id=f.current_version_id
+      WHERE f.folder_id=$1 AND f.status='active' ORDER BY lower(f.display_name)`,[folderId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],
+      currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),
+      scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
+  async searchFiles(ownerIds:string[]|null,q:string,limit:number):Promise<FileListItem[]>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
+      FROM files f LEFT JOIN file_versions v ON v.id=f.current_version_id
+      WHERE f.status='active' AND f.display_name ILIKE $1 AND ($2::uuid[] IS NULL OR f.owner_id=ANY($2::uuid[]))
+      ORDER BY f.updated_at DESC LIMIT $3`,[`%${q}%`,ownerIds,limit]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],
+      currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),
+      scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
+  async listVersions(fileId:string):Promise<VersionRecord[]>{
+    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
+  }
+  async trashFile(id:string,at:number):Promise<void>{
+    await this.db().query(`UPDATE files SET status='trashed',deleted_at=to_timestamp($2::bigint/1000.0),updated_at=now() WHERE id=$1 AND status='active'`,[id,at]);
+  }
+  async restoreFile(id:string):Promise<void>{
+    await this.db().query(`UPDATE files SET status='active',deleted_at=NULL,updated_at=now() WHERE id=$1 AND status='trashed'`,[id]);
+  }
+  async listTrash(ownerIds:string[]|null):Promise<TrashItem[]>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.deleted_at,COALESCE(sum(v.size_bytes),0)::bigint AS size_bytes
+      FROM files f LEFT JOIN file_versions v ON v.file_id=f.id
+      WHERE f.status='trashed' AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[]))
+      GROUP BY f.id ORDER BY f.deleted_at DESC`,[ownerIds]);
+    return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),trashedAt:ms(x.deleted_at) as number,sizeBytes:big(x.size_bytes)}));
+  }
+  async purgeFile(id:string):Promise<{blobKeys:string[]}>{
+    return this.transaction(async()=>{
+      const f=await this.db().query('SELECT owner_id,status,legal_hold,retention_policy_id FROM files WHERE id=$1 FOR UPDATE',[id]);
+      if(!f.rows[0])return {blobKeys:[]};
+      if(Boolean(f.rows[0].legal_hold))throw new Error('legal hold prevents purge');
+      const policy=await this.db().query('SELECT permanent_delete_admin_only FROM retention_policies WHERE id=$1',[f.rows[0].retention_policy_id]);
+      if(policy.rows[0]&&Boolean(policy.rows[0].permanent_delete_admin_only))throw new Error('retention policy requires admin purge');
+      const versions=await this.db().query('SELECT id,blob_key,size_bytes FROM file_versions WHERE file_id=$1 FOR UPDATE',[id]);
+      const total=versions.rows.reduce((a,x)=>a+big(x.size_bytes),0n);
+      const owner=str(f.rows[0].owner_id);
+      await this.db().query('UPDATE user_usage SET used_bytes=GREATEST(0,used_bytes-$2::bigint),file_count=GREATEST(0,file_count-1),updated_at=now() WHERE user_id=$1',[owner,total.toString()]);
+      await this.db().query('UPDATE files SET current_version_id=NULL WHERE id=$1',[id]);
+      await this.db().query('DELETE FROM scan_jobs WHERE file_version_id IN (SELECT id FROM file_versions WHERE file_id=$1)',[id]);
+      await this.db().query('DELETE FROM file_versions WHERE file_id=$1',[id]);
+      await this.db().query('DELETE FROM files WHERE id=$1',[id]);
+      return {blobKeys:versions.rows.map(x=>str(x.blob_key))};
+    });
+  }
+  async listPurgeableTrash(trashedBefore:number,limit:number):Promise<string[]>{
+    const r=await this.db().query(`SELECT f.id FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
+      WHERE f.status='trashed' AND f.deleted_at<to_timestamp($1::bigint/1000.0) AND NOT f.legal_hold
+        AND COALESCE(rp.trash_days,30)<=EXTRACT(EPOCH FROM (now()-f.deleted_at))/86400
+        AND NOT COALESCE(rp.permanent_delete_admin_only,false)
+        AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.file_id=f.id AND v.immutable_until>now())
+      ORDER BY f.deleted_at LIMIT $2`,[trashedBefore,limit]);return r.rows.map(x=>str(x.id));
+  }
+
+  // ---- shares
+  async insertShare(s:ShareRecord):Promise<void>{
+    await this.db().query(`INSERT INTO shares(id,resource_type,resource_id,principal_type,principal_id,permissions,expires_at,revoked_at,created_by,created_at)
+      VALUES($1,$2,$3,'user',$4,$5,CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6::bigint/1000.0) END,
+      CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,$8,to_timestamp($9::bigint/1000.0))`,
+      [s.id,s.resourceType,s.resourceId,s.principalId,s.permissions,s.expiresAt,s.revokedAt,s.createdBy,s.createdAt]);
+  }
+  async getShare(id:string):Promise<ShareRecord|undefined>{
+    const r=await this.db().query(`SELECT * FROM shares WHERE id=$1 AND principal_type='user'`,[id]);const x=r.rows[0];if(!x)return undefined;
+    return {id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+      permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number};
+  }
+  async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{
+    const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 AND principal_type='user' ORDER BY created_at DESC`,[resourceType,resourceId]);
+    return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+      permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number}));
+  }
+  async revokeShare(id:string,at:number):Promise<void>{
+    await this.db().query('UPDATE shares SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+
+  // ---- audit, quarantine and metrics
+  async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{
+    const r=await this.db().query(`SELECT id,occurred_at,actor_id,action,resource_type,resource_id,outcome,metadata
+      FROM audit_events WHERE ($1::uuid[] IS NULL OR actor_id=ANY($1::uuid[])) AND ($2::bigint IS NULL OR id<$2::bigint)
+      ORDER BY id DESC LIMIT $3`,[actorIds,beforeId,limit]);
+    return r.rows.map(x=>({id:str(x.id),at:ms(x.occurred_at) as number,actorId:(x.actor_id as string|null)??null,action:str(x.action),
+      resourceType:(x.resource_type as string|null)??null,resourceId:(x.resource_id as string|null)??null,outcome:str(x.outcome),metadata:(x.metadata as Record<string,unknown>)??{}}));
+  }
+  async listQuarantine(ownerIds:string[]|null,limit:number):Promise<QuarantineItem[]>{
+    const r=await this.db().query(`SELECT v.id AS version_id,f.id AS file_id,f.display_name,f.owner_id,v.scan_state,v.reject_reason,v.size_bytes
+      FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.scan_state IN ('quarantined','scanning','rejected','failed')
+      AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY v.created_at DESC LIMIT $2`,[ownerIds,limit]);
+    return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
+      scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes)}));
+  }
+  async metrics():Promise<MetricsSnapshot>{
+    const r=await this.db().query(`SELECT
+      (SELECT count(*) FROM upload_sessions WHERE state IN ('created','uploading','finalizing'))::int AS open_uploads,
+      (SELECT count(*) FROM outbox WHERE topic='scan' AND processed_at IS NULL)::int AS queued_scan_jobs,
+      (SELECT count(*) FROM file_versions WHERE scan_state='quarantined')::int AS quarantined_versions,
+      (SELECT count(*) FROM file_versions WHERE scan_state='rejected')::int AS rejected_versions,
+      (SELECT count(*) FROM file_versions WHERE scan_state='failed')::int AS failed_versions,
+      (SELECT count(*) FROM users WHERE status='active')::int AS active_users,
+      (SELECT count(*) FROM files WHERE status='active')::int AS active_files,
+      (SELECT COALESCE(sum(used_bytes),0)::bigint FROM user_usage) AS used_bytes`);
+    const x=r.rows[0];if(x===undefined)throw new Error('metrics query returned no row');return {openUploads:Number(x.open_uploads),queuedScanJobs:Number(x.queued_scan_jobs),quarantinedVersions:Number(x.quarantined_versions),
+      rejectedVersions:Number(x.rejected_versions),failedVersions:Number(x.failed_versions),activeUsers:Number(x.active_users),activeFiles:Number(x.active_files),usedBytes:big(x.used_bytes)};
+  }
+
+  // ---- leased database outbox and upload maintenance
+  async claimScanJobs(limit:number,now:number,leaseMs:number):Promise<{id:string;job:ScanJob}[]>{
+    const r=await this.db().query(`WITH picked AS (
+      SELECT id FROM outbox WHERE topic='scan' AND processed_at IS NULL AND available_at<=to_timestamp($1::bigint/1000.0)
+        AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $2
+    ) UPDATE outbox o SET locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0),attempts=o.attempts+1
+      FROM picked WHERE o.id=picked.id RETURNING o.id,o.payload,o.attempts`,[now,limit,leaseMs]);
+    await Promise.all(r.rows.map(async x => {
+      const p=x.payload as Record<string,unknown>;
+      await this.db().query("UPDATE scan_jobs SET state='running',attempt=$2,started_at=now(),updated_at=now() WHERE file_version_id=$1",[p.versionId,Number(p.attempt)]);
+    }));
+    return r.rows.map(x=>({id:str(x.id),job:{versionId:str((x.payload as Record<string,unknown>).versionId),attempt:Number((x.payload as Record<string,unknown>).attempt),delayMs:0}}));
+  }
+  async completeScanJob(id:string):Promise<void>{
+    await this.transaction(async()=>{
+      const r=await this.db().query("SELECT payload FROM outbox WHERE id=$1::bigint FOR UPDATE",[id]);
+      const versionId=(r.rows[0]?.payload as Record<string,unknown>|undefined)?.versionId;
+      await this.db().query('UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE id=$1::bigint',[id]);
+      if(typeof versionId!=='string') return;
+      const pending=await this.db().query("SELECT EXISTS(SELECT 1 FROM outbox WHERE topic='scan' AND processed_at IS NULL AND payload->>'versionId'=$1) AS pending",[versionId]);
+      const state=await this.db().query('SELECT scan_state FROM file_versions WHERE id=$1',[versionId]);
+      const scanState=state.rows[0]?.scan_state;
+      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?'infected':scanState==='failed'?'error':'queued';
+      await this.db().query('UPDATE scan_jobs SET state=$2,finished_at=CASE WHEN $2=\'queued\' THEN NULL ELSE now() END,updated_at=now() WHERE file_version_id=$1',[versionId,next]);
+    });
+  }
+  async listUploadsForUser(userId:string):Promise<UploadSessionRecord[]>{
+    const r=await this.db().query(`${UPLOAD_SELECT} WHERE user_id=$1 AND state IN ('created','uploading','finalizing') ORDER BY created_at`,[userId]);return r.rows.map(toUpload);
+  }
+  async listExpiredUploads(now:number,limit:number):Promise<UploadSessionRecord[]>{
+    const r=await this.db().query(`${UPLOAD_SELECT} WHERE state IN ('created','uploading') AND expires_at<=to_timestamp($1::bigint/1000.0) ORDER BY expires_at LIMIT $2`,[now,limit]);return r.rows.map(toUpload);
+  }
+  async listCompleteUploads(limit:number):Promise<UploadSessionRecord[]>{
+    const r=await this.db().query(`${UPLOAD_SELECT} WHERE state='uploading' AND offset_bytes=expected_size ORDER BY updated_at LIMIT $1`,[limit]);return r.rows.map(toUpload);
+  }
+
 }

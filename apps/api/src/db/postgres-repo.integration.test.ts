@@ -18,7 +18,7 @@ const url = process.env.DATABASE_URL;
 const skip = url === undefined ? 'set DATABASE_URL to run the PostgreSQL integration tests' : false;
 
 const CT = 'application/offset+octet-stream';
-const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql', '0005_queue_and_audit_hardening.sql'];
 
 test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
   const pgModule = 'pg';

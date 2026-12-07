@@ -1,7 +1,8 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot } from './ports.ts';
+import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
 export class MemoryRepo implements Repo {
@@ -16,6 +17,15 @@ export class MemoryRepo implements Repo {
   auditLog: AuditEvent[] = [];
   alerts: AlertEvent[] = [];
   scanQueue: ScanJob[] = [];
+  sessions = new Map<string, SessionRecord>();
+  orgUnits = new Map<string, OrgUnitRecord>();
+  quotaProfiles = new Map<string, QuotaProfileRecord>();
+  folderDetails = new Map<string, FolderFull>();
+  shareRecords = new Map<string, ShareRecord>();
+  trashedAt = new Map<string, number>();
+  queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
+  private queueSequence = 0;
+
 
   async getUser(id: string): Promise<UserRecord | undefined> {
     return this.users.get(id);
@@ -138,4 +148,119 @@ export class MemoryRepo implements Repo {
   peekVersion(id: string): VersionRecord | undefined {
     return this.versions.get(id);
   }
+
+  // ---- sessions
+  async createSession(s:SessionRecord):Promise<void>{this.sessions.set(s.id,s);}
+  async getSessionByTokenHash(hash:string):Promise<SessionRecord|undefined>{
+    return [...this.sessions.values()].find(s=>s.tokenHash===hash&&s.revokedAt===null);
+  }
+  async touchSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,lastSeenAt:at});}
+  async revokeSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,revokedAt:at});}
+  async revokeUserSessions(userId:string,exceptSessionId:string|null,at:number):Promise<void>{
+    for(const [id,s] of this.sessions)if(s.userId===userId&&id!==exceptSessionId&&s.revokedAt===null)this.sessions.set(id,{...s,revokedAt:at});
+  }
+
+  // ---- users, organisation and quota profiles
+  async listUsers(scope:UserScope,q:string|undefined,limit:number,offset:number):Promise<UserRecord[]>{
+    const needle=q?.trim().toLowerCase();
+    return [...this.users.values()].filter(u=>{
+      const visible=scope.kind==='all'||(scope.kind==='self'&&u.id===scope.userId)||(scope.kind==='managed_by'&&(u.id===scope.managerId||u.managedBy===scope.managerId));
+      return visible&&(!needle||[u.email,u.firstName,u.lastName].some(v=>v.toLowerCase().includes(needle)));
+    }).sort((a,b)=>a.email.localeCompare(b.email)).slice(offset,offset+limit);
+  }
+  async listManagedUserIds(managerId:string):Promise<string[]>{return [...this.users.values()].filter(u=>u.managedBy===managerId).map(u=>u.id);}
+  async listOrgUnits():Promise<OrgUnitRecord[]>{return [...this.orgUnits.values()];}
+  async insertOrgUnit(o:OrgUnitRecord):Promise<void>{this.orgUnits.set(o.id,o);}
+  async listQuotaProfiles():Promise<QuotaProfileRecord[]>{return [...this.quotaProfiles.values()];}
+  async upsertQuotaProfile(p:QuotaProfileRecord):Promise<void>{this.quotaProfiles.set(p.name,p);}
+
+  // ---- folders
+  async insertFolder(f:{id:string;parentId:string|null;ownerId:string;name:string}):Promise<void>{
+    const parent=f.parentId?this.folderDetails.get(f.parentId):undefined;
+    if(f.parentId!==null&&(!parent||parent.ownerId!==f.ownerId))throw new Error('invalid parent');
+    const detail:FolderFull={id:f.id,parentId:f.parentId,ownerId:f.ownerId,name:f.name,pathIds:parent?parent.pathIds+f.id+'/':'/'+f.id+'/'};
+    this.folderDetails.set(f.id,detail);this.folders.set(f.id,{id:f.id,ownerId:f.ownerId});
+  }
+  async getFolderFull(id:string):Promise<FolderFull|undefined>{return this.folderDetails.get(id);}
+  async listChildFolders(parentId:string|null,ownerId:string):Promise<FolderFull[]>{
+    return [...this.folderDetails.values()].filter(f=>f.parentId===parentId&&f.ownerId===ownerId).sort((a,b)=>a.name.localeCompare(b.name));
+  }
+  async renameFolder(id:string,name:string):Promise<void>{const f=this.folderDetails.get(id);if(f)this.folderDetails.set(id,{...f,name});}
+  async moveFolder(id:string,newParentId:string|null):Promise<void>{
+    const f=this.folderDetails.get(id);if(!f)throw new Error('folder not found');
+    const p=newParentId?this.folderDetails.get(newParentId):undefined;
+    if(newParentId!==null&&(!p||p.ownerId!==f.ownerId||p.pathIds.startsWith(f.pathIds)))throw new Error('invalid parent');
+    const old=f.pathIds,newPath=p?p.pathIds+id+'/':'/'+id+'/';
+    for(const [key,item] of this.folderDetails)if(item.pathIds===old||item.pathIds.startsWith(old))this.folderDetails.set(key,{...item,pathIds:newPath+item.pathIds.slice(old.length)});
+    this.folderDetails.set(id,{...(this.folderDetails.get(id) as FolderFull),parentId:newParentId});
+  }
+  async countFolderContents(id:string):Promise<number>{
+    const children=[...this.folderDetails.values()].filter(f=>f.parentId===id).length;
+    const files=[...this.files.values()].filter(f=>f.folderId===id&&f.status!=='trashed').length;
+    return children+files;
+  }
+  async deleteFolder(id:string):Promise<void>{this.folderDetails.delete(id);this.folders.delete(id);}
+
+  // ---- files, versions and trash
+  private fileItem(f:FileRecord):FileListItem{
+    const versions=[...this.versions.values()].filter(v=>v.fileId===f.id);
+    const current=versions.find(v=>v.id===f.currentVersionId);
+    return {id:f.id,name:f.name,ownerId:f.ownerId,folderId:f.folderId,status:f.status,currentVersionId:f.currentVersionId,
+      sizeBytes:current?.sizeBytes??null,scanState:current?.scanState??null,versionCount:versions.length,updatedAt:this.trashedAt.get(f.id)??0};
+  }
+  async listFiles(folderId:string):Promise<FileListItem[]>{return [...this.files.values()].filter(f=>f.folderId===folderId&&f.status==='active').map(f=>this.fileItem(f));}
+  async searchFiles(ownerIds:string[]|null,q:string,limit:number):Promise<FileListItem[]>{
+    const n=q.toLowerCase();return [...this.files.values()].filter(f=>f.status==='active'&&f.name.toLowerCase().includes(n)&&(ownerIds===null||ownerIds.includes(f.ownerId))).slice(0,limit).map(f=>this.fileItem(f));
+  }
+  async listVersions(fileId:string):Promise<VersionRecord[]>{return [...this.versions.values()].filter(v=>v.fileId===fileId).sort((a,b)=>b.versionNo-a.versionNo);}
+  async trashFile(id:string,at:number):Promise<void>{const f=this.files.get(id);if(f){this.files.set(id,{...f,status:'trashed'});this.trashedAt.set(id,at);}}
+  async restoreFile(id:string):Promise<void>{const f=this.files.get(id);if(f){this.files.set(id,{...f,status:'active'});this.trashedAt.delete(id);}}
+  async listTrash(ownerIds:string[]|null):Promise<TrashItem[]>{
+    return [...this.files.values()].filter(f=>f.status==='trashed'&&(ownerIds===null||ownerIds.includes(f.ownerId))).map(f=>({fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(f.id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===f.id).reduce((n,v)=>n+v.sizeBytes,0n)}));
+  }
+  async purgeFile(id:string):Promise<{blobKeys:string[]}>{
+    const f=this.files.get(id);if(!f)return {blobKeys:[]};
+    const vs=[...this.versions.values()].filter(v=>v.fileId===id);
+    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-vs.reduce((n,v)=>n+v.sizeBytes,0n),fileCount:Math.max(0,u.fileCount-1)});
+    for(const v of vs)this.versions.delete(v.id);this.files.delete(id);this.trashedAt.delete(id);
+    return {blobKeys:vs.map(v=>v.blobKey)};
+  }
+  async listPurgeableTrash(before:number,limit:number):Promise<string[]>{
+    return [...this.trashedAt.entries()].filter(([,at])=>at<=before).slice(0,limit).map(([id])=>id);
+  }
+
+  // ---- shares
+  async insertShare(s:ShareRecord):Promise<void>{this.shareRecords.set(s.id,s);}
+  async getShare(id:string):Promise<ShareRecord|undefined>{return this.shareRecords.get(id);}
+  async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{return [...this.shareRecords.values()].filter(s=>s.resourceType===resourceType&&s.resourceId===resourceId);}
+  async revokeShare(id:string,at:number):Promise<void>{const s=this.shareRecords.get(id);if(s)this.shareRecords.set(id,{...s,revokedAt:at});}
+
+  // ---- audit, quarantine and metrics
+  async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{
+    return this.auditLog.map((e,i)=>({id:String(i+1),at:e.at,actorId:e.actorId,action:e.action,resourceType:e.resourceType??null,resourceId:e.resourceId??null,outcome:e.outcome,metadata:e.metadata??{}}))
+      .filter(e=>(actorIds===null||(e.actorId!==null&&actorIds.includes(e.actorId)))&&(beforeId===null||BigInt(e.id)<BigInt(beforeId))).slice(-limit).reverse();
+  }
+  async listQuarantine(ownerIds:string[]|null,limit:number):Promise<QuarantineItem[]>{
+    const out:QuarantineItem[]=[];for(const v of this.versions.values()){if(!['quarantined','rejected','failed'].includes(v.scanState))continue;const f=this.files.get(v.fileId);if(f&&(ownerIds===null||ownerIds.includes(f.ownerId)))out.push({versionId:v.id,fileId:f.id,fileName:f.name,ownerId:f.ownerId,scanState:v.scanState,rejectReason:v.rejectReason,sizeBytes:v.sizeBytes});}
+    return out.slice(0,limit);
+  }
+  async metrics():Promise<MetricsSnapshot>{
+    const vs=[...this.versions.values()];return {openUploads:[...this.uploads.values()].filter(s=>['created','uploading','finalizing'].includes(s.state)).length,
+      queuedScanJobs:[...this.scanQueue].length,quarantinedVersions:vs.filter(v=>v.scanState==='quarantined').length,rejectedVersions:vs.filter(v=>v.scanState==='rejected').length,
+      failedVersions:vs.filter(v=>v.scanState==='failed').length,activeUsers:[...this.users.values()].filter(u=>u.status==='active').length,
+      activeFiles:[...this.files.values()].filter(f=>f.status==='active').length,usedBytes:[...this.usage.values()].reduce((n,u)=>n+u.usedBytes,0n)};
+  }
+
+  // ---- queue and maintenance
+  async claimScanJobs(limit:number,now:number,leaseMs:number):Promise<{id:string;job:ScanJob}[]>{
+    const out:{id:string;job:ScanJob}[]=[];
+    for(const [id,q] of this.queue){if(out.length>=limit)break;if(!q.done&&q.availableAt<=now&&q.leaseUntil<=now){q.leaseUntil=now+leaseMs;out.push({id,job:q.job});}}
+    while(out.length<limit&&this.scanQueue.length){const job=this.scanQueue.shift() as ScanJob;const id=String(++this.queueSequence);this.queue.set(id,{job,availableAt:now,leaseUntil:now+leaseMs,done:false});out.push({id,job});}
+    return out;
+  }
+  async completeScanJob(id:string):Promise<void>{const q=this.queue.get(id);if(q)q.done=true;}
+  async listUploadsForUser(userId:string):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>s.userId===userId&&!['finalized','failed','expired','cancelled'].includes(s.state));}
+  async listExpiredUploads(now:number,limit:number):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>(s.state==='created'||s.state==='uploading')&&s.expiresAt<=now).slice(0,limit);}
+  async listCompleteUploads(limit:number):Promise<UploadSessionRecord[]>{return [...this.uploads.values()].filter(s=>s.state==='uploading'&&s.offset===s.expectedSize).slice(0,limit);}
+
 }
