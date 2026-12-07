@@ -607,9 +607,11 @@ export class PostgresRepo implements Repo {
       await this.db().query('UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE id=$1::bigint',[id]);
       if(typeof versionId!=='string') return;
       const pending=await this.db().query("SELECT EXISTS(SELECT 1 FROM outbox WHERE topic='scan' AND processed_at IS NULL AND payload->>'versionId'=$1) AS pending",[versionId]);
-      const state=await this.db().query('SELECT scan_state FROM file_versions WHERE id=$1',[versionId]);
+      const state=await this.db().query('SELECT scan_state,reject_reason FROM file_versions WHERE id=$1',[versionId]);
       const scanState=state.rows[0]?.scan_state;
-      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?'infected':scanState==='failed'?'error':'queued';
+      const rejectReason=state.rows[0]?.reject_reason;
+      const limited=rejectReason==='scan_limit'||rejectReason==='archive_limit'||rejectReason==='archive_policy_violation';
+      const next=pending.rows[0]?.pending===true?'queued':scanState==='clean'?'clean':scanState==='rejected'?(limited?'skipped_limit':'infected'):scanState==='failed'?'error':'queued';
       await this.db().query('UPDATE scan_jobs SET state=$2,finished_at=CASE WHEN $2=\'queued\' THEN NULL ELSE now() END,updated_at=now() WHERE file_version_id=$1',[versionId,next]);
     });
   }
