@@ -116,6 +116,7 @@ function toVersion(r: Record<string, unknown>): VersionRecord {
     rejectReason: (r.reject_reason as string | null) ?? null,
     createdBy: str(r.created_by),
     detectedMime: (r.detected_mime as string | null) ?? null,
+    createdAt: ms(r.created_at) ?? undefined,
   };
 }
 
@@ -332,7 +333,7 @@ export class PostgresRepo implements Repo {
 
   async getVersion(id: string): Promise<VersionRecord | undefined> {
     const r = await this.db().query(
-      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime FROM file_versions WHERE id = $1',
+      'SELECT id, file_id, version_no, blob_key, size_bytes, sha256, scan_state, reject_reason, created_by, detected_mime, created_at FROM file_versions WHERE id = $1',
       [id],
     );
     return r.rows[0] === undefined ? undefined : toVersion(r.rows[0]);
@@ -491,7 +492,7 @@ export class PostgresRepo implements Repo {
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
   async listVersions(fileId:string):Promise<VersionRecord[]>{
-    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by,detected_mime FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
+    const r=await this.db().query('SELECT id,file_id,version_no,blob_key,size_bytes,sha256,scan_state,reject_reason,created_by,detected_mime,created_at FROM file_versions WHERE file_id=$1 ORDER BY version_no DESC',[fileId]);return r.rows.map(toVersion);
   }
   async trashFile(id:string,at:number):Promise<void>{
     await this.db().query(`UPDATE files SET status='trashed',deleted_at=to_timestamp($2::bigint/1000.0),updated_at=now() WHERE id=$1 AND status='active'`,[id,at]);
@@ -663,10 +664,10 @@ export class PostgresRepo implements Repo {
         COALESCE(rp.permanent_delete_admin_only,false) AS admin_only,f.legal_hold
       FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
       WHERE v.id<>COALESCE(f.current_version_id,'00000000-0000-0000-0000-000000000000'::uuid)
-        AND v.created_at<=to_timestamp($1::bigint/1000.0) AND (v.immutable_until IS NULL OR v.immutable_until<=now())
+        AND v.created_at<=to_timestamp($1::bigint/1000.0)-(COALESCE(rp.old_version_days,90)*interval '1 day') AND (v.immutable_until IS NULL OR v.immutable_until<=to_timestamp($1::bigint/1000.0))
     )
     SELECT id FROM ranked WHERE NOT legal_hold AND NOT admin_only AND rank>min_keep
-      AND old_days<=EXTRACT(EPOCH FROM (now()-to_timestamp($1::bigint/1000.0)))/86400
+      AND old_days>=0
     ORDER BY id LIMIT $2\`,[before,limit]);return r.rows.map(x=>str(x.id));
   }
   async purgeVersion(id:string,allowAdminOnly=false):Promise<{blobKey:string;sizeBytes:bigint}|null>{
@@ -674,7 +675,7 @@ export class PostgresRepo implements Repo {
       const r=await this.db().query(\`SELECT v.id,v.file_id,v.blob_key,v.size_bytes,v.immutable_until,f.owner_id,f.current_version_id,f.legal_hold,
         COALESCE(rp.min_versions_kept,1) AS min_keep,COALESCE(rp.permanent_delete_admin_only,false) AS admin_only
         FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
-        WHERE v.id=$1 FOR UPDATE OF v,f\`,[id]);
+        WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f\`,[id]);
       const x=r.rows[0];if(!x)return null;
       if(Boolean(x.legal_hold)||str(x.current_version_id)===id||(x.immutable_until!==null&&ms(x.immutable_until)!==null&&(ms(x.immutable_until) as number)>Date.now()))return null;
       if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
