@@ -270,9 +270,14 @@ export class MemoryRepo implements Repo {
 
   async getFileGovernance(id:string):Promise<FileGovernance|undefined>{
     if(!this.files.has(id))return undefined;
-    const g=this.governance.get(id);if(g)return g;
-    const p=[...this.retentionPolicies.values()].find(x=>x.isDefault)??{name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true};
-    return {legalHold:false,hasImmutableVersions:false,retentionPolicyId:null,retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
+    const stored=this.governance.get(id);
+    const policy=stored?.retentionPolicyId===null||stored?.retentionPolicyId===undefined
+      ? [...this.retentionPolicies.values()].find(x=>x.isDefault)
+      : [...this.retentionPolicies.values()].find(x=>x.id===stored.retentionPolicyId||x.name===stored.retentionPolicyId);
+    const p=policy??{name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true};
+    return {legalHold:stored?.legalHold??false,hasImmutableVersions:false,retentionPolicyId:stored?.retentionPolicyId??null,
+      retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,
+      permanentDeleteAdminOnly:p.permanentDeleteAdminOnly};
   }
   async setLegalHold(id:string,enabled:boolean,_actorId:string,_reason:string,_at:number):Promise<void>{
     const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');this.governance.set(id,{...g,legalHold:enabled});
@@ -281,7 +286,7 @@ export class MemoryRepo implements Repo {
     const g=await this.getFileGovernance(id);if(!g)throw new Error('file not found');
     const p=policyId===null?[...this.retentionPolicies.values()].find(x=>x.isDefault):[...this.retentionPolicies.values()].find(x=>x.id===policyId||x.name===policyId);
     if(!p)throw new Error('retention policy not found');
-    this.governance.set(id,{...g,retentionPolicyId:policyId,retentionPolicyName:p.name,trashDays:p.trashDays,oldVersionDays:p.oldVersionDays,minVersionsKept:p.minVersionsKept,permanentDeleteAdminOnly:p.permanentDeleteAdminOnly});
+    this.governance.set(id,{...g,retentionPolicyId:policyId});
   }
   async listRetentionPolicies():Promise<RetentionPolicyRecord[]>{return [...this.retentionPolicies.values()];}
   async upsertRetentionPolicy(p:RetentionPolicyRecord):Promise<void>{
