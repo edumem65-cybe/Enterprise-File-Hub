@@ -1,4 +1,6 @@
 import { open, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createGunzip } from 'node:zlib';
 
 export type ArchivePolicyResult =
   | { kind: 'safe' }
@@ -88,18 +90,19 @@ async function inspectZip(path: string, size: bigint): Promise<ArchivePolicyResu
 
 async function inspectGzip(path: string, size: bigint): Promise<ArchivePolicyResult> {
   if (size < 18n) return { kind: 'reject', reason: 'archive_policy_violation' };
-  const fh = await open(path, 'r');
+  let expanded = 0n;
+  const stream = createReadStream(path).pipe(createGunzip());
   try {
-    const tail = Buffer.alloc(4);
-    await fh.read(tail, 0, 4, Number(size - 4n));
-    const expanded = BigInt(tail.readUInt32LE(0)); // ISIZE modulo 2^32
-    if (expanded > MAX_EXPANDED_BYTES) return { kind: 'reject', reason: 'archive_limit' };
-    if (expanded > 0n && expanded > (size - 18n) * MAX_COMPRESSION_RATIO) {
-      return { kind: 'reject', reason: 'archive_limit' };
+    for await (const chunk of stream) {
+      expanded += BigInt((chunk as Buffer).length);
+      if (expanded > MAX_EXPANDED_BYTES || expanded > size * MAX_COMPRESSION_RATIO) {
+        stream.destroy();
+        return { kind: 'reject', reason: 'archive_limit' };
+      }
     }
     return { kind: 'safe' };
-  } finally {
-    await fh.close();
+  } catch {
+    return { kind: 'reject', reason: 'archive_policy_violation' };
   }
 }
 
