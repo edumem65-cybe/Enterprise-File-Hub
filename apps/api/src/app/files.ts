@@ -465,7 +465,7 @@ export async function setVersionImmutability(deps:Deps,actorId:string,versionId:
   const version=await deps.repo.getVersion(versionId);if(!version)return fail('not_found');
   const clean=reason.normalize('NFC').trim();
   if(clean.length<5||clean.length>1000)return fail('validation',[{field:'reason',code:'invalid'}]);
-  if(until!==null&&(!Number.isSafeInteger(until)||until<=deps.now()))return fail('validation',[{field:'until',code:'must_be_future'}]);
+  if(until!==null&&(!Number.isSafeInteger(until)||until<=deps.now()))return fail('validation',[{field:'until',code:'invalid'}]);
   await deps.repo.setVersionImmutableUntil(versionId,until);
   await deps.repo.audit({at:deps.now(),actorId,action:until===null?'version.immutability.release':'version.immutability.set',
     resourceType:'version',resourceId:versionId,outcome:'success',metadata:{until,reason:clean}});
