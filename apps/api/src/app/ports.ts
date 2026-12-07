@@ -63,6 +63,7 @@ export interface VersionRecord {
   createdBy: string;
   detectedMime?: string | null;
   createdAt?: number;
+  immutableUntil?: number | null;
 }
 
 export interface AuditEvent {
@@ -280,6 +281,7 @@ export interface Repo {
   upsertRetentionPolicy(p: RetentionPolicyRecord): Promise<void>;
   listPurgeableVersions(before: number, limit: number): Promise<string[]>;
   purgeVersion(id: string, allowAdminOnly?: boolean): Promise<{ blobKey: string; sizeBytes: bigint } | null>;
+  setVersionImmutableUntil(id: string, until: number | null): Promise<void>;
   listPurgeableTrash(trashedBefore: number, limit: number): Promise<string[]>;
 
   // shares
