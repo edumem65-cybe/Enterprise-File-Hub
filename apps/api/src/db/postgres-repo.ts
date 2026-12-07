@@ -527,10 +527,9 @@ export class PostgresRepo implements Repo {
       return {blobKeys:versions.rows.map(x=>str(x.blob_key))};
     });
   }
-  async listPurgeableTrash(trashedBefore:number,limit:number):Promise<string[]>{
+  async listPurgeableTrash(now:number,limit:number):Promise<string[]>{
     const r=await this.db().query(`SELECT f.id FROM files f LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
-      WHERE f.status='trashed' AND f.deleted_at<to_timestamp($1::bigint/1000.0) AND NOT f.legal_hold
-        AND COALESCE(rp.trash_days,30)<=EXTRACT(EPOCH FROM (now()-f.deleted_at))/86400
+      WHERE f.status='trashed' AND f.deleted_at<=to_timestamp($1::bigint/1000.0)-(COALESCE(rp.trash_days,30)*interval '1 day') AND NOT f.legal_hold
         AND NOT COALESCE(rp.permanent_delete_admin_only,false)
         AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.file_id=f.id AND v.immutable_until>now())
       ORDER BY f.deleted_at LIMIT $2`,[trashedBefore,limit]);return r.rows.map(x=>str(x.id));
