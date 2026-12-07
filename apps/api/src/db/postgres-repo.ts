@@ -680,7 +680,7 @@ export class PostgresRepo implements Repo {
         FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
         WHERE v.id=$1 AND (v.immutable_until IS NULL OR v.immutable_until<=now()) FOR UPDATE OF v,f\`,[id]);
       const x=r.rows[0];if(!x)return null;
-      if(Boolean(x.legal_hold)||str(x.current_version_id)===id||(x.immutable_until!==null&&ms(x.immutable_until)!==null&&(ms(x.immutable_until) as number)>Date.now()))return null;
+      if(Boolean(x.legal_hold)||str(x.current_version_id)===id)return null;
       if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
       const count=await this.db().query('SELECT count(*)::int AS n FROM file_versions WHERE file_id=$1',[x.file_id]);
       if(Number(count.rows[0]?.n??0)<=Number(x.min_keep))return null;
