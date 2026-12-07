@@ -291,7 +291,7 @@ export async function restoreVersion(deps: Deps, actorId: string, fileId: string
   }
   const newId = deps.newId();
   await repo.transaction(async () => {
-    await repo.insertVersion({ ...old, id: newId, versionNo: await repo.nextVersionNo(fileId), blobKey: newKey, scanState: 'clean', rejectReason: null, createdBy: actorId });
+    await repo.insertVersion({ ...old, id: newId, versionNo: await repo.nextVersionNo(fileId), blobKey: newKey, scanState: 'clean', rejectReason: null, createdBy: actorId, createdAt: deps.now() });
     await repo.updateFile({ ...acc.file, currentVersionId: newId });
     await repo.commitReservation(actorId, old.sizeBytes, 0);
   });
