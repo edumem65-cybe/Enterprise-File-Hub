@@ -225,7 +225,7 @@ export class MemoryRepo implements Repo {
     const f=this.files.get(id);if(!f)return {blobKeys:[]};
     const g=await this.getFileGovernance(id);if(g?.legalHold|| (g?.permanentDeleteAdminOnly&&!allowAdminOnly))throw new Error('retention prevents purge');
     const vs=[...this.versions.values()].filter(v=>v.fileId===id);
-    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-vs.reduce((n,v)=>n+v.sizeBytes,0n),fileCount:Math.max(0,u.fileCount-1)});
+    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-vs.filter(v=>v.scanState==='clean').reduce((n,v)=>n+v.sizeBytes,0n),fileCount:Math.max(0,u.fileCount-(vs.some(v=>v.scanState==='clean')?1:0))});
     for(const v of vs)this.versions.delete(v.id);this.files.delete(id);this.trashedAt.delete(id);
     return {blobKeys:vs.map(v=>v.blobKey)};
   }
@@ -314,7 +314,7 @@ export class MemoryRepo implements Repo {
     const siblings=[...this.versions.values()].filter(x=>x.fileId===f.id);
     if(siblings.length<=g.minVersionsKept)return null;
     this.versions.delete(id);
-    const u=this.usage.get(f.ownerId);if(u)this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-v.sizeBytes});
+    const u=this.usage.get(f.ownerId);if(u&&v.scanState==='clean')this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-v.sizeBytes});
     return {blobKey:v.blobKey,sizeBytes:v.sizeBytes};
   }
 
