@@ -671,6 +671,7 @@ export class PostgresRepo implements Repo {
         COALESCE(rp.permanent_delete_admin_only,false) AS admin_only,f.legal_hold,
         v.created_at,v.immutable_until
       FROM file_versions v JOIN files f ON f.id=v.file_id LEFT JOIN retention_policies rp ON rp.id=f.retention_policy_id
+      WHERE v.scan_state='clean'
     )
     SELECT id FROM ranked WHERE id<>current_version_id AND NOT legal_hold AND NOT admin_only AND rank>min_keep
       AND created_at<=to_timestamp($1::bigint/1000.0)-(old_days*interval '1 day')
@@ -686,8 +687,10 @@ export class PostgresRepo implements Repo {
       const x=r.rows[0];if(!x)return null;
       if(Boolean(x.legal_hold)||str(x.current_version_id)===id)return null;
       if(Boolean(x.admin_only)&&!allowAdminOnly)return null;
-      const count=await this.db().query('SELECT count(*)::int AS n FROM file_versions WHERE file_id=$1',[x.file_id]);
-      if(Number(count.rows[0]?.n??0)<=Number(x.min_keep))return null;
+      if(x.scan_state==='clean'){
+        const count=await this.db().query("SELECT count(*)::int AS n FROM file_versions WHERE file_id=$1 AND scan_state='clean'",[x.file_id]);
+        if(Number(count.rows[0]?.n??0)<=Number(x.min_keep))return null;
+      }
       await this.db().query("UPDATE outbox SET processed_at=now(),locked_until=NULL WHERE topic='scan' AND payload->>'versionId'=$1",[id]);
       await this.db().query('DELETE FROM alerts WHERE file_version_id=$1',[id]);
       await this.db().query('DELETE FROM scan_jobs WHERE file_version_id=$1',[id]);
