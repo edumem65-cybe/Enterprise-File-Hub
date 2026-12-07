@@ -51,7 +51,7 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
   every('old-versions', 3_600_000, async () => {
     const now = deps.now();
     for (const id of await deps.repo.listPurgeableVersions(now, 100)) {
-      const removed = await deps.repo.purgeVersion(id, false);
+      const removed = await deps.repo.purgeVersion(id, false, now);
       if (removed === null) continue;
       for (const stage of STAGES) await storage.remove(stage, removed.blobKey);
       await deps.repo.audit({ at: now, actorId: null, action: 'version.purge', resourceType: 'version', resourceId: id,
