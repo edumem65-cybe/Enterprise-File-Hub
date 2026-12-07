@@ -311,8 +311,8 @@ export class MemoryRepo implements Repo {
     const v=this.versions.get(id);if(!v)return null;
     const f=this.files.get(v.fileId);if(!f||f.currentVersionId===id)return null;
     const g=await this.getFileGovernance(f.id);if(!g||g.legalHold||(g.permanentDeleteAdminOnly&&!allowAdminOnly)||(v.immutableUntil!==null&&v.immutableUntil!==undefined&&v.immutableUntil>now))return null;
-    const siblings=[...this.versions.values()].filter(x=>x.fileId===f.id);
-    if(siblings.length<=g.minVersionsKept)return null;
+    const cleanSiblings=[...this.versions.values()].filter(x=>x.fileId===f.id&&x.scanState==='clean');
+    if(v.scanState==='clean'&&cleanSiblings.length<=g.minVersionsKept)return null;
     this.versions.delete(id);
     const u=this.usage.get(f.ownerId);if(u&&v.scanState==='clean')this.usage.set(f.ownerId,{...u,usedBytes:u.usedBytes-v.sizeBytes});
     return {blobKey:v.blobKey,sizeBytes:v.sizeBytes};
