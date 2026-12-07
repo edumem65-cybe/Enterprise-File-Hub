@@ -245,7 +245,7 @@ export class MemoryRepo implements Repo {
       .filter(e=>(actorIds===null||(e.actorId!==null&&actorIds.includes(e.actorId)))&&(beforeId===null||BigInt(e.id)<BigInt(beforeId))).slice(-limit).reverse();
   }
   async listQuarantine(ownerIds:string[]|null,limit:number):Promise<QuarantineItem[]>{
-    const out:QuarantineItem[]=[];for(const v of this.versions.values()){if(!['quarantined','rejected','failed'].includes(v.scanState))continue;const f=this.files.get(v.fileId);if(f&&(ownerIds===null||ownerIds.includes(f.ownerId)))out.push({versionId:v.id,fileId:f.id,fileName:f.name,ownerId:f.ownerId,scanState:v.scanState,rejectReason:v.rejectReason,sizeBytes:v.sizeBytes});}
+    const out:QuarantineItem[]=[];for(const v of this.versions.values()){if(!['quarantined','rejected','failed'].includes(v.scanState))continue;const f=this.files.get(v.fileId);if(f&&(ownerIds===null||ownerIds.includes(f.ownerId)))out.push({versionId:v.id,fileId:f.id,fileName:f.name,ownerId:f.ownerId,scanState:v.scanState,rejectReason:v.rejectReason,sizeBytes:v.sizeBytes,detectedMime:v.detectedMime??null});}
     return out.slice(0,limit);
   }
   async metrics():Promise<MetricsSnapshot>{
