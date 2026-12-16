@@ -5,6 +5,9 @@ import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } fro
 import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
 import { UsersAdmin } from '@/components/users-admin';
+import { ScanCenter } from '@/components/scan-center';
+import { FolderTree } from '@/components/folder-tree';
+import '@/components/tree.css';
 
 type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
@@ -63,7 +66,14 @@ export default function Home() {
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
 
-  const showError = (error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' });
+  const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);
+
+  const trackUpload = useCallback((p: UploadProgress) => setUploads((old) => {
+    const next = [...old]; const index = next.findIndex((x) => x.name === p.name);
+    if (index >= 0) next[index] = p; else next.push(p);
+    return next.slice(-8);
+  }), []);
+
   const loadMe = useCallback(async () => {
     try {
       const result = await api<{ user: User; usage: Usage; csrfToken: string }>('/api/v1/auth/me');
@@ -83,7 +93,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => { void loadMe(); }, [loadMe]);
-  useEffect(() => { if (user) void loadBrowse(null).catch(showError); }, [user, loadBrowse]);
+  useEffect(() => { if (user) void loadBrowse(null).catch(showError); }, [user, loadBrowse, showError]);
 
   const run = async (work: () => Promise<unknown>, success?: string) => {
     setBusy(true); setNotice(null);
@@ -136,11 +146,7 @@ export default function Home() {
     }
     for (const file of chosen) {
       try {
-        await uploadTus(file, destination, (p) => setUploads((old) => {
-          const next = [...old]; const index = next.findIndex((x) => x.name === p.name);
-          if (index >= 0) next[index] = p; else next.push(p);
-          return next.slice(-8);
-        }));
+        await uploadTus(file, destination, trackUpload);
       } catch (e) {
         showError(e);
         setUploads((old) => [...old, { name: file.name, sent: 0, total: file.size, state: 'error' as const, message: e instanceof ApiError ? e.code : 'خطا در آپلود' }].slice(-8));
@@ -219,6 +225,7 @@ export default function Home() {
 
   const nav = [
     { id: 'files', label: 'فایل‌های من', icon: '▤' },
+    { id: 'scan', label: 'اسکن آپلودها', icon: '⛨' },
     { id: 'trash', label: 'سطل زباله', icon: '⌫' },
     { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉' },
     ...(user && user.role !== 'user' ? [{ id: 'users', label: 'مدیریت کاربران', icon: '♙' }, { id: 'audit', label: 'گزارش رویدادها', icon: '▧' }, { id: 'quarantine', label: 'قرنطینه', icon: '⚑' }] : []),
@@ -240,12 +247,12 @@ export default function Home() {
   const usedTotal = Number(usage?.usedBytes ?? 0) + Number(usage?.reservedBytes ?? 0);
   const remaining = Math.max(0, quotaTotal - usedTotal);
   const filesLeft = Math.max(0, user.maxFiles - (usage?.fileCount ?? 0));
-  const pageTitle = ({ files: 'مدیریت فایل‌ها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها';
+  const pageTitle = ({ files: 'مدیریت فایل‌ها', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها';
 
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">▣</span> هاب فایل سازمانی</div>
-      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' ? void loadSection(item.id) : item.id === 'users' || item.id === 'profile' ? setSection(item.id) : (setSection('files'), void loadBrowse(null))}>{item.icon}　{item.label}</button>)}</nav></div>
+      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{item.label}</button>)}</nav></div>
       <div className="side-footer"><div>{roleNames[user.role] ?? user.role}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
@@ -278,6 +285,7 @@ export default function Home() {
             </div>
           </section>
         </>}
+        {section === 'scan' && <ScanCenter isManager={isAdmin} />}
         {section === 'files' && <>
           <div className="welcome"><div><h2>سلام {user.firstName} 👋</h2><div className="muted">فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.</div></div><div className="toolbar"><button className="btn" onClick={() => void createFolder()}>＋ پوشه جدید</button><label className="btn primary">↑ بارگذاری فایل<input type="file" multiple hidden onChange={uploadFiles} /></label></div></div>
           <div className="stats">
@@ -286,13 +294,22 @@ export default function Home() {
             <div className="stat"><small>فضای رزروشده برای آپلود</small><strong>{bytes(usage?.reservedBytes ?? 0)}</strong><div className="muted">آپلودهای در حال انجام</div></div>
           </div>
           {uploads.length > 0 && <div className="panel" style={{ marginBottom: 18 }}><div className="panel-head"><h3>وضعیت آپلودها</h3><button className="btn small" onClick={() => setUploads([])}>پاک کردن فهرست</button></div><div className="upload-list">{uploads.map((u, i) => <div className="upload-row" key={u.name + i}><div className="upload-row-head"><span>{u.name}</span><span>{u.state === 'complete' ? 'ارسال شد؛ در انتظار اسکن' : u.state === 'error' ? u.message : `${Math.round(u.sent / Math.max(u.total, 1) * 100)}٪`}</span></div><div className="progress"><span style={{ width: `${u.sent / Math.max(u.total, 1) * 100}%` }} /></div></div>)}</div></div>}
-          <section className="panel">
-            <div className="panel-head"><div><h3>مرورگر فایل</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>فضای اصلی</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><input className="input search" placeholder="جست‌وجوی نام فایل…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>جست‌وجو</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>پاک کردن</button>}</div></div>
-            <div className="table-wrap"><table><thead><tr><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>نسخه‌ها</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
-              {!searchResults && (browse?.folders ?? []).map((f) => <tr key={f.id}><td><button className="file-name" style={{ border: 0, background: 'none' }} onClick={() => void loadBrowse(f.id)}><span className="file-icon folder-icon">▰</span>{f.name}</button></td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="actions"><button className="btn small" onClick={() => { const n = window.prompt('نام جدید پوشه:', f.name); if (n) void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('پوشه خالی حذف شود؟') && void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); })}>حذف</button></div></td></tr>)}
-              {(searchResults ?? browse?.files ?? []).map((f) => <tr key={f.id}><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td>{date(f.updatedAt)}</td><td><div className="actions"><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(f)}>اشتراک</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>حذف</button></div></td></tr>)}
-            </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty">موردی برای نمایش وجود ندارد. برای شروع یک پوشه بسازید یا فایل بارگذاری کنید.</div> : null}</div>
-          </section>
+          <div className="files-layout">
+            <FolderTree
+              selected={folderId}
+              onSelect={(id) => void loadBrowse(id).catch(showError)}
+              onChanged={() => { void loadBrowse(folderId).catch(showError); void refreshUsage(); }}
+              onProgress={trackUpload}
+              onError={showError}
+            />
+            <section className="panel">
+              <div className="panel-head"><div><h3>مرورگر فایل</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>فضای اصلی</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><input className="input search" placeholder="جست‌وجوی نام فایل…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>جست‌وجو</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>پاک کردن</button>}</div></div>
+              <div className="table-wrap"><table><thead><tr><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>نسخه‌ها</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
+                {!searchResults && (browse?.folders ?? []).map((f) => <tr key={f.id}><td><button className="file-name" style={{ border: 0, background: 'none' }} onClick={() => void loadBrowse(f.id)}><span className="file-icon folder-icon">▰</span>{f.name}</button></td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="actions"><button className="btn small" onClick={() => { const n = window.prompt('نام جدید پوشه:', f.name); if (n) void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('پوشه خالی حذف شود؟') && void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); })}>حذف</button></div></td></tr>)}
+                {(searchResults ?? browse?.files ?? []).map((f) => <tr key={f.id}><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td>{date(f.updatedAt)}</td><td><div className="actions"><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(f)}>اشتراک</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>حذف</button></div></td></tr>)}
+              </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty">موردی برای نمایش وجود ندارد. برای شروع یک پوشه بسازید یا فایل بارگذاری کنید.</div> : null}</div>
+            </section>
+          </div>
         </>}
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
         {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
