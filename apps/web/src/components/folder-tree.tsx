@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, ApiError, json, uploadTus, type UploadProgress } from '@/lib/api';
+import { api, json, uploadTus, type UploadProgress } from '@/lib/api';
 
 // Folder tree (children load when a node is opened) and folder upload (the directory structure is recreated on the
 // server through the existing folder API; existing folders with the same name are reused, never duplicated).
@@ -14,7 +14,7 @@ async function childrenOf(parentId: string | null): Promise<Folder[]> {
   return data.folders;
 }
 
-// Returns the folder with this name under parent, creating it when it does not exist yet.
+// Returns the id of the folder with this name under parent, creating it when it does not exist yet.
 async function findOrCreate(parentId: string | null, name: string, cache: Map<string, Folder[]>): Promise<string> {
   const key = parentId ?? 'root';
   let list = cache.get(key);
@@ -46,10 +46,13 @@ export function FolderTree({
   useEffect(() => { void loadRoots(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async (id: string) => {
-    const nowOpen = !open[id];
-    setOpen((o) => ({ ...o, [id]: nowOpen }));
-    if (nowOpen && !children[id]) {
-      try { setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: [] })); setChildren((c) => ({ ...c, [id]: await childrenOf(id) })); } catch (e) { onError(e); }
+    const willOpen = !open[id];
+    setOpen((o) => ({ ...o, [id]: willOpen }));
+    if (willOpen && !children[id]) {
+      try {
+        const list = await childrenOf(id);
+        setChildren((c) => ({ ...c, [id]: list }));
+      } catch (e) { onError(e); }
     }
   };
 
@@ -59,26 +62,23 @@ export function FolderTree({
         <button className="tree-toggle" aria-label={open[f.id] ? 'بستن' : 'باز کردن'} onClick={() => void toggle(f.id)}>{open[f.id] ? '▾' : '▸'}</button>
         <button className={`tree-name ${selected === f.id ? 'active' : ''}`} onClick={() => onSelect(f.id)}>▰ {f.name}</button>
       </div>
-      {open[f.id] && children[f.id] && renderNodes(children[f.id] as Folder[], depth + 1)}
+      {open[f.id] && children[f.id] && renderNodes(children[f.id] ?? [], depth + 1)}
     </div>
   ));
 
   const uploadFolder = async (files: File[]) => {
     if (!files.length) return;
     const cache = new Map<string, Folder[]>();
-    const rootParent = selected; // the uploaded tree is placed inside the folder that is open now
     setStatus(`در حال آماده‌سازی ${files.length} فایل…`);
     let done = 0;
     for (const file of files) {
       const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      const parts = rel.split('/');
-      const dirs = parts.slice(0, -1);
+      const dirs = rel.split('/').slice(0, -1);
       try {
-        let parent = rootParent;
+        let parent: string | null = selected;
         for (const d of dirs) parent = await findOrCreate(parent, d, cache);
-        const destination = parent;
-        if (!destination) throw new ApiError('root_upload_not_allowed', 400);
-        await uploadTus(file, destination, onProgress);
+        if (!parent) throw new Error('یک پوشه‌ی مقصد لازم است؛ ابتدا داخل پوشه‌ای بروید یا پوشه‌ی جدیدی انتخاب کنید.');
+        await uploadTus(file, parent, onProgress);
         done++;
         setStatus(`${done} از ${files.length} فایل ارسال شد.`);
       } catch (e) {
