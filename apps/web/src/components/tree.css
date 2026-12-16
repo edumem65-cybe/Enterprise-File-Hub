@@ -1,0 +1,18 @@
+/* Files screen: folder tree beside the file table. Stacks on small screens. */
+.files-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start; }
+.tree-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; position: sticky; top: 16px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; }
+.tree-head { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; font-size: 14px; }
+.tree-body { overflow: auto; min-height: 120px; flex: 1; }
+.tree-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
+.tree-toggle { border: 0; background: transparent; width: 22px; height: 26px; color: var(--muted); border-radius: 6px; flex-shrink: 0; }
+.tree-toggle:hover { background: #eef3fb; }
+.tree-name { border: 0; background: transparent; text-align: start; padding: 5px 8px; border-radius: 8px; font-size: 13px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.tree-name:hover { background: #f1f5fb; }
+.tree-name.active { background: #e4ecff; color: var(--primary-dark); font-weight: 700; }
+@media (max-width: 900px) {
+  .files-layout { grid-template-columns: 220px minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .files-layout { grid-template-columns: 1fr; }
+  .tree-panel { position: static; max-height: 260px; }
+}
