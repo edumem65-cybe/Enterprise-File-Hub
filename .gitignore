@@ -9,3 +9,8 @@ coverage/
 !.env.example
 .data/
 .DS_Store
+
+# On-premise local configuration and database backups
+infra/compose/onprem.env
+*.dump
+*.dump.sha256

@@ -40,3 +40,10 @@ Compose توسعه PostgreSQL، Redis و ClamAV را فراهم می‌کند. *
 - Audit append-only است.
 - Legal Hold و immutable retention مانع حذف فایل/نسخه‌ی محافظت‌شده می‌شوند.
 - تغییرات Production باید همراه با backup، آزمون بازیابی و برنامه بازگشت انجام شوند.
+
+### استقرار On-Premise
+
+- [راهنمای استقرار و نصب](docs/deployment/README.md)
+- [نصب روی Ubuntu](docs/deployment/INSTALL.md)
+- [Backup و Restore](docs/deployment/BACKUP-RESTORE.md)
+- [امنیت و سخت‌سازی](docs/deployment/SECURITY.md)
