@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } from '@/lib/api';
+import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 
 type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
@@ -60,6 +61,7 @@ export default function Home() {
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
   const [orgUnits, setOrgUnits] = useState<{ id: string; name: string }[]>([]);
   const [newUser, setNewUser] = useState({ first_name: '', last_name: '', email: '', role: 'user', org_unit: '', quota_gb: '5', max_files: '1000', phone: '' });
+  const [issued, setIssued] = useState<IssuedPassword | null>(null);
 
   const showError = (error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' });
   const loadMe = useCallback(async () => {
@@ -202,7 +204,7 @@ export default function Home() {
     event.preventDefault();
     await run(async () => {
       const created = await api<{ userId: string; temporaryPassword: string }>('/api/v1/users', { method: 'POST', body: json(newUser) });
-      window.alert(`کاربر ایجاد شد. گذرواژه موقت (فقط همین بار نمایش داده می‌شود):\n${created.temporaryPassword}`);
+      setIssued({ title: 'کاربر ایجاد شد', rows: [{ label: newUser.email, password: created.temporaryPassword }] });
       setModal(null);
       const rows = await api<AdminUser[]>('/api/v1/users'); setAdminUsers(rows);
     }, 'کاربر ایجاد شد');
@@ -264,7 +266,7 @@ export default function Home() {
           </section>
         </>}
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
-        {section === 'users' && isAdmin && <section className="panel"><div className="panel-head"><h3>کاربران و سهمیه‌ها</h3><div className="toolbar"><button className="btn" onClick={() => void loadAdmin('users')}>بروزرسانی</button><button className="btn primary" onClick={() => setModal('new-user')}>＋ کاربر جدید</button></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>فضای مصرف‌شده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{adminUsers.map((u) => <tr key={u.id}><td>{u.firstName} {u.lastName}</td><td dir="ltr">{u.email}</td><td>{roleNames[u.role] ?? u.role}</td><td>{bytes(u.usage.usedBytes)} / {bytes(u.quotaBytes)}</td><td>{u.status === 'active' ? 'فعال' : 'غیرفعال'}</td><td><button className="btn small" onClick={() => void run(async () => { const disabled = u.status === 'active'; await api(`/api/v1/users/${u.id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: '{}' }); setAdminUsers(await api<AdminUser[]>('/api/v1/users')); })}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button><button className="btn small" onClick={() => void run(async () => { const r = await api<{ temporaryPassword: string }>(`/api/v1/users/${u.id}/reset-password`, { method: 'POST', body: '{}' }); window.alert(`گذرواژه موقت جدید:\n${r.temporaryPassword}`); })}>بازنشانی رمز</button></td></tr>)}</tbody></table>{!adminUsers.length && <div className="empty">کاربری در محدوده دسترسی شما یافت نشد.</div>}</div></section>}
+        {section === 'users' && isAdmin && <section className="panel"><div className="panel-head"><h3>کاربران و سهمیه‌ها</h3><div className="toolbar"><button className="btn" onClick={() => void loadAdmin('users')}>بروزرسانی</button><button className="btn primary" onClick={() => setModal('new-user')}>＋ کاربر جدید</button></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>فضای مصرف‌شده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{adminUsers.map((u) => <tr key={u.id}><td>{u.firstName} {u.lastName}</td><td dir="ltr">{u.email}</td><td>{roleNames[u.role] ?? u.role}</td><td>{bytes(u.usage.usedBytes)} / {bytes(u.quotaBytes)}</td><td>{u.status === 'active' ? 'فعال' : 'غیرفعال'}</td><td><button className="btn small" onClick={() => void run(async () => { const disabled = u.status === 'active'; await api(`/api/v1/users/${u.id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: '{}' }); setAdminUsers(await api<AdminUser[]>('/api/v1/users')); })}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button><button className="btn small" onClick={() => void run(async () => { const r = await api<{ temporaryPassword: string }>(`/api/v1/users/${u.id}/reset-password`, { method: 'POST', body: '{}' }); setIssued({ title: 'گذرواژه موقت جدید', rows: [{ label: u.email, password: r.temporaryPassword }] }); })}>بازنشانی رمز</button></td></tr>)}</tbody></table>{!adminUsers.length && <div className="empty">کاربری در محدوده دسترسی شما یافت نشد.</div>}</div></section>}
         {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadAdmin('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
         {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadAdmin('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
         <div className="muted" style={{ marginTop: 18 }}>تمام عملیات از API اصلی انجام می‌شوند؛ وضعیت فایل تا پایان اسکن امنیتی قابل دریافت نیست.</div>
@@ -286,5 +288,6 @@ export default function Home() {
         </div><div className="modal-actions"><button className="btn primary" disabled={busy}>ایجاد حساب و نمایش رمز موقت</button></div></form>}
       </div>
     </section></div>}
+    {issued && <IssuedPasswordDialog data={issued} onClose={() => setIssued(null)} />}
   </div>;
 }
