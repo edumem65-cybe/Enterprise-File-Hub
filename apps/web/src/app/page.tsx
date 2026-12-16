@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } from '@/lib/api';
 import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
+import { UsersAdmin } from '@/components/users-admin';
 
 type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
@@ -13,7 +14,6 @@ type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[
 type Version = { id: string; versionNo: number; sizeBytes: string; scanState: string; createdBy: string; current: boolean; createdAt?: number };
 type Share = { id: string; principalId: string; permissions: string[]; expiresAt: number | null; createdAt: number };
 type Target = { id: string; firstName: string; lastName: string; email: string };
-type AdminUser = User & { usage: Usage };
 type TrashItem = { fileId: string; name: string; sizeBytes: string; trashedAt: number; ownerId: string };
 type Audit = { id: string; action: string; actorId: string | null; resourceType: string | null; resourceId: string | null; at: number; outcome: string };
 type Quarantine = { versionId: string; fileId: string; fileName: string; scanState: string; rejectReason?: string | null; createdAt?: number };
@@ -50,7 +50,7 @@ export default function Home() {
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' | 'info' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState<UploadProgress[]>([]);
-  const [modal, setModal] = useState<'versions' | 'shares' | 'password' | 'new-user' | null>(null);
+  const [modal, setModal] = useState<'versions' | 'shares' | 'password' | null>(null);
   const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
   const [versions, setVersions] = useState<Version[]>([]);
   const [shares, setShares] = useState<Share[]>([]);
@@ -59,11 +59,8 @@ export default function Home() {
   const [sharePermissions, setSharePermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
   const [shareExpiry, setShareExpiry] = useState('');
   const [trash, setTrash] = useState<TrashItem[]>([]);
-  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
-  const [orgUnits, setOrgUnits] = useState<{ id: string; name: string }[]>([]);
-  const [newUser, setNewUser] = useState({ first_name: '', last_name: '', email: '', role: 'user', org_unit: '', quota_gb: '5', max_files: '1000', phone: '' });
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
 
   const showError = (error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' });
@@ -192,25 +189,12 @@ export default function Home() {
   };
 
   const loadTrash = async () => { await run(async () => { setTrash(await api<TrashItem[]>('/api/v1/trash')); setSection('trash'); }); };
-  const loadAdmin = async (tab: string) => {
+  const loadSection = async (tab: string) => {
     await run(async () => {
-      if (tab === 'users') {
-        const [u, o] = await Promise.all([api<AdminUser[]>('/api/v1/users'), api<{ id: string; name: string }[]>('/api/v1/org-units')]);
-        setAdminUsers(u); setOrgUnits(o); setNewUser((v) => ({ ...v, org_unit: v.org_unit || o[0]?.name || '' }));
-      } else if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
-      else setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
+      if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
+      if (tab === 'quarantine') setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
       setSection(tab);
     });
-  };
-
-  const createUser = async (event: React.FormEvent) => {
-    event.preventDefault();
-    await run(async () => {
-      const created = await api<{ userId: string; temporaryPassword: string }>('/api/v1/users', { method: 'POST', body: json(newUser) });
-      setIssued({ title: 'کاربر ایجاد شد', rows: [{ label: newUser.email, password: created.temporaryPassword }] });
-      setModal(null);
-      const rows = await api<AdminUser[]>('/api/v1/users'); setAdminUsers(rows);
-    }, 'کاربر ایجاد شد');
   };
 
   const changePassword = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -261,7 +245,7 @@ export default function Home() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">▣</span> هاب فایل سازمانی</div>
-      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'users' || item.id === 'audit' || item.id === 'quarantine' ? void loadAdmin(item.id) : item.id === 'profile' ? setSection('profile') : (setSection('files'), void loadBrowse(null))}>{item.icon}　{item.label}</button>)}</nav></div>
+      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' ? void loadSection(item.id) : item.id === 'users' || item.id === 'profile' ? setSection(item.id) : (setSection('files'), void loadBrowse(null))}>{item.icon}　{item.label}</button>)}</nav></div>
       <div className="side-footer"><div>{roleNames[user.role] ?? user.role}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
@@ -282,7 +266,7 @@ export default function Home() {
             </div>
           </section>
           <section className="panel">
-            <div className="panel-head"><h3>حجم و سهمیه</h3><span className="muted">{user.quotaBytes === '0' ? '' : `${percent(usedTotal, quotaTotal)}٪ استفاده شده`}</span></div>
+            <div className="panel-head"><h3>حجم و سهمیه</h3><span className="muted">{percent(usedTotal, quotaTotal)}٪ استفاده شده</span></div>
             <div style={{ padding: 20 }}>
               <div className="progress" style={{ height: 12 }}><span style={{ width: `${percent(usedTotal, quotaTotal)}%` }} /></div>
               <div className="stats" style={{ marginTop: 18, marginBottom: 0 }}>
@@ -311,26 +295,18 @@ export default function Home() {
           </section>
         </>}
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
-        {section === 'users' && isAdmin && <section className="panel"><div className="panel-head"><h3>کاربران و سهمیه‌ها</h3><div className="toolbar"><button className="btn" onClick={() => void loadAdmin('users')}>بروزرسانی</button><button className="btn primary" onClick={() => setModal('new-user')}>＋ کاربر جدید</button></div></div><div className="table-wrap"><table><thead><tr><th>نام</th><th>ایمیل</th><th>نقش</th><th>فضای مصرف‌شده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{adminUsers.map((u) => <tr key={u.id}><td>{u.firstName} {u.lastName}</td><td dir="ltr">{u.email}</td><td>{roleNames[u.role] ?? u.role}</td><td>{bytes(u.usage.usedBytes)} / {bytes(u.quotaBytes)}</td><td>{u.status === 'active' ? 'فعال' : 'غیرفعال'}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { const disabled = u.status === 'active'; await api(`/api/v1/users/${u.id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: '{}' }); setAdminUsers(await api<AdminUser[]>('/api/v1/users')); })}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button><button className="btn small" onClick={() => void run(async () => { const r = await api<{ temporaryPassword: string }>(`/api/v1/users/${u.id}/reset-password`, { method: 'POST', body: '{}' }); setIssued({ title: 'گذرواژه موقت جدید', rows: [{ label: u.email, password: r.temporaryPassword }] }); })}>بازنشانی رمز</button></div></td></tr>)}</tbody></table>{!adminUsers.length && <div className="empty">کاربری در محدوده دسترسی شما یافت نشد.</div>}</div></section>}
-        {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadAdmin('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
-        {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadAdmin('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
+        {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
+        {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadSection('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
+        {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadSection('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
         <div className="muted" style={{ marginTop: 18 }}>تمام عملیات از API اصلی انجام می‌شوند؛ وضعیت فایل تا پایان اسکن امنیتی قابل دریافت نیست.</div>
       </div>
     </main>
     {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}><section className="modal">
-      <div className="modal-head"><h3>{modal === 'versions' ? `نسخه‌های ${selectedFile?.name ?? ''}` : modal === 'shares' ? `اشتراک‌گذاری ${selectedFile?.name ?? ''}` : modal === 'password' ? 'تغییر گذرواژه' : 'ایجاد کاربر جدید'}</h3><button className="btn small" onClick={() => setModal(null)}>بستن</button></div>
+      <div className="modal-head"><h3>{modal === 'versions' ? `نسخه‌های ${selectedFile?.name ?? ''}` : modal === 'shares' ? `اشتراک‌گذاری ${selectedFile?.name ?? ''}` : 'تغییر گذرواژه'}</h3><button className="btn small" onClick={() => setModal(null)}>بستن</button></div>
       <div className="modal-body">
         {modal === 'versions' && <><div className="table-wrap"><table><thead><tr><th>نسخه</th><th>حجم</th><th>وضعیت</th><th>جاری</th><th>عملیات</th></tr></thead><tbody>{versions.map((v) => <tr key={v.id}><td>نسخه {v.versionNo}</td><td>{bytes(v.sizeBytes)}</td><td>{scanLabel(v.scanState)}</td><td>{v.current ? 'بله' : 'خیر'}</td><td><div className="actions"><button className="btn small" disabled={v.scanState !== 'clean'} onClick={() => void downloadVersion(v.id)}>دریافت</button>{!v.current && <button className="btn small" onClick={() => window.confirm('این نسخه به‌عنوان نسخه جدید بازیابی شود؟') && void run(async () => { await api(`/api/v1/files/${selectedFile?.id}/versions/${v.id}/restore`, { method: 'POST', body: '{}' }); setVersions(await api<Version[]>(`/api/v1/files/${selectedFile?.id}/versions`)); await loadBrowse(folderId); }, 'نسخه بازیابی شد')}>بازیابی</button>}</div></td></tr>)}</tbody></table></div>{!versions.length && <div className="empty">نسخه‌ای وجود ندارد.</div>}</>}
         {modal === 'shares' && <><form onSubmit={createShare}><div className="form-grid"><label className="field">گیرنده اشتراک<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">انتخاب کاربر</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">انقضا (اختیاری)<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>مجوزها<div className="toolbar">{['VIEW', 'DOWNLOAD', 'EDIT_METADATA', 'DELETE', 'SHARE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>ایجاد اشتراک</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>اشتراک‌های فعال</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === s.principalId)?.email ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/files/${selectedFile?.id}/shares`)); }, 'اشتراک لغو شد')}>لغو</button></div>)}{!shares.length && <div className="muted">اشتراک فعالی ثبت نشده است.</div>}</>}
         {modal === 'password' && <form onSubmit={changePassword}><label className="field">گذرواژه فعلی<PasswordInput name="currentPassword" required /></label><label className="field" style={{ marginTop: 12 }}>گذرواژه جدید (حداقل ۱۲ نویسه)<PasswordInput name="newPassword" minLength={12} required /></label><div className="modal-actions"><button className="btn primary">ذخیره گذرواژه جدید</button></div></form>}
-        {modal === 'new-user' && <form onSubmit={createUser}><div className="form-grid">{[
-          ['نام','first_name'],['نام خانوادگی','last_name'],['ایمیل','email'],['شماره تماس','phone'],
-        ].map(([label, key]) => <label className="field" key={key}>{label}<input className="input" required={key !== 'phone'} type={key === 'email' ? 'email' : 'text'} value={newUser[key as keyof typeof newUser]} onChange={(e) => setNewUser((v) => ({ ...v, [key]: e.target.value }))} /></label>)}
-          <label className="field">نقش<select className="input" value={newUser.role} onChange={(e) => setNewUser((v) => ({ ...v, role: e.target.value }))}><option value="user">کاربر</option><option value="region_manager">مدیر منطقه</option></select></label>
-          <label className="field">واحد سازمانی<select className="input" value={newUser.org_unit} onChange={(e) => setNewUser((v) => ({ ...v, org_unit: e.target.value }))}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
-          <label className="field">سهمیه (گیگابایت)<input className="input" value={newUser.quota_gb} onChange={(e) => setNewUser((v) => ({ ...v, quota_gb: e.target.value }))} /></label>
-          <label className="field">حداکثر تعداد فایل<input className="input" value={newUser.max_files} onChange={(e) => setNewUser((v) => ({ ...v, max_files: e.target.value }))} /></label>
-        </div><div className="modal-actions"><button className="btn primary" disabled={busy}>ایجاد حساب و نمایش رمز موقت</button></div></form>}
       </div>
     </section></div>}
     {issued && <IssuedPasswordDialog data={issued} onClose={() => setIssued(null)} />}
