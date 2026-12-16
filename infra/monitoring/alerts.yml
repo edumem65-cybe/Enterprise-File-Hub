@@ -1,0 +1,36 @@
+groups:
+  - name: file-hub
+    rules:
+      - alert: ApiDown
+        expr: up{job="file-hub"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: 'The file service does not answer' }
+      - alert: ScanQueueBacklog
+        expr: file_scan_queue > 50
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: 'Files wait for their antivirus verdict (scanner slow or down)' }
+      - alert: FailedScans
+        expr: file_versions_failed > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: 'Some files could not be scanned and stay in quarantine' }
+      - alert: NewRejectedFiles
+        expr: increase(file_versions_rejected[1h]) > 0
+        labels: { severity: info }
+        annotations: { summary: 'Files were rejected by the security checks in the last hour' }
+      - alert: StorageAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/storage"} / node_filesystem_size_bytes{mountpoint="/storage"} < 0.25
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: 'Less than 25% of the file storage is free' }
+      - alert: ManyOpenUploads
+        expr: file_open_uploads > 200
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: 'An unusual number of unfinished uploads' }
+      - alert: BackupStale
+        expr: time() - file_backup_last_success_timestamp_seconds > 26 * 3600
+        labels: { severity: critical }
+        annotations: { summary: 'No successful backup in the last 26 hours' }
