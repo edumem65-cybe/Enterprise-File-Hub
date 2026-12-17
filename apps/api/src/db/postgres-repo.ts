@@ -404,11 +404,11 @@ export class PostgresRepo implements Repo {
   async listUsers(scope:UserScope,q:string|undefined,limit:number,offset:number):Promise<UserRecord[]>{
     const where:string[]=[]; const p:unknown[]=[];
     if(scope.kind==='none') return [];
-    if(scope.kind==='self'){p.push(scope.userId);where.push(`u.id=${p.length}`);}
-    if(scope.kind==='managed_by'){p.push(scope.managerId);where.push(`(u.id=${p.length} OR u.managed_by=${p.length})`);}
-    if(q?.trim()){p.push(`%${q.trim()}%`);where.push(`(u.email ILIKE ${p.length} OR u.first_name ILIKE ${p.length} OR u.last_name ILIKE ${p.length})`);}
+    if(scope.kind==='self'){p.push(scope.userId);where.push(`u.id=$${p.length}`);}
+    if(scope.kind==='managed_by'){p.push(scope.managerId);where.push(`(u.id=$${p.length} OR u.managed_by=$${p.length})`);}
+    if(q?.trim()){p.push(`%${q.trim()}%`);where.push(`(u.email ILIKE $${p.length} OR u.first_name ILIKE $${p.length} OR u.last_name ILIKE $${p.length})`);}
     p.push(limit);const lim=p.length;p.push(offset);const off=p.length;
-    const sql=`${USER_SELECT} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY u.created_at DESC LIMIT ${lim} OFFSET ${off}`;
+    const sql=`${USER_SELECT} ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY u.created_at DESC LIMIT $${lim} OFFSET $${off}`;
     const r=await this.db().query(sql,p);return r.rows.map(toUser);
   }
   async listManagedUserIds(managerId:string):Promise<string[]>{
