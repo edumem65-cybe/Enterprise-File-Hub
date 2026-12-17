@@ -13,6 +13,7 @@ export interface AppConfig {
   xAccelPrefix: string | null; // e.g. /internal-blobs: let nginx send the bytes after the application authorised the download
   trashRetentionDays: number;
   metricsToken: string | null;
+  uploadsEnabled: boolean; // when false, new uploads are refused with 503 uploads_disabled
 }
 
 export interface App {
