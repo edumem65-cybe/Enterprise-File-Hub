@@ -23,6 +23,7 @@ export interface Settings {
   clamdHost: string;
   clamdPort: number;
   clamdPathMap: { local: string; remote: string } | null;
+  uploadsEnabled: boolean;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -80,5 +81,7 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     clamdHost: env.CLAMD_HOST ?? '127.0.0.1',
     clamdPort: Number(env.CLAMD_PORT ?? 3310),
     clamdPathMap,
+    // Kill switch for new uploads while the scanner has no signatures. Downloads, browsing and admin work stay on.
+    uploadsEnabled: bool(env.UPLOADS_ENABLED, true),
   };
 }
