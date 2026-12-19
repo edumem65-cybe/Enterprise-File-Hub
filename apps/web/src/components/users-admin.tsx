@@ -210,7 +210,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, onClose, onDone }: { acto
       const r = await api<{ userId: string; temporaryPassword: string }>('/api/v1/users', { method: 'POST', body: json(body) });
       onDone({ title: 'کاربر ایجاد شد', rows: [{ label: form.email, password: r.temporaryPassword }] });
     } catch (err) {
-      const detail = err instanceof ApiError ? (err.data as { errors?: { field: string }[] } | undefined)?.errors?.map((x) => x.field).join('، ') : '';
+      const detail = err instanceof ApiError ? (err.details.errors ?? []).map((x) => x.field).join("، ") : "";
       setError(`${msg(err)}${detail ? ` (فیلدها: ${detail})` : ''}`);
     } finally { setWorking(false); }
   };
