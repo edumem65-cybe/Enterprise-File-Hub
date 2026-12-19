@@ -38,6 +38,12 @@ test('only super admin creates region managers; managers create only users under
   assert.equal(canCreateUser({ ...admin, status: 'disabled' }, 'user', regionA).ok, false);
 });
 
+test('super admin cannot be created by a region manager, and only by a super admin', () => {
+  assert.equal(canCreateUser(regionA, 'super_admin', null).ok, false);
+  assert.equal(canCreateUser(userA1, 'super_admin', null).ok, false);
+  assert.equal(canCreateUser(admin, 'super_admin', admin).ok, false); // a super admin has no manager
+});
+
 test('manage user: scope and self-lockout protection', () => {
   const target: UserRef = userA1;
   assert.equal(canManageUser(regionA, target, 'set_quota'), true);
@@ -63,10 +69,17 @@ test('content access: owner always, region manager only inside own region, audit
   assert.equal(sup.allowed && sup.via, 'admin_scope');
 });
 
-test('content access: managers cannot upload or share on behalf of users', () => {
+test('content access: managers can grant access on their users files, never upload into them', () => {
   const owner = { id: 'uA1', managedBy: 'rA' };
+  // Granting (SHARE), renaming and version management are inside the manager's scope and audited.
+  assert.deepEqual(decideContentAccess({ actor: regionA, owner, permission: 'SHARE' }), { allowed: true, via: 'admin_scope', audit: true });
+  assert.equal(decideContentAccess({ actor: regionA, owner, permission: 'EDIT_METADATA' }).allowed, true);
+  assert.equal(decideContentAccess({ actor: regionA, owner, permission: 'MANAGE_VERSIONS' }).allowed, true);
+  // Uploading into a user's folder is never granted to a manager by scope.
   assert.equal(decideContentAccess({ actor: regionA, owner, permission: 'UPLOAD' }).allowed, false);
-  assert.equal(decideContentAccess({ actor: admin, owner, permission: 'SHARE' }).allowed, false);
+  assert.equal(decideContentAccess({ actor: admin, owner, permission: 'UPLOAD' }).allowed, false);
+  // Another region's manager gets nothing, even for SHARE.
+  assert.equal(decideContentAccess({ actor: regionB, owner, permission: 'SHARE' }).allowed, false);
 });
 
 test('content access: ACL and share grants, default deny, disabled actor', () => {
@@ -77,6 +90,14 @@ test('content access: ACL and share grants, default deny, disabled actor', () =>
   assert.equal(viaShare.allowed && viaShare.via, 'share');
   assert.equal(decideContentAccess({ actor: userB1, owner, permission: 'DOWNLOAD', aclPermissions: new Set(['VIEW']), sharePermissions: none }).allowed, false);
   assert.deepEqual(decideContentAccess({ actor: { ...userA1, status: 'disabled' }, owner, permission: 'VIEW' }), { allowed: false, reason: 'actor_disabled' });
+});
+
+test('a share grants only the permissions it lists', () => {
+  const owner = { id: 'uA1', managedBy: 'rA' };
+  const view = new Set(['VIEW'] as const);
+  assert.equal(decideContentAccess({ actor: userA2, owner, permission: 'VIEW', sharePermissions: view }).allowed, true);
+  assert.equal(decideContentAccess({ actor: userA2, owner, permission: 'EDIT_METADATA', sharePermissions: view }).allowed, false);
+  assert.equal(decideContentAccess({ actor: userA2, owner, permission: 'DELETE', sharePermissions: view }).allowed, false);
 });
 
 test('share targets stay inside the region', () => {
