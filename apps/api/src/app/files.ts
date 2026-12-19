@@ -309,7 +309,8 @@ export async function restoreVersion(deps: Deps, actorId: string, fileId: string
 
 // ---------------------------------------------------------------- shares
 
-export const SHAREABLE: readonly ContentPermission[] = ['VIEW', 'DOWNLOAD'];
+// Permissions a grant may carry. Owners always keep SHARE and purge rights; grants never include them.
+export const SHAREABLE: readonly ContentPermission[] = ['VIEW', 'DOWNLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'];
 
 export async function createShare(
   deps: Deps,
