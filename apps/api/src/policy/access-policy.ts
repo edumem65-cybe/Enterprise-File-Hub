@@ -1,7 +1,16 @@
 import type { Actor, ContentPermission, Role, UserRef } from './types.ts';
 
-// ADR-0006: what a manager may do with files of users in their scope. Always audited.
-export const ADMIN_SCOPE_PERMISSIONS: ReadonlySet<ContentPermission> = new Set(['VIEW', 'DOWNLOAD', 'DELETE']);
+// ADR-0006 (revised): what a manager may do with files of users in their scope. Always audited.
+// Managers can rename, manage versions and grant access to their users' files, which they may need to approve
+// sharing decisions. Uploading into a user's folder stays with the user (and folder grants), never with the manager.
+export const ADMIN_SCOPE_PERMISSIONS: ReadonlySet<ContentPermission> = new Set([
+  'VIEW',
+  'DOWNLOAD',
+  'DELETE',
+  'EDIT_METADATA',
+  'MANAGE_VERSIONS',
+  'SHARE',
+]);
 
 export type UserScope =
   | { kind: 'none' }
