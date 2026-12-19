@@ -1,10 +1,22 @@
 import type { Metadata } from 'next';
-import { Lalezar, Vazirmatn } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-// Vazirmatn for body text and Lalezar for headings: both are Persian-first and render digits and letters evenly.
-const vazir = Vazirmatn({ subsets: ['arabic', 'latin'], variable: '--font-body', display: 'swap' });
-const lalezar = Lalezar({ subsets: ['arabic', 'latin'], weight: '400', variable: '--font-display', display: 'swap' });
+// Fonts are shipped with the code, so the build never needs to reach Google Fonts.
+const vazir = localFont({
+  src: [
+    { path: '../fonts/Vazirmatn-Regular.ttf', weight: '400', style: 'normal' },
+    { path: '../fonts/Vazirmatn-Bold.ttf', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-body',
+  display: 'swap',
+});
+const lalezar = localFont({
+  src: '../fonts/Lalezar-Regular.ttf',
+  weight: '400',
+  variable: '--font-display',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'مدیریت فایل سازمانی',
