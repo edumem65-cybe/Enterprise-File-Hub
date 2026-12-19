@@ -25,6 +25,8 @@ export function buildRouter(role: Role = 'all'): Router {
 }
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+// Requests that would create or extend an upload. Cancelling (DELETE) and reading progress stay allowed.
+const UPLOAD_WRITES = new Set(['POST', 'PATCH']);
 
 export function createHttpServer(app: App, router: Router = buildRouter()): http.Server {
   return http.createServer((req, res) => {
@@ -68,6 +70,11 @@ async function handle(app: App, router: Router, req: http.IncomingMessage, res: 
       ctx.session = auth.session;
       if (auth.user.mustChangePassword && route.options.allowPasswordChange !== true) return sendError(res, 403, 'password_change_required');
       if (!SAFE.has(method) && route.options.csrf !== false && !csrfOk(app, req, auth.session)) return sendError(res, 403, 'csrf_invalid');
+    }
+    // Kill switch: no new bytes are accepted while uploads are paused. Everything else keeps working.
+    if (!app.config.uploadsEnabled && UPLOAD_WRITES.has(method) && url.pathname.startsWith('/files-upload')) {
+      req.resume(); // drain the body so the client gets the answer instead of a reset
+      return sendError(res, 503, 'uploads_disabled', { retryAfterHint: 'the scanner is being prepared' });
     }
     await route.handler(ctx);
   } catch (err) {

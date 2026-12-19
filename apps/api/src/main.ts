@@ -86,6 +86,7 @@ async function main(): Promise<void> {
       xAccelPrefix: settings.xAccelPrefix,
       trashRetentionDays: settings.trashRetentionDays,
       metricsToken: settings.metricsToken,
+      uploadsEnabled: settings.uploadsEnabled,
     },
   };
 
@@ -98,6 +99,7 @@ async function main(): Promise<void> {
           mapPath: (p) => (settings.clamdPathMap && p.startsWith(settings.clamdPathMap.local) ? settings.clamdPathMap.remote + p.slice(settings.clamdPathMap.local.length) : p),
         });
   if (settings.scanner === 'dev') log('WARNING: development scanner in use (recognises only the EICAR test file)');
+  if (!settings.uploadsEnabled) log('NOTICE: uploads are disabled (UPLOADS_ENABLED=false); downloads and administration remain available');
 
   const server = createHttpServer(app, buildRouter(settings.role));
   server.requestTimeout = 0; // chunks of large uploads may take long on slow links; each chunk is bounded in size
