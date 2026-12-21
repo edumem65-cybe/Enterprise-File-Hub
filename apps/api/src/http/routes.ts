@@ -196,6 +196,18 @@ export function registerRoutes(r: Router): void {
   });
 
   // ------------------------------------------------------------ users, organisation, quota
+  r.add('GET', '/api/v1/document-reviewers', A, async (ctx) => {
+    const actor=me(ctx);
+    if(actor.role!=='user'){
+      const result=await admin.listUsers(ctx.app.deps,actor.id,undefined,100,0);
+      return sendResult(ctx.res,result,200,(rows)=>rows.filter(x=>x.user.status==='active').map(x=>userDto(x.user)));
+    }
+    const candidates:UserRecord[]=[];
+    if(actor.managedBy){const manager=await ctx.app.deps.repo.getUser(actor.managedBy);if(manager?.status==='active')candidates.push(manager);
+      if(manager?.managedBy){const top=await ctx.app.deps.repo.getUser(manager.managedBy);if(top?.role==='super_admin'&&top.status==='active')candidates.push(top);}}
+    sendJson(ctx.res,200,candidates.map(userDto));
+  });
+
   r.add('GET', '/api/v1/users', A, async (ctx) => {
     const q = ctx.url.searchParams;
     const result = await admin.listUsers(ctx.app.deps, me(ctx).id, q.get('q') ?? undefined, Number(q.get('limit') ?? 50), Number(q.get('offset') ?? 0));
