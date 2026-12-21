@@ -243,7 +243,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
   const { locale } = useLocale();
   const t = (value: string) => translate(value, locale);
   const roles = creatableRoles(actor.role);
-  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: 'user', parent_id: actor.id, org_unit: orgUnits[0]?.name ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: 'user', parent_id: actor.id, org_unit: orgUnits[0]?.id ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -274,7 +274,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
           <label className="field">{t("موبایل (اختیاری)")}<input className="input" dir="ltr" value={form.phone} onChange={set('phone')} /></label>
           <label className="field">{t("نقش")}<select className="input" value={form.role} onChange={set('role')}>{roles.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
           {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">{t("مدیر مستقیم")}<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">{t("انتخاب مدیر")}</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}
-          <label className="field">{t("واحد سازمانی")}<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
+          <label className="field">{t("واحد سازمانی")}<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.id}>{o.parentId ? '↳ ' : ''}{o.name}</option>)}</select></label>
           <label className="field">{t("کد پرسنلی (اختیاری)")}<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
           <label className="field">{t("عنوان شغلی (اختیاری)")}<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
           {form.role !== 'super_admin' && <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
