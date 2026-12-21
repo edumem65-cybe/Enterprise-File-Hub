@@ -18,7 +18,7 @@ const url = process.env.DATABASE_URL;
 const skip = url === undefined ? 'set DATABASE_URL to run the PostgreSQL integration tests' : false;
 
 const CT = 'application/offset+octet-stream';
-const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql', '0005_queue_and_audit_hardening.sql', '0006_legal_hold_retention_guards.sql', '0007_user_file_shortcuts.sql', '0008_public_share_links.sql', '0009_access_requests.sql', '0010_custom_role_profiles.sql', '0011_authz_recovery_session_context.sql'];
+const MIGRATIONS = ['0001_init.sql', '0002_user_hierarchy_quota.sql', '0003_scan_retention_auth.sql', '0004_app_columns_alerts.sql', '0005_queue_and_audit_hardening.sql', '0006_legal_hold_retention_guards.sql', '0007_user_file_shortcuts.sql', '0008_public_share_links.sql', '0009_access_requests.sql', '0010_custom_role_profiles.sql', '0011_authz_recovery_session_context.sql', '0012_single_active_password_reset.sql'];
 
 test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
   const pgModule = 'pg';
@@ -239,6 +239,14 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       assert.equal((await repo.getPasswordResetToken(resetHash, now))?.userId, userA1.id);
       assert.equal(await repo.consumePasswordResetToken(resetHash, now + 1), userA1.id);
       assert.equal(await repo.consumePasswordResetToken(resetHash, now + 2), undefined);
+
+      const concurrent = ['f'.repeat(64), 'g'.repeat(64)];
+      await Promise.all(concurrent.map((tokenHash, index) => repo.insertPasswordResetToken({
+        id: randomUUID(), userId: userA1.id, tokenHash, expiresAt: now + 120_000,
+        consumedAt: null, requestedIp: null, createdAt: now + index,
+      })));
+      const activeTokens = await pool.query('SELECT count(*)::int AS count FROM password_reset_tokens WHERE user_id=$1 AND consumed_at IS NULL', [userA1.id]);
+      assert.equal(activeTokens.rows[0]?.count, 1);
 
       const roleId = randomUUID();
       await repo.insertCustomRole({
