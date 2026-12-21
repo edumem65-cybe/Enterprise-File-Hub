@@ -231,7 +231,7 @@ export async function updateOrganizationGroupMembers(deps: Deps, actorId: string
   const uniqueIds = [...new Set(memberIds)];
   for (const id of uniqueIds) {
     const member = await deps.repo.getUser(id);
-    if (member === undefined || !canManageUser(actor, member, 'edit')) return fail('invalid_member');
+    if (member === undefined || !canManageUser(actor, member, 'edit') || (member.orgUnitId ?? member.orgUnit) !== (actor.orgUnitId ?? actor.orgUnit)) return fail('invalid_member');
   }
   const before = await deps.repo.listGroupMemberIds(groupId);
   await deps.repo.setGroupMembers(groupId, uniqueIds);
