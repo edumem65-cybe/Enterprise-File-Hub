@@ -33,3 +33,17 @@ describe('user hierarchy administration', () => {
     expect(w.repo.auditLog.at(-1)?.action).toBe('user.sessions.revoke_all');
   });
 });
+
+it('creates scoped organization groups and prevents out-of-scope members', async () => {
+  const w = await setup();
+  const { createOrganizationGroup, updateOrganizationGroupMembers } = await import('./admin.ts');
+  const created = await createOrganizationGroup(w.deps, w.admin, 'Legal', [w.userA1, w.userA2]);
+  expect(created.ok).toBe(true);
+  if (!created.ok) return;
+  expect(await w.repo.listGroupMemberIds(created.value.groupId)).toEqual([w.userA1, w.userA2]);
+  const denied = await createOrganizationGroup(w.deps, w.regionA, 'Cross region', [w.userB1]);
+  expect(denied).toMatchObject({ ok: false, code: 'invalid_member' });
+  const update = await updateOrganizationGroupMembers(w.deps, w.admin, created.value.groupId, [w.userA2]);
+  expect(update).toEqual({ ok: true, value: null });
+  expect(await w.repo.listGroupMemberIds(created.value.groupId)).toEqual([w.userA2]);
+});
