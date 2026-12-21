@@ -26,6 +26,9 @@ export interface Settings {
   uploadsEnabled: boolean;
   officeRendererUrl: string | null;
   documentExtractorUrl: string | null;
+  documentAiApiUrl: string | null;
+  documentAiApiKey: string | null;
+  documentAiModel: string | null;
   mailApiUrl: string | null;
   mailApiKey: string | null;
   mailFrom: string | null;
@@ -79,6 +82,15 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('DOCUMENT_EXTRACTOR_URL must be an HTTP(S) URL without credentials, query or fragment');
     documentExtractorUrl = parsed.origin + parsed.pathname.replace(/\/$/, '');
   }
+  const documentAiApiUrl = env.DOCUMENT_AI_API_URL?.trim() || null;
+  const documentAiApiKey = env.DOCUMENT_AI_API_KEY?.trim() || null;
+  const documentAiModel = env.DOCUMENT_AI_MODEL?.trim() || null;
+  const aiParts = [documentAiApiUrl, documentAiApiKey, documentAiModel];
+  if (aiParts.some(Boolean) && aiParts.some((x) => !x)) throw new Error('DOCUMENT_AI_API_URL, DOCUMENT_AI_API_KEY and DOCUMENT_AI_MODEL must be configured together');
+  if (documentAiApiUrl !== null) {
+    const aiUrl = new URL(documentAiApiUrl);
+    if (!['https:', 'http:'].includes(aiUrl.protocol) || aiUrl.username || aiUrl.password || aiUrl.search || aiUrl.hash) throw new Error('DOCUMENT_AI_API_URL must be an HTTP(S) endpoint without credentials, query or fragment');
+  }
   const mailApiUrl = env.MAIL_API_URL?.trim() || null;
   const mailApiKey = env.MAIL_API_KEY?.trim() || null;
   const mailFrom = env.MAIL_FROM?.trim() || null;
@@ -117,6 +129,9 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     uploadsEnabled: bool(env.UPLOADS_ENABLED, true),
     officeRendererUrl,
     documentExtractorUrl,
+    documentAiApiUrl,
+    documentAiApiKey,
+    documentAiModel,
     mailApiUrl,
     mailApiKey,
     mailFrom,
