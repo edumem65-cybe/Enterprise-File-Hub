@@ -400,6 +400,27 @@ export async function purgeFile(deps: Deps, actorId: string | null, fileId: stri
   return { ok: true, value: null };
 }
 
+export interface PurgeTrashBatchResult { purged: string[]; failed: Array<{ fileId: string; code: string }>; }
+
+export async function purgeTrashBatch(deps: Deps, actorId: string, fileIds: string[], reason: string): Promise<Result<PurgeTrashBatchResult>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const ids = [...new Set(fileIds)];
+  const auditReason = reason.trim();
+  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  if (auditReason.length < 5) return fail('purge_reason_required');
+  if (auditReason.length > 500) return fail('invalid_reason');
+  const purged: string[] = [];
+  const failed: Array<{ fileId: string; code: string }> = [];
+  for (const fileId of ids) {
+    const result = await purgeFile(deps, actorId, fileId, auditReason);
+    if (result.ok) purged.push(fileId);
+    else failed.push({ fileId, code: result.code });
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'trash.purge_batch', resourceType: 'file', outcome: failed.length === 0 ? 'success' : 'error', metadata: { requested: ids.length, purged: purged.length, failed: failed.length } });
+  return { ok: true, value: { purged, failed } };
+}
+
 export interface RestoreTrashBatchResult { restored: string[]; failed: Array<{ fileId: string; code: string }>; }
 
 export async function restoreTrashBatch(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<RestoreTrashBatchResult>> {

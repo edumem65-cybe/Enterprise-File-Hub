@@ -259,6 +259,11 @@ export function registerRoutes(r: Router): void {
     const ids = Array.isArray(body.fileIds) ? body.fileIds.filter((id): id is string => typeof id === 'string') : [];
     sendResult(ctx.res, await files.restoreTrashBatch(ctx.app.deps, me(ctx).id, ids));
   });
+  r.add('POST', '/api/v1/trash/purge-batch', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const ids = Array.isArray(body.fileIds) ? body.fileIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await files.purgeTrashBatch(ctx.app.deps, me(ctx).id, ids, str(body.reason) ?? ''));
+  });
   r.add('DELETE', '/api/v1/trash/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
