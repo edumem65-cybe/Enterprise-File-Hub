@@ -130,5 +130,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install frontend browser test dependencies
+        working-directory: apps/web
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
       - name: Run real PostgreSQL, filesystem and scanner browser flow
         run: bash .github/scripts/real-postgres-storage-e2e.sh
