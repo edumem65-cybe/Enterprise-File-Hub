@@ -73,7 +73,7 @@ test('quarantine purge removes only a rejected version and preserves the clean c
 test('moving a file requires edit access to source and upload access to a same-owner destination',async()=>{
   const w=await setup();
   const fileId=await makeCleanFile(w);
-  const target=await createFolder(w.deps,w.userA1,'f-uA1','archive');
+  const target=await createFolder(w.deps,w.userA1,null,'archive');
   assert.ok(target.ok);
   const moved=await moveFile(w.deps,w.userA1,fileId,target.value.folderId);
   assert.ok(moved.ok);
