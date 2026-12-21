@@ -25,4 +25,5 @@ export interface UserRef {
   managedBy: string | null;
   status: 'active' | 'disabled';
   customPermissions?: ContentPermission[];
+  customDenyPermissions?: ContentPermission[];
 }
