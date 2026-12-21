@@ -21,7 +21,12 @@ npm --prefix apps/api install --no-audit --no-fund
 (
   cd apps/api
   node src/cli.ts bootstrap-admin --email e2e-admin@example.test --first Real --last E2E --org 'Head Office' --password 'Real-E2E-Password-2026!'
-  node --input-type=module -e "import pg from 'pg'; const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }); await pool.query('UPDATE users SET must_change_password = false WHERE email = \\'e2e-admin@example.test\\''); await pool.end();"
+  node --input-type=module <<'NODE'
+import pg from 'pg';
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+await pool.query('UPDATE users SET must_change_password = false WHERE email = $1', ['e2e-admin@example.test']);
+await pool.end();
+NODE
 )
 mkdir -p "$STORAGE_ROOT"
 env STORE="$STORE" SCANNER="$SCANNER" ALLOW_DEV_SCANNER="$ALLOW_DEV_SCANNER" DATABASE_URL="$DATABASE_URL" DOWNLOAD_SECRET="$DOWNLOAD_SECRET" STORAGE_ROOT="$STORAGE_ROOT" ALLOWED_ORIGINS="$ALLOWED_ORIGINS" HOST="$HOST" PORT="$PORT" NODE_ENV="$NODE_ENV" node apps/api/src/main.ts > /tmp/filehub-real-e2e-api.log 2>&1 &
