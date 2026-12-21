@@ -414,7 +414,7 @@ export async function restoreTrashBatch(deps: Deps, actorId: string, fileIds: st
     if (result.ok) restored.push(fileId);
     else failed.push({ fileId, code: result.code });
   }
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'trash.restore_batch', resourceType: 'file', resourceId: null, outcome: failed.length === 0 ? 'success' : 'partial' });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'trash.restore_batch', resourceType: 'file', outcome: failed.length === 0 ? 'success' : 'error' });
   return { ok: true, value: { restored, failed } };
 }
 

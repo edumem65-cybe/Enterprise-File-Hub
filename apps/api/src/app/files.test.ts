@@ -197,7 +197,7 @@ test('batch trash restore reports per-file conflicts and restores allowed files'
   assert.deepEqual(result.value.failed,[{fileId:first,code:'name_taken'}]);
   assert.equal((await w.repo.getFile(first))?.status,'trashed');
   assert.equal((await w.repo.getFile(second))?.status,'active');
-  assert.ok(w.repo.auditLog.some(e=>e.action==='trash.restore_batch'&&e.outcome==='partial'));
+  assert.ok(w.repo.auditLog.some(e=>e.action==='trash.restore_batch'&&e.outcome==='error'));
 });
 
 test('batch trash restore rejects empty and oversized selections',async()=>{
