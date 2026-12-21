@@ -68,6 +68,8 @@
 | `POST /files/:id/reviews` | ارسال نسخه جاری و pin کردن همان version برای گردش چندمرحله‌ای | EDIT_METADATA |
 | `GET /files/:id/reviews` | تاریخچه گردش؛ بررسی‌کننده فقط گردش‌های تخصیص‌یافته را می‌بیند | VIEW یا reviewer تخصیص‌یافته |
 | `GET /reviews/inbox` | کارتابل بررسی‌کننده برای مرحله جاری | reviewer تخصیص‌یافته |
+| `GET /document-reviewers` | فهرست محدود مدیر/بررسی‌کننده‌های مجاز برای ارجاع | واردشده |
+| `POST /versions/:versionId/preview-url` | پیش‌نمایش نسخه؛ بررسی‌کننده فقط نسخه‌ای را می‌بیند که در مرحله جاری به او تخصیص یافته است | DOWNLOAD یا reviewer جاری |
 | `POST /reviews/:reviewId/decision` | تأیید/رد مرحله جاری؛ تصمیم خارج از نوبت رد می‌شود | reviewer تخصیص‌یافته |
 | `POST /reviews/:reviewId/reassign` | ارجاع مرحله جاری به بررسی‌کننده دیگر در واحد مجاز | مدیر در scope |
 | `GET /document-expiry?days=30` | فهرست اسناد نزدیک به انقضا در محدوده مجاز | مدیر در scope |
