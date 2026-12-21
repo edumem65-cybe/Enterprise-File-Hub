@@ -37,6 +37,7 @@ import type {
   DocumentCommentRecord,
   DocumentSearchResult,
   SavedSearchRecord,
+  DocumentExtractionJobRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -901,6 +902,38 @@ export class PostgresRepo implements Repo {
       VALUES($1,$2,$3,$4,$5::jsonb,$6,to_timestamp($7::bigint/1000.0),to_timestamp($8::bigint/1000.0))
       ON CONFLICT(owner_id,name) DO UPDATE SET org_unit_id=EXCLUDED.org_unit_id,query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
       [s.id,s.ownerId,s.orgUnitId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
+  }
+  async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
+    await this.db().query(`INSERT INTO document_extraction_jobs(file_id,version_id)
+      SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id
+      WHERE v.scan_state='clean' AND f.status='active'
+      ON CONFLICT(version_id) DO NOTHING`);
+    const r=await this.db().query(`WITH picked AS (
+      SELECT id FROM document_extraction_jobs WHERE status IN ('queued','processing')
+        AND available_at<=to_timestamp($1::bigint/1000.0)
+        AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $2
+    )
+    UPDATE document_extraction_jobs j SET status='processing',attempts=j.attempts+1,
+      locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
+    FROM picked p JOIN file_versions v ON v.id=(SELECT version_id FROM document_extraction_jobs WHERE id=p.id)
+    WHERE j.id=p.id RETURNING j.id,j.file_id,j.version_id,v.blob_key,v.detected_mime,j.attempts`,[now,limit,leaseMs]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),blobKey:str(x.blob_key),detectedMime:(x.detected_mime as string|null)??null,attempts:Number(x.attempts)}));
+  }
+  async completeDocumentExtractionJob(id:string,text:string,status:'ready'|'unsupported'|'failed',error:string|null,now:number):Promise<void>{
+    await this.transaction(async()=>{
+      const job=await this.db().query('SELECT file_id,version_id,attempts FROM document_extraction_jobs WHERE id=$1::bigint FOR UPDATE',[id]);const x=job.rows[0];if(!x)return;
+      const finalStatus=status==='failed'&&Number(x.attempts)<3?'queued':status==='failed'?'failed':'completed';
+      await this.db().query(`UPDATE document_extraction_jobs SET status=$2,locked_until=NULL,last_error=$3,
+        available_at=CASE WHEN $2='queued' THEN to_timestamp(($4::bigint+LEAST(300000,30000*(2^GREATEST(0,attempts-1))))/1000.0) ELSE available_at END,
+        completed_at=CASE WHEN $2='completed' OR $2='failed' THEN to_timestamp($4::bigint/1000.0) ELSE NULL END WHERE id=$1::bigint`,
+        [id,finalStatus,error,now]);
+      await this.db().query(`INSERT INTO document_search_index(file_id,version_id,extracted_text,extraction_status,extraction_error,indexed_at)
+        VALUES($1,$2,$3,$4,$5,CASE WHEN $4='ready' THEN to_timestamp($6::bigint/1000.0) ELSE NULL END)
+        ON CONFLICT(file_id) DO UPDATE SET version_id=EXCLUDED.version_id,extracted_text=EXCLUDED.extracted_text,
+        extraction_status=EXCLUDED.extraction_status,extraction_error=EXCLUDED.extraction_error,indexed_at=EXCLUDED.indexed_at`,
+        [x.file_id,x.version_id,status==='ready'?text.slice(0,10_000_000):'',status,error,now]);
+    });
   }
   async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
     const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR (is_shared=true AND org_unit_id=$2) ORDER BY updated_at DESC',[ownerId,orgUnitId]);
