@@ -1016,6 +1016,12 @@ export class PostgresRepo implements Repo {
     return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
       scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes),detectedMime:(x.detected_mime as string|null)??null}));
   }
+  async expireDocuments(now:number):Promise<number>{
+    const r=await this.db().query(`UPDATE files SET document_status='expired',updated_at=now()
+      WHERE status='active' AND valid_until IS NOT NULL AND valid_until<=to_timestamp($1::bigint/1000.0)
+      AND document_status IN ('draft','approved') RETURNING id`,[now]);
+    return r.rowCount??0;
+  }
   async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
     const scope=ownerIds;
     const totals=await this.db().query(`SELECT
