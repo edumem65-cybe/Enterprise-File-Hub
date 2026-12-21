@@ -195,7 +195,7 @@ export interface GroupWithMembers extends GroupRecord { memberIds: string[]; }
 export async function listOrganizationGroups(deps: Deps, actorId: string): Promise<Result<GroupWithMembers[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  const groups = await deps.repo.listGroups(actor.orgUnit);
+  const groups = await deps.repo.listGroups(actor.orgUnitId ?? actor.orgUnit);
   const value: GroupWithMembers[] = [];
   for (const group of groups) value.push({ ...group, memberIds: await deps.repo.listGroupMemberIds(group.id) });
   return { ok: true, value };
@@ -214,7 +214,7 @@ export async function createOrganizationGroup(deps: Deps, actorId: string, name:
     const member = await deps.repo.getUser(id);
     if (member === undefined || !canManageUser(actor, member, 'edit')) return fail('invalid_member');
   }
-  const group: GroupRecord = { id: deps.newId(), name: clean, orgUnit: actor.orgUnit };
+  const group: GroupRecord = { id: deps.newId(), name: clean, orgUnit: actor.orgUnit, ...(actor.orgUnitId ? { orgUnitId: actor.orgUnitId } : {}) };
   await deps.repo.insertGroup(group);
   await deps.repo.setGroupMembers(group.id, uniqueIds);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'group.create', resourceType: 'group', resourceId: group.id, outcome: 'success', metadata: { name: clean, members: uniqueIds.length } });
