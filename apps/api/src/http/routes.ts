@@ -726,6 +726,7 @@ export function registerRoutes(r: Router): void {
     const current=await ctx.app.deps.repo.listFileDocumentDetails(file.id);
     await ctx.app.deps.repo.setFileDocumentDetails(file.id,current?.documentTypeId??null,current?.documentNumber??null,'in_review',current?.validUntil??null,current?.metadata??{});
     await ctx.app.deps.repo.appendDocumentWorkflowEvent({id:ctx.app.deps.newId(),reviewId,actorId:me(ctx).id,action:'submitted',fromStatus:current?.documentStatus??'draft',toStatus:'in_review',comment:str(body.comment)??null,occurredAt:now});
+    await ctx.app.deps.repo.audit({at:now,actorId:me(ctx).id,action:'document_review_submitted',resourceType:'file',resourceId:file.id,outcome:'success',metadata:{reviewId,versionId:file.currentVersionId}});
     sendJson(ctx.res,201,{review,steps});
   });
   r.add('GET', '/api/v1/files/:id/reviews', A, async (ctx) => {
