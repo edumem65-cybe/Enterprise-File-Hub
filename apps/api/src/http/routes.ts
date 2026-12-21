@@ -138,6 +138,13 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/users/:id/disable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'disabled'), 204));
   r.add('POST', '/api/v1/users/:id/enable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'active'), 204));
   r.add('POST', '/api/v1/users/:id/reset-password', A, async (ctx) => sendResult(ctx.res, await admin.resetPassword(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200));
+  r.add('POST', '/api/v1/users/:id/manager', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await admin.reassignUserManager(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.managerId) ?? ''), 204);
+  });
+  r.add('POST', '/api/v1/users/:id/revoke-sessions', A, async (ctx) =>
+    sendResult(ctx.res, await admin.revokeManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204),
+  );
 
   r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
   r.add('POST', '/api/v1/org-units', A, async (ctx) => {
