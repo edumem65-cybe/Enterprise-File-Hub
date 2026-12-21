@@ -437,7 +437,7 @@ export class MemoryRepo implements Repo {
   }
   async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
     if(!this.files.has(fileId))throw new Error('file not found');
-    this.fileDocumentDetails.set(fileId,{documentTypeId:typeId,documentNumber:number,documentStatus:status,validUntil,archivedAt:null,metadata:{...metadata}});
+    const previous=this.fileDocumentDetails.get(fileId);this.fileDocumentDetails.set(fileId,{documentTypeId:typeId,documentNumber:number,documentStatus:status,validUntil,archivedAt:status==='archived'?(previous?.archivedAt??Date.now()):null,metadata:{...metadata}});
   }
   async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
     const t=this.documentTypes.get(typeId);if(!t||!t.isActive)throw new Error('document type not found');
