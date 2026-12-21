@@ -17,14 +17,14 @@ test('Office conversion uploads one file and validates the resulting PDF', async
   let called = false;
   const fetcher: typeof fetch = async (input, init) => {
     called = true;
-    assert.equal(String(input), 'http://127.0.0.1:3000/forms/libreoffice/convert');
+    assert.equal(String(input), 'http://127.0.0.1:3001/forms/libreoffice/convert');
     assert.equal(init?.method, 'POST');
     assert.ok(init?.body instanceof FormData);
     const file = (init.body as FormData).get('files') as File;
     assert.equal(file.name, 'report.docx');
     return new Response(Buffer.from('%PDF-1.7\\npreview'), { status: 200, headers: { 'content-type': 'application/pdf' } });
   };
-  const result = await convertOfficeToPdf('http://127.0.0.1:3000', 'report.docx', new Uint8Array([0x50, 0x4b, 0x03, 0x04]), fetcher);
+  const result = await convertOfficeToPdf('http://127.0.0.1:3001', 'report.docx', new Uint8Array([0x50, 0x4b, 0x03, 0x04]), fetcher);
   assert.equal(called, true);
   assert.equal(result.subarray(0, 5).toString('ascii'), '%PDF-');
 });
