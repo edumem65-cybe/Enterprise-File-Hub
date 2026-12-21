@@ -407,7 +407,9 @@ export async function purgeTrashBatch(deps: Deps, actorId: string, fileIds: stri
   if (actor === undefined) return fail('unauthorized');
   const ids = [...new Set(fileIds)];
   const auditReason = reason.trim();
-  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128) || auditReason.length < 5 || auditReason.length > 500) return fail('invalid_selection');
+  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  if (auditReason.length < 5) return fail('purge_reason_required');
+  if (auditReason.length > 500) return fail('invalid_reason');
   const purged: string[] = [];
   const failed: Array<{ fileId: string; code: string }> = [];
   for (const fileId of ids) {

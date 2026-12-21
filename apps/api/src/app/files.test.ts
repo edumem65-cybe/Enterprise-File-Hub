@@ -230,6 +230,7 @@ test('batch permanent deletion preserves legal holds and reports partial outcome
 
 test('batch permanent deletion rejects invalid reason and oversized selection', async () => {
   const w = await setup();
-  assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'no'), { ok: false, code: 'invalid_selection' });
+  assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'no'), { ok: false, code: 'purge_reason_required' });
+  assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'x'.repeat(501)), { ok: false, code: 'invalid_reason' });
   assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, Array.from({ length: 101 }, (_, i) => String(i)), 'approved cleanup'), { ok: false, code: 'invalid_selection' });
 });
