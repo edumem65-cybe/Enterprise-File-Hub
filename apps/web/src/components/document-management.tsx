@@ -40,6 +40,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [fieldLabel, setFieldLabel] = useState('');
   const [comment, setComment] = useState('');
   const [reviewer, setReviewer] = useState('');
+  const [reviewSteps,setReviewSteps]=useState<string[][]>([['']]);
   const [dueAt, setDueAt] = useState('');
   const [newComment, setNewComment] = useState('');
 
@@ -92,8 +93,8 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     catch(e){setError(e instanceof Error?e.message:'تخصیص شماره ناموفق بود');}
   };
   const submitReview = async () => {
-    if(!selectedFile||!reviewer)return;
-    try{await api(`/api/v1/files/${selectedFile}/reviews`,{method:'POST',body:JSON.stringify({steps:[[reviewer]],dueAt:dueAt?new Date(dueAt).toISOString():undefined,comment})});setComment('');setNotice('سند برای بررسی ارسال شد.');await loadFile(selectedFile);}
+    if(!selectedFile||reviewSteps.some(step=>!step.some(Boolean)))return;
+    try{await api(`/api/v1/files/${selectedFile}/reviews`,{method:'POST',body:JSON.stringify({steps:reviewSteps.map(step=>step.filter(Boolean)),dueAt:dueAt?new Date(dueAt).toISOString():undefined,comment})});setComment('');setReviewSteps([['']]);setNotice('سند برای بررسی ارسال شد.');await loadFile(selectedFile);}
     catch(e){setError(e instanceof Error?e.message:'ارسال برای بررسی ناموفق بود');}
   };
   const decide = async (reviewId:string,decision:'approved'|'rejected') => {
@@ -156,9 +157,12 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
         <button className="btn primary" disabled={busy} onClick={()=>void saveDetails()}>ذخیره مشخصات سند</button>
         <div className="divider" />
         <h4>گردش تأیید</h4>
-        <div className="form-grid"><label className="field">بررسی‌کننده مرحله اول<select className="input" value={reviewer} onChange={e=>setReviewer(e.target.value)}><option value="">انتخاب بررسی‌کننده</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select></label><label className="field">مهلت بررسی<input className="input" type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)} /></label></div>
+        <div className="form-grid">
+          <div className="field"><strong>مراحل بررسی</strong>{reviewSteps.map((step,index)=><div className="toolbar" key={index}><label className="field">مرحله {index+1}<select className="input" value={step[0]??''} onChange={e=>setReviewSteps(old=>old.map((x,i)=>i===index?[e.target.value]:x))}><option value="">انتخاب بررسی‌کننده</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select></label>{reviewSteps.length>1&&<button className="btn small" type="button" onClick={()=>setReviewSteps(old=>old.filter((_,i)=>i!==index))}>حذف مرحله</button>}</div>)}<button className="btn small" type="button" disabled={reviewSteps.length>=10} onClick={()=>setReviewSteps(old=>[...old,['']])}>افزودن مرحله بعدی</button></div>
+          <label className="field">مهلت بررسی<input className="input" type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)} /></label>
+        </div>
         <label className="field">توضیح ارسال<input className="input" value={comment} onChange={e=>setComment(e.target.value)} /></label>
-        <button className="btn" disabled={!reviewer} onClick={()=>void submitReview()}>ارسال برای بررسی</button>
+        <button className="btn" disabled={reviewSteps.some(step=>!step.some(Boolean))} onClick={()=>void submitReview()}>ارسال برای بررسی</button>
         {reviews.map(r=><div key={r.review.id} className="notice" style={{marginTop:10}}><strong>درخواست {r.review.status} · مرحله {r.review.currentStep}</strong><div className="muted">نسخه ثابت: {r.review.versionId}</div><div className="muted">{r.steps.map(s=>`مرحله ${s.stepNo}: ${s.reviewerId} (${s.decision})`).join('، ')}</div>{r.steps.some(s=>s.reviewerId===actorId&&s.stepNo===r.review.currentStep&&s.decision==='pending')&&r.review.status==='pending'&&<div className="actions"><button className="btn small primary" onClick={()=>void decide(r.review.id,'approved')}>تأیید</button><button className="btn small danger" onClick={()=>void decide(r.review.id,'rejected')}>رد</button></div>}{canManage&&r.review.status==='pending'&&<div className="actions"><select className="input" value={reviewer} onChange={e=>setReviewer(e.target.value)}><option value="">انتخاب مدیر/بررسی‌کننده جدید</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select><button className="btn small" disabled={!reviewer} onClick={()=>void api('/api/v1/reviews/'+r.review.id+'/reassign',{method:'POST',body:JSON.stringify({stepNo:r.review.currentStep,reviewerId:reviewer,comment:'ارجاع برای بررسی مجدد'})}).then(()=>{setNotice('بررسی‌کننده تغییر کرد.');return loadFile(selectedFile);}).catch(e=>setError(e instanceof Error?e.message:'خطا'))}>ارجاع به مدیر</button></div>}</div>)}
         <h4 style={{marginTop:16}}>سوابق نظرها</h4>
         {comments.map(x=><div key={x.id} className="upload-row"><div><strong>{x.authorId}</strong><div>{x.body}</div><div className="muted">{new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(x.createdAt)}</div></div></div>)}
