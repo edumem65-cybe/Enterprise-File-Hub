@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -42,6 +42,8 @@ export class MemoryRepo implements Repo {
   documentWorkflowEvents: DocumentWorkflowEventRecord[] = [];
   documentComments = new Map<string, DocumentCommentRecord>();
   fileTagIds = new Map<string, Set<string>>();
+  savedSearches = new Map<string, SavedSearchRecord>();
+  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -488,6 +490,35 @@ export class MemoryRepo implements Repo {
     return true;
   }
   async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{this.documentWorkflowEvents.push(e);}
+  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number},limit:number):Promise<DocumentSearchResult[]>{
+    const q=query.trim().toLocaleLowerCase();const out:DocumentSearchResult[]=[];
+    for(const f of this.files.values()){
+      if(f.status!=='active'||(ownerIds!==null&&!ownerIds.includes(f.ownerId))||(filters.ownerId&&filters.ownerId!==f.ownerId))continue;
+      const owner=this.users.get(f.ownerId);if(filters.orgUnitId&&owner?.orgUnitId!==filters.orgUnitId)continue;
+      const details=this.fileDocumentDetails.get(f.id)??{documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,archivedAt:null,metadata:{}};
+      if(filters.typeId&&details.documentTypeId!==filters.typeId)continue;
+      if(filters.status&&details.documentStatus!==filters.status)continue;
+      if(filters.from!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)<filters.from))continue;
+      if(filters.to!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)>filters.to))continue;
+      const ids=this.fileTagIds.get(f.id)??new Set<string>();if(filters.tagId&&!ids.has(filters.tagId))continue;
+      const idx=this.documentSearchText.get(f.id);const hay=(f.name+' '+JSON.stringify(details.metadata)+' '+(idx?.status==='ready'?idx.text:'')).toLocaleLowerCase();
+      if(q&&!hay.includes(q))continue;
+      const v=f.currentVersionId?this.versions.get(f.currentVersionId):undefined;
+      const tagNames=[...ids].map(id=>this.documentTags.get(id)?.name).filter((x):x is string=>Boolean(x));
+      out.push({file:{id:f.id,name:f.name,ownerId:f.ownerId,folderId:f.folderId,status:f.status,currentVersionId:f.currentVersionId,sizeBytes:v?.sizeBytes??null,scanState:v?.scanState??null,
+        versionCount:[...this.versions.values()].filter(x=>x.fileId===f.id).length,updatedAt:v?.createdAt??0},
+        documentTypeName:details.documentTypeId?this.documentTypes.get(details.documentTypeId)?.name??null:null,documentNumber:details.documentNumber,
+        documentStatus:details.documentStatus,validUntil:details.validUntil,snippet:idx?.status==='ready'&&q?idx.text.slice(Math.max(0,idx.text.toLocaleLowerCase().indexOf(q)-60),idx.text.toLocaleLowerCase().indexOf(q)+180):'',tagNames});
+    }
+    return out.sort((a,b)=>b.file.updatedAt-a.file.updatedAt).slice(0,limit);
+  }
+  async saveSearch(s:SavedSearchRecord):Promise<void>{
+    const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
+    this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async listSavedSearches(ownerId:string):Promise<SavedSearchRecord[]>{
+    return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||x.isShared).sort((a,b)=>b.updatedAt-a.updatedAt);
+  }
   async listDocumentExpiry(before:number,after:number,limit:number){
     const out:{fileId:string;name:string;ownerId:string;validUntil:number}[]=[];
     for(const [fileId,d] of this.fileDocumentDetails){const f=this.files.get(fileId);if(f?.status==='active'&&d.validUntil!==null&&d.validUntil>=before&&d.validUntil<=after&&d.documentStatus!=='archived'&&d.documentStatus!=='expired')out.push({fileId,name:f.name,ownerId:f.ownerId,validUntil:d.validUntil});}
