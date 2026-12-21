@@ -500,6 +500,30 @@ export async function authorizedVersionPair(deps: Deps, actorId: string, fileId:
 
 export interface DownloadBundleEntry { fileName: string; blobKey: string; sizeBytes: bigint; versionId: string; fileId: string; }
 
+export async function authorizedVersionBundle(deps: Deps, actorId: string, fileId: string, versionIds: string[]): Promise<Result<DownloadBundleEntry[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const uniqueIds = [...new Set(versionIds)];
+  if (uniqueIds.length === 0 || uniqueIds.length > 50 || uniqueIds.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  const entries: DownloadBundleEntry[] = [];
+  let total = 0n;
+  for (const versionId of uniqueIds) {
+    const version = await deps.repo.getVersion(versionId);
+    if (version === undefined || version.fileId !== fileId) return fail('not_found');
+    if (version.scanState !== 'clean') return fail('not_available');
+    total += version.sizeBytes;
+    if (total > 4_000_000_000n) return fail('bundle_too_large');
+    const fileName = acc.file.name.replace(/(\\.[^.]+)?$/, `-v${version.versionNo}$1`);
+    entries.push({ fileName, blobKey: version.blobKey, sizeBytes: version.sizeBytes, versionId: version.id, fileId });
+    await deps.repo.audit({ at: deps.now(), actorId, action: 'download.version_bundle_authorized', resourceType: 'version', resourceId: version.id, outcome: 'success' });
+  }
+  await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  await deps.repo.recordRecent(actorId, fileId, deps.now());
+  return { ok: true, value: entries };
+}
+
 export async function authorizedDownloadBundle(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<DownloadBundleEntry[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
