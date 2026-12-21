@@ -403,6 +403,16 @@ export class PostgresRepo implements Repo {
     return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
       createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
   }
+  async getSession(id:string):Promise<SessionRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM sessions WHERE id=$1',[id]);const x=r.rows[0];if(!x)return undefined;
+    return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+  }
+  async listSessions(userId:string):Promise<SessionRecord[]>{
+    const r=await this.db().query('SELECT * FROM sessions WHERE user_id=$1 ORDER BY created_at DESC',[userId]);
+    return r.rows.map(x=>({id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)}));
+  }
   async touchSession(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE sessions SET last_seen_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
   }
