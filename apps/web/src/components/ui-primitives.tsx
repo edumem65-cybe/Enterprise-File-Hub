@@ -15,6 +15,8 @@ export function EmptyState({ title, description, icon = '▤', action }: {
   icon?: string;
   action?: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className="empty" role="status">
     <div className="empty-icon" aria-hidden="true">{icon}</div>
     <strong>{title}</strong>
@@ -129,6 +131,6 @@ export function DataTable<T extends { id: string }>({ rows, columns, empty }: {
     <table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((column) => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody>
     </table>
-    {rows.length === 0 && (empty ?? <EmptyState title={translate('موردی برای نمایش وجود ندارد', useLocalePlaceholder)} />)}
+    {rows.length === 0 && (empty ?? <EmptyState title={t('موردی برای نمایش وجود ندارد')} />)}
   </div>;
 }
