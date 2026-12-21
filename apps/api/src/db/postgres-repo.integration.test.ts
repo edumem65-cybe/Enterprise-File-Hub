@@ -298,6 +298,14 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       assert.ok(report.byType.some(x=>x.label==='Contract'));
       await repo.saveDocumentAISuggestion({fileId,versionId,suggestedTypeId:typeId,confidence:0.9,explanation:'contract terms',model:'integration-test',createdAt:now+6000});
       assert.equal((await repo.getDocumentAISuggestion(fileId))?.suggestedTypeId,typeId);
+      const staleReviewId=randomUUID();await repo.setFileDocumentDetails(fileId,typeId,'CTR-0001','in_review',now+6*86_400_000+1000,{contract_no:'CN-100'});
+      await repo.insertDocumentReview({id:staleReviewId,fileId,versionId,requestedBy:userA1.id,status:'pending',currentStep:1,submittedAt:now+7000,completedAt:null,dueAt:null},
+        [{id:randomUUID(),reviewId:staleReviewId,stepNo:1,reviewerId:regionA.id,decision:'pending',comment:null,decidedAt:null}]);
+      const version2=randomUUID();await repo.insertVersion({id:version2,fileId,versionNo:2,blobKey:randomUUID(),sizeBytes:2048n,sha256:'b'.repeat(64),scanState:'clean',rejectReason:null,createdBy:userA1.id,detectedMime:'application/pdf'});
+      const beforeUpdate=await repo.getFile(fileId);assert.ok(beforeUpdate);await repo.updateFile({...beforeUpdate,currentVersionId:version2});
+      assert.equal((await repo.getDocumentReview(staleReviewId))?.status,'cancelled');
+      assert.equal((await repo.listFileDocumentDetails(fileId))?.documentStatus,'draft');
+      assert.equal(await repo.getDocumentAISuggestion(fileId),undefined);
     });
 
   } finally {
