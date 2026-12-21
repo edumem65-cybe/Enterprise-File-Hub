@@ -210,17 +210,14 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   if (target === undefined) return fail('not_found');
   const owner = target.owner;
   const targetAdmin = target.admin;
-  const siblings = await deps.repo.listFiles(destinationId);
   const base = source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
-  let name = sanitizeFileName(base);
-  if (name === null) return fail('invalid_name');
+  let name: string = sanitizeFileName(base) ?? '';
+  if (name === '') return fail('invalid_name');
   let suffix = 2;
-  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name as string))) {
-    const ext = base.match(/\.[^.]+$/)?.[0] ?? '';
+  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name))) {
     name = sanitizeFileName(base.replace(/(\.[^.]+)?$/, ` - ${suffix++}$1`)) ?? base;
     if (suffix > 100) return fail('name_taken');
   }
-  if (siblings.some((item) => sameName(item.name, name))) return fail('name_taken');
   const reserved = await deps.repo.reserveQuota(owner.id, version.sizeBytes, 1);
   if (!reserved.ok) return fail(reserved.reason);
   const newFileId = deps.newId();
