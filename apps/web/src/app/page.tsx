@@ -269,7 +269,7 @@ export default function Home() {
       } catch (error) { popup.close(); throw error; }
     });
   };
-  const canPreview = (name: string) => /\.(pdf|png|jpe?g|gif|webp|txt)$/i.test(name);
+  const canPreview = (name: string) => /\.(pdf|png|jpe?g|gif|webp|txt|docx|xlsx|pptx|odt|ods|odp)$/i.test(name);
 
   const loadTrash = async () => { await run(async () => { setTrash(await api<TrashItem[]>('/api/v1/trash')); setSection('trash'); }); };
   const loadSection = async (tab: string) => {
