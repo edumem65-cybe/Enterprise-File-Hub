@@ -941,6 +941,7 @@ export class PostgresRepo implements Repo {
     const r=await this.db().query(`WITH picked AS (
       SELECT id FROM document_expiry_reminders WHERE status IN ('queued','processing')
         AND available_at<=to_timestamp($1::bigint/1000.0) AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
+        AND EXISTS(SELECT 1 FROM files f WHERE f.id=document_extraction_jobs.file_id AND f.current_version_id=document_extraction_jobs.version_id)
       ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $2
     )
     UPDATE document_expiry_reminders d SET status='processing',attempts=d.attempts+1,locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
