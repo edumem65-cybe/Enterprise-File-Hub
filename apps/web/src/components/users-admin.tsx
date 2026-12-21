@@ -189,7 +189,12 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       {dialog === 'create' && <CreateUserDialog actor={actor} orgUnits={orgUnits} profiles={profiles} managers={users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager')} onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); onIssued(issued); void reload(); }} />}
       {dialog === 'import' && <ImportDialog onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); if (issued) onIssued(issued); void reload(); }} />}
       {dialog === 'limits' && target && <LimitsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { setDialog(null); setTarget(null); say('سهمیه به‌روز شد'); void reload(); }} />}
-      {dialog === 'transfer' && target && <TransferManagerDialog user={target} managers={users.filter((u) => u.status === 'active' && (u.role === 'super_admin' || (target.role === 'user' && u.role === 'region_manager')))} onClose={() => { setDialog(null); setTarget(null); }} onDone={async (managerId) => { await act(() => api(`/api/v1/users/${target.id}/manager`, { method: 'POST', body: json({ managerId }) }), 'مدیر مستقیم کاربر تغییر کرد'); setDialog(null); setTarget(null); }} />}
+      {dialog === 'transfer' && target && <TransferManagerDialog user={target} managers={users.filter((u) => u.status === 'active' && (u.role === 'super_admin' || (target.role === 'user' && u.role === 'region_manager')))} onClose={() => { setDialog(null); setTarget(null); }} onDone={async (managerId) => {
+        setBusy(true); setNotice(null);
+        try { await api(`/api/v1/users/${target.id}/manager`, { method: 'POST', body: json({ managerId }) }); say('مدیر مستقیم کاربر تغییر کرد'); await reload(); setDialog(null); setTarget(null); }
+        catch (e) { say(msg(e), 'error'); throw e; }
+        finally { setBusy(false); }
+      }} />}
       {dialog === 'org' && <OrgDialog orgUnits={orgUnits} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
       {dialog === 'groups' && <GroupsDialog groups={groups} users={users.filter((u) => canManage(u))} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('گروه سازمانی به‌روز شد'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
