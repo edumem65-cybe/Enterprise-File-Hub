@@ -229,6 +229,10 @@ export function registerRoutes(r: Router): void {
     const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
     sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
   });
+  r.add('POST', '/api/v1/versions/:versionId/preview-url', A, async (ctx) => {
+    const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
+    sendResult(ctx.res, result, 200, (v) => ({ url: `/files-preview/${v.token}`, expiresInSeconds: 60 }));
+  });
 
   r.add('GET', '/api/v1/shared-folders', A, async (ctx) => sendResult(ctx.res, await files.listSharedFolders(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(folderDto)));
   r.add('GET', '/api/v1/shared-files', A, async (ctx) => sendResult(ctx.res, await files.listSharedFiles(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));

@@ -78,5 +78,46 @@ export function registerDownload(r: Router): void {
       res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) });
       createReadStream(path, { start: range.start, end: range.end }).pipe(res);
     }
+
+  // Inline preview is deliberately restricted to passive document/image formats. Active formats (HTML/SVG)
+  // are never served inline; every request re-checks the session, token, file state and clean scan verdict.
+  r.add('GET', '/files-preview/:token', { auth: true }, async (ctx: Ctx) => {
+    const { app, res, req } = ctx;
+    const user = ctx.user as UserRecord;
+    const now = Math.floor(app.deps.now() / 1000);
+    const verified = verifyDownloadToken(ctx.params.token as string, app.deps.config.downloadSecret, now, { userId: user.id });
+    if (!verified.ok) return sendError(res, verified.reason === 'expired' ? 410 : 403, 'preview_token_' + verified.reason);
+    const version = await app.deps.repo.getVersion(verified.claims.versionId);
+    const file = version === undefined ? undefined : await app.deps.repo.getFile(version.fileId);
+    if (version === undefined || file === undefined || version.scanState !== 'clean' || file.status !== 'active') return sendError(res, 404, 'not_found');
+    const mime = (version.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+    const allowed = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
+    if (!allowed.has(mime)) return sendError(res, 415, 'preview_not_supported');
+    const path = app.storage.pathFor('blobs', version.blobKey);
+    let size: number;
+    try { size = (await stat(path)).size; }
+    catch { app.log(`preview: blob missing for version ${version.id}`); return sendError(res, 500, 'storage_unavailable'); }
+    await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.started', resourceType: 'version', resourceId: version.id, outcome: 'success' });
+    const headers: Record<string, string> = {
+      ...DOWNLOAD_SECURITY_HEADERS,
+      'Content-Type': mime,
+      'Content-Disposition': attachmentHeader(file.name).replace(/^attachment/, 'inline'),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'no-referrer',
+      'Accept-Ranges': 'bytes',
+      ETag: `"${version.sha256}"`,
+    };
+    if (app.config.xAccelPrefix !== null) {
+      const key = version.blobKey;
+      res.writeHead(200, { ...headers, 'X-Accel-Redirect': `${app.config.xAccelPrefix}/${key.slice(0, 2)}/${key.slice(2, 4)}/${key}` });
+      return void res.end();
+    }
+    const range = parseRange(req.headers.range, size);
+    if (range === 'invalid') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` }); return void res.end(); }
+    if (range === null) { res.writeHead(200, { ...headers, 'Content-Length': String(size) }); createReadStream(path).pipe(res); }
+    else { res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) }); createReadStream(path, { start: range.start, end: range.end }).pipe(res); }
+  });
   });
 }
