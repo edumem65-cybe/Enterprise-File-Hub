@@ -198,6 +198,29 @@ export async function renameFile(deps: Deps, actorId: string, fileId: string, ra
   return { ok: true, value: null };
 }
 
+export async function moveFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await fileAccess(deps, actor, fileId, 'EDIT_METADATA');
+  if (source === undefined || source.file.status !== 'active') return fail('not_found');
+  const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
+  if (target === undefined) return fail('not_found');
+  if (target.owner.id !== source.owner.id) return fail('cross_owner_move');
+  if (targetFolderId === source.file.folderId) return { ok: true, value: null };
+  const siblings = await deps.repo.listFiles(targetFolderId);
+  if (siblings.some((file) => sameName(file.name, source.file.name))) return fail('name_taken');
+  try {
+    await deps.repo.updateFile({ ...source.file, folderId: targetFolderId });
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await auditAdmin(deps, actor, source.admin, 'file', fileId);
+  await auditAdmin(deps, actor, target.admin, 'folder', targetFolderId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.move', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { fromFolderId: source.file.folderId, toFolderId: targetFolderId } });
+  return { ok: true, value: null };
+}
+
 export async function trashFile(deps: Deps, actorId: string, fileId: string): Promise<Result<null>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');

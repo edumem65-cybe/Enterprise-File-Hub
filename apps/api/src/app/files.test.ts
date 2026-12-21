@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
-import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { createFolder, moveFile, purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -68,4 +68,18 @@ test('quarantine purge removes only a rejected version and preserves the clean c
   assert.equal(await w.repo.getVersion(rejected.id),undefined);
   assert.equal((await w.repo.getFile(fileId))?.currentVersionId,clean.id);
   assert.equal((await w.repo.listVersions(fileId)).length,1);
+});
+
+test('moving a file requires edit access to source and upload access to a same-owner destination',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const target=await createFolder(w.deps,w.userA1,'f-uA1','archive');
+  assert.ok(target.ok);
+  const moved=await moveFile(w.deps,w.userA1,fileId,target.value.folderId);
+  assert.ok(moved.ok);
+  assert.equal((await w.repo.getFile(fileId))?.folderId,target.value.folderId);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.move'&&e.resourceId===fileId));
+  const otherOwner=await createFolder(w.deps,w.userA2,null,'private');
+  assert.ok(otherOwner.ok);
+  assert.deepEqual(await moveFile(w.deps,w.userA1,fileId,otherOwner.value.folderId),{ok:false,code:'not_found'});
 });

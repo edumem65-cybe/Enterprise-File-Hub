@@ -329,8 +329,8 @@ export class PostgresRepo implements Repo {
   }
 
   async updateFile(f: FileRecord): Promise<void> {
-    await this.db().query('UPDATE files SET display_name = $2, status = $3, current_version_id = $4, updated_at = now() WHERE id = $1', [
-      f.id, f.name, f.status, f.currentVersionId,
+    await this.db().query('UPDATE files SET folder_id = $2, display_name = $3, status = $4, current_version_id = $5, updated_at = now() WHERE id = $1', [
+      f.id, f.folderId, f.name, f.status, f.currentVersionId,
     ]);
   }
 

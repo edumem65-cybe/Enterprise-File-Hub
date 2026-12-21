@@ -203,7 +203,16 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/files/search', A, async (ctx) => sendResult(ctx.res, await files.searchFiles(ctx.app.deps, me(ctx).id, ctx.url.searchParams.get('q') ?? ''), 200, (rows) => rows.map(fileDto)));
   r.add('PATCH', '/api/v1/files/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
-    sendResult(ctx.res, await files.renameFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.name) ?? ''), 204);
+    const fileId = ctx.params.id as string;
+    if (typeof body.folderId === 'string') {
+      const moved = await files.moveFile(ctx.app.deps, me(ctx).id, fileId, body.folderId);
+      if (!moved.ok) return sendResult(ctx.res, moved);
+    }
+    if (typeof body.name === 'string') {
+      const renamed = await files.renameFile(ctx.app.deps, me(ctx).id, fileId, body.name);
+      if (!renamed.ok) return sendResult(ctx.res, renamed);
+    }
+    sendNoContent(ctx.res);
   });
   r.add('DELETE', '/api/v1/files/:id', A, async (ctx) => sendResult(ctx.res, await files.trashFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
 

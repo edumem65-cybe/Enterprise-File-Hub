@@ -27,13 +27,14 @@ async function findOrCreate(parentId: string | null, name: string, cache: Map<st
 }
 
 export function FolderTree({
-  selected, onSelect, onChanged, onProgress, onError,
+  selected, onSelect, onChanged, onProgress, onError, onMoveFile,
 }: {
   selected: string | null;
   onSelect: (id: string | null) => void;
   onChanged: () => void;
   onProgress: (p: UploadProgress) => void;
   onError: (e: unknown) => void;
+  onMoveFile: (fileId: string, folderId: string) => void;
 }) {
   const [roots, setRoots] = useState<Folder[]>([]);
   const [children, setChildren] = useState<Record<string, Folder[]>>({});
@@ -58,7 +59,7 @@ export function FolderTree({
 
   const renderNodes = (list: Folder[], depth: number): React.ReactNode => list.map((f) => (
     <div key={f.id}>
-      <div className="tree-row" style={{ paddingInlineStart: 8 + depth * 16 }}>
+      <div className="tree-row" style={{ paddingInlineStart: 8 + depth * 16 }} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-file')) event.preventDefault(); }} onDrop={(event) => { const fileId = event.dataTransfer.getData('application/x-filehub-file'); if (fileId) { event.preventDefault(); event.stopPropagation(); onMoveFile(fileId, f.id); } }}>
         <button className="tree-toggle" aria-label={open[f.id] ? 'بستن' : 'باز کردن'} onClick={() => void toggle(f.id)}>{open[f.id] ? '▾' : '▸'}</button>
         <button className={`tree-name ${selected === f.id ? 'active' : ''}`} onClick={() => onSelect(f.id)}>▰ {f.name}</button>
       </div>
