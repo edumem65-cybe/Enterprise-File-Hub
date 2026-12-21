@@ -19,7 +19,7 @@ export async function convertOfficeToPdf(rendererUrl: string, fileName: string, 
   const form = new FormData();
   form.append('files', new Blob([new Uint8Array(source)]), fileName);
   const endpoint = new URL('/forms/libreoffice/convert', rendererUrl);
-  const response = await fetcher(endpoint, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) });
+  const response = await fetcher(endpoint, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(30_000) });
   if (response.status === 429 || response.status === 503) throw new OfficePreviewError('busy');
   if (response.status === 413) throw new OfficePreviewError('too_large');
   if (!response.ok || !(response.headers.get('content-type') ?? '').toLowerCase().startsWith('application/pdf') || response.body === null) throw new OfficePreviewError('conversion_failed');

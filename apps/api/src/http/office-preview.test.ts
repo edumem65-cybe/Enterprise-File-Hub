@@ -19,6 +19,7 @@ test('Office conversion uploads one file and validates the resulting PDF', async
     called = true;
     assert.equal(String(input), 'http://127.0.0.1:3001/forms/libreoffice/convert');
     assert.equal(init?.method, 'POST');
+    assert.equal(init?.redirect, 'error');
     assert.ok(init?.body instanceof FormData);
     const file = (init.body as FormData).get('files') as File;
     assert.equal(file.name, 'report.docx');
