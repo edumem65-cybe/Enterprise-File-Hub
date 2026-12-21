@@ -23,6 +23,8 @@ export class MemoryRepo implements Repo {
   folderDetails = new Map<string, FolderFull>();
   shareRecords = new Map<string, ShareRecord>();
   trashedAt = new Map<string, number>();
+  favorites = new Map<string, number>();
+  recent = new Map<string, { at: number; count: number }>();
   governance = new Map<string, FileGovernance>();
   retentionPolicies = new Map<string, RetentionPolicyRecord>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
@@ -226,6 +228,11 @@ export class MemoryRepo implements Repo {
       sizeBytes:current?.sizeBytes??null,scanState:current?.scanState??null,versionCount:versions.length,updatedAt:this.trashedAt.get(f.id)??0};
   }
   async listFiles(folderId:string):Promise<FileListItem[]>{return [...this.files.values()].filter(f=>f.folderId===folderId&&f.status==='active').map(f=>this.fileItem(f));}
+  async setFavorite(userId:string,fileId:string,enabled:boolean,at:number):Promise<void>{const key=userId+'|'+fileId;if(enabled)this.favorites.set(key,at);else this.favorites.delete(key);}
+  async listFavorites(userId:string):Promise<FileListItem[]>{return [...this.favorites.keys()].filter(k=>k.startsWith(userId+'|')).map(k=>this.files.get(k.slice(userId.length+1))).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f)).sort((a,b)=>(this.favorites.get(userId+'|'+b.id)??0)-(this.favorites.get(userId+'|'+a.id)??0));}
+  async recordRecent(userId:string,fileId:string,at:number):Promise<void>{const key=userId+'|'+fileId,old=this.recent.get(key);this.recent.set(key,{at,count:(old?.count??0)+1});}
+  async listRecent(userId:string,limit:number):Promise<FileListItem[]>{return [...this.recent.entries()].filter(([k])=>k.startsWith(userId+'|')).sort((a,b)=>b[1].at-a[1].at).slice(0,limit).map(([k])=>this.files.get(k.slice(userId.length+1))).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f));}
+
   async listSharedFolders(userId:string):Promise<FolderFull[]>{
     const ids=new Set([...this.shareRecords.values()].filter(s=>s.resourceType==='folder'&&s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&(s.permissions.includes('VIEW')||s.permissions.includes('UPLOAD'))).map(s=>s.resourceId));
     return [...ids].map(id=>this.folderDetails.get(id)).filter((f):f is FolderFull=>!!f);

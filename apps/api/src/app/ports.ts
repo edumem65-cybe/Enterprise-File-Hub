@@ -267,6 +267,10 @@ export interface Repo {
 
   // files, versions, trash
   listFiles(folderId: string): Promise<FileListItem[]>;
+  setFavorite(userId: string, fileId: string, enabled: boolean, at: number): Promise<void>;
+  listFavorites(userId: string): Promise<FileListItem[]>;
+  recordRecent(userId: string, fileId: string, at: number): Promise<void>;
+  listRecent(userId: string, limit: number): Promise<FileListItem[]>;
   searchFiles(ownerIds: string[] | null, q: string, limit: number): Promise<FileListItem[]>;
   listSharedFiles(userId: string): Promise<FileListItem[]>;
   listSharedFolders(userId: string): Promise<FolderFull[]>;
