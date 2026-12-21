@@ -527,7 +527,7 @@ function SessionsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: (
   };
   const fmt = (value: number) => new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
   return (
-    <Modal title={t("نشست‌های فعال کاربر")} onClose={onClose}>
+    <Modal title={t("نشست‌های کاربر")} onClose={onClose}>
       <p className="muted">{user.firstName} {user.lastName} — {user.email}</p>
       {error && <div className="notice error">{error}</div>}
       {loading ? <div className="muted">{t("در حال بارگذاری…")}</div> : <div className="table-wrap"><table><thead><tr><th>{t("ایجاد")}</th><th>{t("آخرین فعالیت")}</th><th>{t("انقضا")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead><tbody>
