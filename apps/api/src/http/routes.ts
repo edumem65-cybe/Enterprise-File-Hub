@@ -627,7 +627,7 @@ export function registerRoutes(r: Router): void {
     const width=body.numberingWidth===undefined?current.numberingWidth:Number(body.numberingWidth);
     const validity=body.defaultValidityDays===undefined?current.defaultValidityDays:body.defaultValidityDays===null?null:Number(body.defaultValidityDays);
     if(name.length<2||name.length>120||prefix.length>24||!Number.isInteger(width)||width<1||width>18||(validity!==null&&(!Number.isInteger(validity)||validity<1||validity>36500)))return sendError(ctx.res,400,'invalid_document_type');
-    const record={...current,name,description:body.description===undefined?current.description:str(body.description),numberingPrefix:prefix,numberingWidth:width,
+    const record={...current,name,description:body.description===undefined?current.description:(str(body.description)??null),numberingPrefix:prefix,numberingWidth:width,
       requiresReview:body.requiresReview===undefined?current.requiresReview:body.requiresReview===true,defaultValidityDays:validity,isActive:body.isActive===undefined?current.isActive:body.isActive===true};
     await ctx.app.deps.repo.saveDocumentType(record);
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_type_updated',resourceType:'document_type',resourceId:record.id,outcome:'success'});
