@@ -635,17 +635,32 @@ export async function createShare(
   if (actor === undefined) return fail('unauthorized');
   const acc = await fileAccess(deps, actor, input.fileId, 'SHARE');
   if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
-  const target = await deps.repo.getUser(input.targetUserId);
-  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const groupId = input.targetUserId.startsWith('group:') ? input.targetUserId.slice(6) : null;
+  let principalId = input.targetUserId;
+  let principalType: 'user' | 'group' = 'user';
+  if (groupId !== null) {
+    const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+    const memberIds = group === undefined ? [] : await deps.repo.listGroupMemberIds(groupId);
+    if (group === undefined || memberIds.length === 0) return fail('invalid_target');
+    for (const memberId of memberIds) {
+      const member = await deps.repo.getUser(memberId);
+      if (member === undefined || !canShareWith(actor, member)) return fail('invalid_target');
+    }
+    principalId = groupId;
+    principalType = 'group';
+  } else {
+    const target = await deps.repo.getUser(input.targetUserId);
+    if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  }
   const perms = [...new Set(input.permissions)] as ContentPermission[];
   if (perms.length === 0 || perms.some((p) => !SHAREABLE.includes(p))) return fail('invalid_permissions');
   if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
   const share: ShareRecord = {
-    id: deps.newId(), resourceType: 'file', resourceId: input.fileId, principalId: target.id, permissions: perms,
+    id: deps.newId(), resourceType: 'file', resourceId: input.fileId, principalId, principalType, permissions: perms,
     expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now(),
   };
   await deps.repo.insertShare(share);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.create', resourceType: 'file', resourceId: input.fileId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.create', resourceType: 'file', resourceId: input.fileId, outcome: 'success', metadata: { to: principalId, principalType, permissions: perms.join(',') } });
   return { ok: true, value: { shareId: share.id } };
 }
 
@@ -654,15 +669,30 @@ export async function createFolderShare(deps: Deps, actorId: string, input: { fo
   if (actor === undefined) return fail('unauthorized');
   const acc = await folderAccess(deps, actor, input.folderId, 'SHARE');
   if (acc === undefined) return fail('not_found');
-  const target = await deps.repo.getUser(input.targetUserId);
-  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const groupId = input.targetUserId.startsWith('group:') ? input.targetUserId.slice(6) : null;
+  let principalId = input.targetUserId;
+  let principalType: 'user' | 'group' = 'user';
+  if (groupId !== null) {
+    const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+    const memberIds = group === undefined ? [] : await deps.repo.listGroupMemberIds(groupId);
+    if (group === undefined || memberIds.length === 0) return fail('invalid_target');
+    for (const memberId of memberIds) {
+      const member = await deps.repo.getUser(memberId);
+      if (member === undefined || !canShareWith(actor, member)) return fail('invalid_target');
+    }
+    principalId = groupId;
+    principalType = 'group';
+  } else {
+    const target = await deps.repo.getUser(input.targetUserId);
+    if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  }
   const allowed = new Set<ContentPermission>([...SHAREABLE, 'UPLOAD']);
   const perms = [...new Set(input.permissions)] as ContentPermission[];
   if (perms.length === 0 || perms.some((p) => !allowed.has(p))) return fail('invalid_permissions');
   if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
-  const share: ShareRecord = { id: deps.newId(), resourceType: 'folder', resourceId: input.folderId, principalId: target.id, permissions: perms, expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now() };
+  const share: ShareRecord = { id: deps.newId(), resourceType: 'folder', resourceId: input.folderId, principalId, principalType, permissions: perms, expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now() };
   await deps.repo.insertShare(share);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.folder.create', resourceType: 'folder', resourceId: input.folderId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.folder.create', resourceType: 'folder', resourceId: input.folderId, outcome: 'success', metadata: { to: principalId, principalType, permissions: perms.join(',') } });
   return { ok: true, value: { shareId: share.id } };
 }
 
