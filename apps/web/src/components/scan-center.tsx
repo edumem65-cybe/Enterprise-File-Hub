@@ -2,6 +2,7 @@
 import { useLocale } from '@/components/locale-provider';
 import { translate } from '@/lib/i18n';
 
+
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 
@@ -31,19 +32,19 @@ const scanText: Record<string, string> = {
   quarantined: 'در قرنطینه، در انتظار بررسی', scanning: 'در حال بررسی امنیتی', clean: 'سالم و قابل دانلود',
   rejected: 'رد شده', failed: 'بررسی ناموفق',
 };
-const fa = (n: number | string, locale: 'fa' | 'en' = 'fa') => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(Number(n));
-const bytes = (n: number | string, locale: 'fa' | 'en' = 'fa') => {
+const fa = (n: number | string) => new Intl.NumberFormat('fa-IR').format(Number(n));
+const bytes = (n: number | string) => {
   const v = Number(n);
-  if (v < 1024) return `${fa(v, locale)} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
-  const units = locale === 'fa' ? ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['KB', 'MB', 'GB', 'TB'];
+  if (v < 1024) return `${fa(v)} بایت`;
+  const units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
   let s = v / 1024, i = 0;
   while (s >= 1024 && i < units.length - 1) { s /= 1024; i++; }
-  return `${new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(s)} ${units[i]}`;
+  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(s)} ${units[i]}`;
 };
 
-export function ScanCenter({
+export function ScanCenter({ isManager }: { isManager: boolean }) {
   const { locale } = useLocale();
-  const t = (value: string) => translate(value, locale); isManager }: { isManager: boolean }) {
+  const t = (value: string) => translate(value, locale);
   const [sessions, setSessions] = useState<Status[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantined[]>([]);
   const [error, setError] = useState('');
@@ -80,7 +81,7 @@ export function ScanCenter({
           </div>
           <button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button>
         </div>
-        {error && <div className="notice error" style={{ margin: 16 }}>{t(error)}</div>}
+        {error && <div className="notice error" style={{ margin: 16 }}>{error}</div>}
         <div className="table-wrap">
           <table>
             <thead><tr><th>{t("فایل")}</th><th>{t("وضعیت")}</th><th>{t("پیشرفت")}</th><th>{t("نتیجه‌ی بررسی")}</th></tr></thead>
@@ -90,14 +91,14 @@ export function ScanCenter({
                 return (
                   <tr key={s.sessionId}>
                     <td>{s.fileName}</td>
-                    <td>{t(stateText[s.state] ?? s.state)}</td>
+                    <td>{stateText[s.state] ?? s.state}</td>
                     <td style={{ minWidth: 160 }}>
                       <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
-                      <div className="muted">{fa(pct, locale)}{locale === 'fa' ? '٪' : '%'} · {bytes(s.offset, locale)} {locale === 'fa' ? 'از' : 'of'} {bytes(s.size, locale)}</div>
+                      <div className="muted">{fa(pct)}٪ · {bytes(s.offset)} از {bytes(s.size)}</div>
                     </td>
                     <td>
-                      {s.scanState ? <span className={`status ${s.scanState === 'clean' ? 'clean' : s.scanState === 'rejected' || s.scanState === 'failed' ? s.scanState : 'pending'}`}>{t(scanText[s.scanState] ?? s.scanState)}</span> : '—'}
-                      {s.rejectReason && <div className="muted" style={{ color: 'var(--red)' }}>{t(reasonText[s.rejectReason] ?? s.rejectReason)}</div>}
+                      {s.scanState ? <span className={`status ${s.scanState === 'clean' ? 'clean' : s.scanState === 'rejected' || s.scanState === 'failed' ? s.scanState : 'pending'}`}>{scanText[s.scanState] ?? s.scanState}</span> : '—'}
+                      {s.rejectReason && <div className="muted" style={{ color: 'var(--red)' }}>{reasonText[s.rejectReason] ?? s.rejectReason}</div>}
                     </td>
                   </tr>
                 );
@@ -124,7 +125,7 @@ export function ScanCenter({
                 {quarantine.map((q) => (
                   <tr key={q.versionId}>
                     <td>{q.fileName}</td>
-                    <td>{bytes(q.sizeBytes, locale)}</td>
+                    <td>{bytes(q.sizeBytes)}</td>
                     <td><span className={`status ${q.scanState === 'rejected' || q.scanState === 'failed' ? q.scanState : 'pending'}`}>{scanText[q.scanState] ?? q.scanState}</span></td>
                     <td>{q.rejectReason ? (reasonText[q.rejectReason] ?? q.rejectReason) : '—'}</td>
                   </tr>

@@ -2,15 +2,16 @@
 import { useLocale } from '@/components/locale-provider';
 import { translate } from '@/lib/i18n';
 
+
 import { useState } from 'react';
 
 export type IssuedPassword = { title: string; rows: { label: string; password: string }[] };
 
 // Shows temporary passwords once. Replaces window.alert: the text can be selected or copied, a CSV can be saved,
 // and the warning stays on screen until the manager closes the dialog.
-export function IssuedPasswordDialog({
+export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; onClose: () => void }) {
   const { locale } = useLocale();
-  const t = (value: string) => translate(value, locale); data, onClose }: { data: IssuedPassword; onClose: () => void }) {
+  const t = (value: string) => translate(value, locale);
   const [copied, setCopied] = useState(false);
   const plain = data.rows.map((r) => `${r.label}\t${r.password}`).join('\n');
 
