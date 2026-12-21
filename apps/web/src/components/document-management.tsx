@@ -25,7 +25,10 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [reviews, setReviews] = useState<Review[]>([]);
   const [inbox, setInbox] = useState<Review[]>([]);
   const [comments, setComments] = useState<{id:string;authorId:string;body:string;createdAt:number}[]>([]);
-  const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);\n  const [query, setQuery] = useState('');\n  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);\n  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
