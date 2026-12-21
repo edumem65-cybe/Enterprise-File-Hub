@@ -9,6 +9,32 @@ import type { Scanner } from '../scan/clamd.ts';
 
 const SCAN_LEASE_MS = 10 * 60_000; // a claimed job reappears after this if the worker dies
 
+async function suggestDocumentType(app:App,fileId:string,versionId:string,extractedText:string):Promise<void>{
+  const {documentAiApiUrl,documentAiApiKey,documentAiModel}=app.config;
+  if(!documentAiApiUrl||!documentAiApiKey||!documentAiModel)return;
+  const file=await app.deps.repo.getFile(fileId);const owner=file?await app.deps.repo.getUser(file.ownerId):undefined;
+  if(!file||!owner||file.currentVersionId!==versionId)return;
+  const types=await app.deps.repo.listDocumentTypes(owner.orgUnitId??null);if(!types.length)return;
+  const catalog=types.map(t=>({id:t.id,code:t.code,name:t.name}));
+  const response=await fetch(documentAiApiUrl,{
+    method:'POST',headers:{Authorization:`Bearer ${documentAiApiKey}`,'Content-Type':'application/json'},
+    signal:AbortSignal.timeout(20_000),
+    body:JSON.stringify({model:documentAiModel,temperature:0,response_format:{type:'json_object'},messages:[
+      {role:'system',content:'Classify this enterprise document using only one of the supplied document types. Return JSON only: {"typeId":"<id or null>","confidence":0.0,"explanation":"short reason"}. Never invent an id.'},
+      {role:'user',content:JSON.stringify({documentName:file.name,availableTypes:catalog,extractedText:extractedText.slice(0,12_000)})},
+    ]}),
+  });
+  if(!response.ok)throw new Error(`document AI provider returned HTTP ${response.status}`);
+  const payload=await response.json() as {choices?:{message?:{content?:string}}[]};
+  let raw=payload.choices?.[0]?.message?.content??'';
+  raw=raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+  const result=JSON.parse(raw) as {typeId?:unknown;confidence?:unknown;explanation?:unknown};
+  if(typeof result.typeId!=='string'||!types.some(t=>t.id===result.typeId))return;
+  const confidence=Number(result.confidence);if(!Number.isFinite(confidence)||confidence<0.5||confidence>1)return;
+  await app.deps.repo.saveDocumentAISuggestion({fileId,versionId,suggestedTypeId:result.typeId,confidence,
+    explanation:typeof result.explanation==='string'?result.explanation.slice(0,1000):'',model:documentAiModel,createdAt:app.deps.now()});
+}
+
 // Background loops of the file-store role. Each loop skips a tick while its previous run is still going.
 export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
   const { deps, storage } = app;
@@ -68,6 +94,7 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
         const extracted = await response.text();
         if (Buffer.byteLength(extracted, 'utf8') > 10 * 1024 * 1024) throw new Error('extracted text exceeds 10 MiB');
         await deps.repo.completeDocumentExtractionJob(job.id, extracted, extracted.trim() ? 'ready' : 'unsupported', extracted.trim() ? null : 'no text extracted', deps.now());
+        if(extracted.trim()&&app.config.documentAiApiUrl){try{await suggestDocumentType(app,job.fileId,job.versionId,extracted);}catch(error){app.log(`document AI suggestion ${job.versionId} failed: ${error instanceof Error?error.message:'unknown error'}`);}}
       } catch (error) {
         await deps.repo.completeDocumentExtractionJob(job.id, '', 'failed', error instanceof Error ? error.message.slice(0, 1000) : 'extraction failed', deps.now());
         app.log(`document extraction ${job.versionId} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
