@@ -270,6 +270,10 @@ export class MemoryRepo implements Repo {
   async listTrash(ownerIds:string[]|null):Promise<TrashItem[]>{
     return [...this.files.values()].filter(f=>f.status==='trashed'&&(ownerIds===null||ownerIds.includes(f.ownerId))).map(f=>({fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(f.id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===f.id).reduce((n,v)=>n+v.sizeBytes,0n)}));
   }
+  async getTrashItem(id:string):Promise<TrashItem|undefined>{
+    const f=this.files.get(id);if(!f||f.status!=='trashed')return undefined;
+    return {fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===id).reduce((n,v)=>n+v.sizeBytes,0n)};
+  }
   async purgeFile(id:string,allowAdminOnly=false):Promise<{blobKeys:string[]}> {
     const f=this.files.get(id);if(!f)return {blobKeys:[]};
     const g=await this.getFileGovernance(id);if(g?.legalHold|| (g?.permanentDeleteAdminOnly&&!allowAdminOnly))throw new Error('retention prevents purge');
