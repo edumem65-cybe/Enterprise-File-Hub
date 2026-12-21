@@ -35,6 +35,8 @@ import type {
   DocumentReviewStepRecord,
   DocumentWorkflowEventRecord,
   DocumentCommentRecord,
+  DocumentSearchResult,
+  SavedSearchRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -864,6 +866,45 @@ export class PostgresRepo implements Repo {
   async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{
     await this.db().query(`INSERT INTO document_workflow_events(review_id,actor_id,action,from_status,to_status,comment,occurred_at)
       VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0))`,[e.reviewId,e.actorId,e.action,e.fromStatus,e.toStatus,e.comment,e.occurredAt]);
+  }
+  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number},limit:number):Promise<DocumentSearchResult[]>{
+    const q=query.trim();
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at,
+      dt.name AS document_type_name,f.document_number,f.document_status,f.valid_until,
+      CASE WHEN $1='' THEN '' WHEN si.extracted_text IS NOT NULL AND si.extraction_status='ready'
+        THEN ts_headline('simple',si.extracted_text,plainto_tsquery('simple',$1),'MaxWords=28,MinWords=8,ShortWord=3')
+        ELSE '' END AS snippet,
+      COALESCE((SELECT array_agg(t.name ORDER BY t.normalized_name) FROM file_document_tags ft JOIN document_tags t ON t.id=ft.tag_id WHERE ft.file_id=f.id),'{}') AS tag_names
+      FROM files f JOIN users u ON u.id=f.owner_id LEFT JOIN file_versions v ON v.id=f.current_version_id
+      LEFT JOIN document_types dt ON dt.id=f.document_type_id
+      LEFT JOIN document_search_index si ON si.file_id=f.id AND si.version_id=f.current_version_id
+      WHERE f.status='active' AND ($2::uuid[] IS NULL OR f.owner_id=ANY($2::uuid[]))
+        AND ($1='' OR f.display_name ILIKE '%'||$1||'%' OR f.document_metadata::text ILIKE '%'||$1||'%' OR (si.search_vector @@ plainto_tsquery('simple',$1)))
+        AND ($3::uuid IS NULL OR f.document_type_id=$3)
+        AND ($4::text IS NULL OR f.document_status=$4)
+        AND ($5::uuid IS NULL OR EXISTS(SELECT 1 FROM file_document_tags ft WHERE ft.file_id=f.id AND ft.tag_id=$5))
+        AND ($6::uuid IS NULL OR f.owner_id=$6)
+        AND ($7::uuid IS NULL OR u.org_unit_id=$7)
+        AND ($8::bigint IS NULL OR f.created_at>=to_timestamp($8::bigint/1000.0))
+        AND ($9::bigint IS NULL OR f.created_at<=to_timestamp($9::bigint/1000.0))
+      ORDER BY f.updated_at DESC LIMIT $10`,
+      [q,ownerIds,filters.typeId??null,filters.status??null,filters.tagId??null,filters.ownerId??null,filters.orgUnitId??null,filters.from??null,filters.to??null,limit]);
+    return r.rows.map(x=>({file:{id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],
+      currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,
+      versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number},documentTypeName:(x.document_type_name as string|null)??null,
+      documentNumber:(x.document_number as string|null)??null,documentStatus:str(x.document_status),validUntil:ms(x.valid_until),snippet:str(x.snippet),
+      tagNames:(x.tag_names as string[])??[]}));
+  }
+  async saveSearch(s:SavedSearchRecord):Promise<void>{
+    await this.db().query(`INSERT INTO saved_searches(id,owner_id,name,query_spec,is_shared,created_at,updated_at)
+      VALUES($1,$2,$3,$4::jsonb,$5,to_timestamp($6::bigint/1000.0),to_timestamp($7::bigint/1000.0))
+      ON CONFLICT(owner_id,name) DO UPDATE SET query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
+      [s.id,s.ownerId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
+  }
+  async listSavedSearches(ownerId:string):Promise<SavedSearchRecord[]>{
+    const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR is_shared=true ORDER BY updated_at DESC',[ownerId]);
+    return r.rows.map(x=>({id:str(x.id),ownerId:str(x.owner_id),name:str(x.name),querySpec:(x.query_spec as Record<string,unknown>)??{},isShared:Boolean(x.is_shared),createdAt:ms(x.created_at) as number,updatedAt:ms(x.updated_at) as number}));
   }
   async listDocumentExpiry(before:number,after:number,limit:number){
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
