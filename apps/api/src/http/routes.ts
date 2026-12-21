@@ -571,9 +571,11 @@ export function registerRoutes(r: Router): void {
     const parseDate=(v:string|null)=>{if(!v)return undefined;const n=Date.parse(v);return Number.isFinite(n)?n:undefined;};
     const from=parseDate(ctx.url.searchParams.get('from'));const to=parseDate(ctx.url.searchParams.get('to'));
     if(from!==undefined&&to!==undefined&&from>to)return sendError(ctx.res,400,'invalid_date_range');
+    const metadataKey=ctx.url.searchParams.get('metadataKey')??undefined;const metadataValue=ctx.url.searchParams.get('metadataValue')??undefined;
+    if((metadataKey&&!/^[a-z][a-z0-9_]{1,62}$/.test(metadataKey))||(metadataValue!==undefined&&metadataValue.length>500)||(metadataKey&&!metadataValue))return sendError(ctx.res,400,'invalid_metadata_filter');
     const filters={typeId:ctx.url.searchParams.get('typeId')??undefined,status:ctx.url.searchParams.get('status')??undefined,
       tagId:ctx.url.searchParams.get('tagId')??undefined,ownerId:ctx.url.searchParams.get('ownerId')??undefined,
-      orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined,from,to};
+      orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined,from,to,metadataKey,metadataValue};
     const baseOwners=await files.scopeOwnerIds(ctx.app.deps,actor);const sharedOwners=await ctx.app.deps.repo.listSharedFiles(actor.id);const searchOwners=baseOwners===null?null:[...new Set([...baseOwners,...sharedOwners.map(x=>x.ownerId)])];
     const rows=await ctx.app.deps.repo.searchDocuments(searchOwners,q,filters,Math.max(1,Math.min(100,Number(ctx.url.searchParams.get('limit')??50)||50)));
     const visible=[];
@@ -585,7 +587,7 @@ export function registerRoutes(r: Router): void {
     const actor=me(ctx);const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();
     if(name.length<1||name.length>120||!body.querySpec||typeof body.querySpec!=='object'||Array.isArray(body.querySpec))return sendError(ctx.res,400,'invalid_saved_search');
     const spec=body.querySpec as Record<string,unknown>;
-    const allowed=['q','typeId','status','tagId','ownerId','orgUnitId','from','to'];if(Object.keys(spec).some(k=>!allowed.includes(k)))return sendError(ctx.res,400,'invalid_saved_search_filter');
+    const allowed=['q','typeId','status','tagId','ownerId','orgUnitId','from','to','metadataKey','metadataValue'];if(Object.keys(spec).some(k=>!allowed.includes(k)))return sendError(ctx.res,400,'invalid_saved_search_filter');
     const shared=body.isShared===true;if(shared&&actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const now=ctx.app.deps.now();const record={id:ctx.app.deps.newId(),ownerId:actor.id,orgUnitId:actor.orgUnitId??null,name,querySpec:spec,isShared:shared,createdAt:now,updatedAt:now};
     await ctx.app.deps.repo.saveSearch(record);sendJson(ctx.res,201,record);
