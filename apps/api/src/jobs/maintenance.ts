@@ -80,6 +80,11 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
     for (const s of await deps.repo.listCompleteUploads(20)) await finalizeCompleted(app, s.id); // uploads whose finalize was interrupted
   });
 
+  every('document-expiry', 3_600_000, async () => {
+    const now=deps.now();const expired=await deps.repo.expireDocuments(now);
+    if(expired>0)await deps.repo.audit({at:now,actorId:null,action:'document.expiry.auto_expired',resourceType:'document',outcome:'success',metadata:{count:expired}});
+  });
+
   every('document-expiry-reminders', 3_600_000, async () => {
     const { mailApiUrl, mailApiKey, mailFrom, publicAppUrl } = app.config;
     if (!mailApiUrl || !mailApiKey || !mailFrom || !publicAppUrl) return; // keep durable reminders queued until email is configured
