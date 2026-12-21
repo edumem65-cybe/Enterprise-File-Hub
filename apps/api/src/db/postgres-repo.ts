@@ -438,12 +438,13 @@ export class PostgresRepo implements Repo {
   async listManagedUserIds(managerId:string):Promise<string[]>{
     const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
   }
-  async listGroups(orgUnit:string):Promise<GroupRecord[]>{
-    const r=await this.db().query('SELECT g.id,g.name,ou.name AS org_unit FROM groups g JOIN org_units ou ON ou.id=g.org_unit_id WHERE ou.name=$1 AND g.source=\'local\' ORDER BY g.name',[orgUnit]);
-    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnit:str(x.org_unit)}));
+  async listGroups(orgUnitId:string):Promise<GroupRecord[]>{
+    const r=await this.db().query("SELECT g.id,g.name,ou.name AS org_unit,g.org_unit_id FROM groups g JOIN org_units ou ON ou.id=g.org_unit_id WHERE g.org_unit_id=$1 AND g.source='local' ORDER BY g.name",[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnit:str(x.org_unit),orgUnitId:str(x.org_unit_id)}));
   }
   async insertGroup(group:GroupRecord):Promise<void>{
-    await this.db().query('INSERT INTO groups(id,org_unit_id,name,source) SELECT $1,id,$2,\'local\' FROM org_units WHERE name=$3',[group.id,group.name,group.orgUnit]);
+    if (!group.orgUnitId) throw new Error('group organization unit id is required');
+    await this.db().query("INSERT INTO groups(id,org_unit_id,name,source) VALUES($1,$2,$3,'local')",[group.id,group.orgUnitId,group.name]);
   }
   async listGroupMemberIds(groupId:string):Promise<string[]>{
     const r=await this.db().query('SELECT user_id FROM group_members WHERE group_id=$1 ORDER BY user_id',[groupId]);return r.rows.map(x=>str(x.user_id));
