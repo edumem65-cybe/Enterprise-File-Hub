@@ -271,7 +271,7 @@ export async function listCustomRoleProfiles(deps: Deps, actorId: string): Promi
 }
 
 export async function createCustomRoleProfile(
-  deps: Deps, actorId: string, name: string, baseRole: string, permissions: string[],
+  deps: Deps, actorId: string, name: string, baseRole: string, permissions: string[], denyPermissions: string[] = [],
 ): Promise<Result<{ roleId: string }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
@@ -282,12 +282,14 @@ export async function createCustomRoleProfile(
   if (baseRole !== 'user' && baseRole !== 'region_manager') return fail('invalid_base_role');
   if (actor.role === 'region_manager' && baseRole !== 'user') return fail('forbidden');
   const perms = [...new Set(permissions)] as ContentPermission[];
-  if (perms.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p))) return fail('invalid_permissions');
+  const denies = [...new Set(denyPermissions)] as ContentPermission[];
+  if (perms.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p)) || denies.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p))) return fail('invalid_permissions');
+  if (perms.some((p) => denies.includes(p))) return fail('conflicting_permissions');
   const existing = await deps.repo.listCustomRoles(orgUnitId);
   if (existing.some((r) => r.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
-  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId, baseRole, permissions: perms };
+  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId, baseRole, permissions: perms, denyPermissions: denies };
   await deps.repo.insertCustomRole(role, actorId);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'role.custom.create', resourceType: 'custom_role', resourceId: role.id, outcome: 'success', metadata: { name: clean, baseRole, permissions: perms.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'role.custom.create', resourceType: 'custom_role', resourceId: role.id, outcome: 'success', metadata: { name: clean, baseRole, permissions: perms.join(','), denyPermissions: denies.join(',') } });
   return { ok: true, value: { roleId: role.id } };
 }
 

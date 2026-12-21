@@ -13,6 +13,7 @@ export interface UserRecord extends UserRef {
   orgUnitId?: string;
   customRoleId?: string | null;
   customRoleName?: string | null;
+  customDenyPermissions?: ContentPermission[];
   quotaBytes: bigint | null;
   maxFiles: number | null;
   passwordHash: string | null;
@@ -101,6 +102,19 @@ export interface SessionRecord {
   lastSeenAt: number;
   expiresAt: number;
   revokedAt: number | null;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  deviceLabel?: string | null;
+}
+
+export interface PasswordResetRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: number;
+  consumedAt: number | null;
+  requestedIp: string | null;
+  createdAt: number;
 }
 
 export interface OrgUnitRecord {
@@ -109,7 +123,7 @@ export interface OrgUnitRecord {
   parentId?: string | null;
 }
 
-export interface CustomRoleRecord { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: ContentPermission[]; }
+export interface CustomRoleRecord { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: ContentPermission[]; denyPermissions?: ContentPermission[]; }
 
 export interface GroupRecord {
   id: string;
@@ -291,6 +305,9 @@ export interface Repo {
   touchSession(id: string, at: number): Promise<void>;
   revokeSession(id: string, at: number): Promise<void>;
   revokeUserSessions(userId: string, exceptSessionId: string | null, at: number): Promise<void>;
+  insertPasswordResetToken(token: PasswordResetRecord): Promise<void>;
+  getPasswordResetToken(tokenHash: string, now: number): Promise<PasswordResetRecord | undefined>;
+  consumePasswordResetToken(tokenHash: string, now: number): Promise<string | undefined>;
 
   // users, organisation, quota profiles
   listUsers(scope: UserScope, q: string | undefined, limit: number, offset: number): Promise<UserRecord[]>;

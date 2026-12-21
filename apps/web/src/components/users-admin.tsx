@@ -19,8 +19,8 @@ export type AdminUser = {
 };
 type OrgUnit = { id: string; name: string; parentId?: string | null };
 type OrgGroup = { id: string; name: string; orgUnit: string; memberIds: string[] };
-type UserSession = { id: string; createdAt: number; lastSeenAt: number; expiresAt: number; revokedAt: number | null };
-type CustomRole = { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: string[] };
+type UserSession = { id: string; createdAt: number; lastSeenAt: number; expiresAt: number; revokedAt: number | null; ipAddress?: string | null; userAgent?: string | null; deviceLabel?: string | null };
+type CustomRole = { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: string[]; denyPermissions?: string[] };
 type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -530,8 +530,8 @@ function SessionsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: (
     <Modal title={t("نشست‌های کاربر")} onClose={onClose}>
       <p className="muted">{user.firstName} {user.lastName} — {user.email}</p>
       {error && <div className="notice error">{error}</div>}
-      {loading ? <div className="muted">{t("در حال بارگذاری…")}</div> : <div className="table-wrap"><table><thead><tr><th>{t("ایجاد")}</th><th>{t("آخرین فعالیت")}</th><th>{t("انقضا")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead><tbody>
-        {sessions.map((session) => <tr key={session.id}><td>{fmt(session.createdAt)}</td><td>{fmt(session.lastSeenAt)}</td><td>{fmt(session.expiresAt)}</td><td>{session.revokedAt === null ? t("فعال") : t("خاتمه‌یافته")}</td><td>{session.revokedAt === null ? <button className="btn small danger" disabled={busyId === session.id} onClick={() => void revoke(session)}>{t("خاتمه نشست")}</button> : '—'}</td></tr>)}
+      {loading ? <div className="muted">{t("در حال بارگذاری…")}</div> : <div className="table-wrap"><table><thead><tr><th>{t("دستگاه")}</th><th>{t("IP")}</th><th>{t("مرورگر / سیستم")}</th><th>{t("ایجاد")}</th><th>{t("آخرین فعالیت")}</th><th>{t("انقضا")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead><tbody>
+        {sessions.map((session) => <tr key={session.id}><td>{session.deviceLabel ?? '—'}</td><td dir="ltr">{session.ipAddress ?? '—'}</td><td dir="ltr" style={{ maxWidth: 220, overflowWrap: 'anywhere' }}>{session.userAgent ?? '—'}</td><td>{fmt(session.createdAt)}</td><td>{fmt(session.lastSeenAt)}</td><td>{fmt(session.expiresAt)}</td><td>{session.revokedAt === null ? t("فعال") : t("خاتمه‌یافته")}</td><td>{session.revokedAt === null ? <button className="btn small danger" disabled={busyId === session.id} onClick={() => void revoke(session)}>{t("خاتمه نشست")}</button> : '—'}</td></tr>)}
       </tbody></table>{!sessions.length && <div className="empty">{t("نشستی ثبت نشده است.")}</div>}</div>}
       <div className="modal-actions"><button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button><button className="btn" onClick={onClose}>{t("بستن")}</button></div>
     </Modal>
@@ -545,6 +545,7 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
   const [name, setName] = useState('');
   const [baseRole, setBaseRole] = useState<'user' | 'region_manager'>('user');
   const [permissions, setPermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
+  const [denyPermissions, setDenyPermissions] = useState<string[]>([]);
   const [targetId, setTargetId] = useState(users[0]?.id ?? '');
   const [roleId, setRoleId] = useState('');
   const [error, setError] = useState('');
@@ -553,7 +554,7 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
   const create = async (e: React.FormEvent) => {
     e.preventDefault(); setWorking(true); setError('');
     try {
-      await api('/api/v1/custom-roles', { method: 'POST', body: json({ name, baseRole, permissions }) });
+      await api('/api/v1/custom-roles', { method: 'POST', body: json({ name, baseRole, permissions, denyPermissions }) });
       onDone();
     } catch (e) { setError(msg(e)); }
     finally { setWorking(false); }
@@ -566,23 +567,24 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
     } catch (e) { setError(msg(e)); }
     finally { setWorking(false); }
   };
-  const toggle = (permission: string) => setPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]);
+  const toggle = (permission: string) => { setPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]); setDenyPermissions((old) => old.filter((p) => p !== permission)); };
+  const toggleDeny = (permission: string) => { setDenyPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]); setPermissions((old) => old.filter((p) => p !== permission)); };
   return (
     <Modal title={t("نقش‌ها و مجوزهای سفارشی")} onClose={onClose}>
-      <div className="notice">{t("مجوزهای این پروفایل به مجوزهای پایه نقش اضافه می‌شوند؛ محدودیت‌های سلسله‌مراتب سازمانی همچنان برقرار است.")}</div>
+      <div className="notice">{t("مجوزهای افزایشی به نقش پایه اضافه می‌شوند؛ مجوزهای منع‌کننده بر مجوزهای مدیریتی، اشتراک و ACL مقدم‌اند. مالک فایل و مدیر ارشد مستثنا هستند.")}</div>
       {error && <div className="notice error">{error}</div>}
       <form onSubmit={create}>
         <h4>{t("تعریف پروفایل جدید")}</h4>
         <label className="field">{t("نام نقش")}<input className="input" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option>{allowManagerRole && <option value="region_manager">{t("مدیر منطقه")}</option>}</select></label>
-        <div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div>
+        <h5>{t("مجوزهای افزایشی")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div><h5>{t("مجوزهای منع‌کننده")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={denyPermissions.includes(p)} onChange={() => toggleDeny(p)} /> {p}</label>)}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !name.trim()}>{t("ایجاد پروفایل")}</button></div>
       </form>
       <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} />
       <form onSubmit={assign}>
         <h4>{t("اختصاص نقش به کاربر")}</h4>
         <label className="field">{t("کاربر")}<select className="input" value={targetId} onChange={(e) => { setTargetId(e.target.value); setRoleId(''); }} required>{users.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName} — {roleNames[u.role]}</option>)}</select></label>
-        <label className="field">{t("پروفایل نقش")}<select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">{t("بدون نقش سفارشی")}</option>{compatible.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.permissions.join(', ')}</option>)}</select></label>
+        <label className="field">{t("پروفایل نقش")}<select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">{t("بدون نقش سفارشی")}</option>{compatible.map((r) => <option key={r.id} value={r.id}>{r.name} · +{r.permissions.join(', ')} · −{(r.denyPermissions ?? []).join(', ')}</option>)}</select></label>
         <div className="muted">{t("نقش‌های سفارشی فقط به کاربران با نقش پایه سازگار و در همان واحد سازمانی اختصاص داده می‌شوند.")}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !targetId}>{t("ذخیره تخصیص")}</button><button type="button" className="btn" onClick={onClose}>{t("بستن")}</button></div>
       </form>

@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -18,6 +18,7 @@ export class MemoryRepo implements Repo {
   alerts: AlertEvent[] = [];
   scanQueue: ScanJob[] = [];
   sessions = new Map<string, SessionRecord>();
+  passwordResetTokens = new Map<string, PasswordResetRecord>();
   orgUnits = new Map<string, OrgUnitRecord>();
   groups = new Map<string, GroupRecord>();
   customRoles = new Map<string, CustomRoleRecord>();
@@ -185,6 +186,17 @@ export class MemoryRepo implements Repo {
   async revokeUserSessions(userId:string,exceptSessionId:string|null,at:number):Promise<void>{
     for(const [id,s] of this.sessions)if(s.userId===userId&&id!==exceptSessionId&&s.revokedAt===null)this.sessions.set(id,{...s,revokedAt:at});
   }
+  async insertPasswordResetToken(token:PasswordResetRecord):Promise<void>{
+    for(const [id,old] of this.passwordResetTokens)if(old.userId===token.userId&&old.consumedAt===null)this.passwordResetTokens.set(id,{...old,consumedAt:token.createdAt});
+    this.passwordResetTokens.set(token.id,token);
+  }
+  async getPasswordResetToken(tokenHash:string,now:number):Promise<PasswordResetRecord|undefined>{return [...this.passwordResetTokens.values()].find(t=>t.tokenHash===tokenHash&&t.consumedAt===null&&t.expiresAt>now);}
+  async consumePasswordResetToken(tokenHash:string,now:number):Promise<string|undefined>{
+    const found=[...this.passwordResetTokens.values()].find(t=>t.tokenHash===tokenHash&&t.consumedAt===null&&t.expiresAt>now);
+    if(!found)return undefined;
+    this.passwordResetTokens.set(found.id,{...found,consumedAt:now});
+    return found.userId;
+  }
 
   // ---- users, organisation and quota profiles
   async listUsers(scope:UserScope,q:string|undefined,limit:number,offset:number):Promise<UserRecord[]>{
@@ -200,7 +212,7 @@ export class MemoryRepo implements Repo {
   async assignCustomRole(userId:string,roleId:string|null,_assignedBy:string):Promise<void>{
     const user=this.users.get(userId);if(!user)return;
     const role=roleId===null?undefined:this.customRoles.get(roleId);
-    this.users.set(userId,{...user,customRoleId:role?.id??null,customRoleName:role?.name??null,customPermissions:role?.permissions??[]});
+    this.users.set(userId,{...user,customRoleId:role?.id??null,customRoleName:role?.name??null,customPermissions:role?.permissions??[],customDenyPermissions:role?.denyPermissions??[]});
   }
   async listGroups(orgUnitId:string):Promise<GroupRecord[]>{return [...this.groups.values()].filter(g=>(g.orgUnitId??g.orgUnit)===orgUnitId);}
   async insertGroup(group:GroupRecord):Promise<void>{this.groups.set(group.id,group);}

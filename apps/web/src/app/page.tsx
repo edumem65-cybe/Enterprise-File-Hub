@@ -435,6 +435,7 @@ export default function Home() {
     <label className="field">{t('ایمیل سازمانی')}<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
     <label className="field">{t('گذرواژه')}<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     <button className="btn primary" disabled={loginBusy}>{t(loginBusy ? 'در حال ورود…' : 'ورود امن')}</button>
+    <div style={{ textAlign: 'center', marginTop: 12 }}><a className="muted" href="/forgot-password">گذرواژه را فراموش کرده‌اید؟</a></div>
     <div className="login-foot">{t('ارتباط امن · کنترل دسترسی سازمانی · ثبت رویدادها')}</div>
   </form></main>;
 
@@ -577,18 +578,29 @@ function AccessRequestsPanel({ actor }: { actor: { id: string; role: string } })
   const t = (value: string) => translate(value, locale);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [fileId, setFileId] = useState('');
+  const [fileOptions, setFileOptions] = useState<FileItem[]>([]);
   const [reason, setReason] = useState('');
   const [permissions, setPermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState('');
   const load = async () => { setRequests(await api<AccessRequest[]>('/api/v1/access-requests')); };
-  useEffect(() => { void load().catch((e) => setError(e instanceof Error ? e.message : 'error')); }, []);
+  const loadTargets = async () => {
+    const results = await Promise.all([
+      api<FileItem[]>('/api/v1/shared-files'), api<FileItem[]>('/api/v1/recent'), api<FileItem[]>('/api/v1/favorites'),
+    ]);
+    const unique = new Map<string, FileItem>();
+    for (const item of results.flat()) unique.set(item.id, item);
+    const options = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    setFileOptions(options);
+    setFileId((current) => current && options.some((x) => x.id === current) ? current : options[0]?.id ?? '');
+  };
+  useEffect(() => { void Promise.all([load(), loadTargets()]).catch((e) => setError(e instanceof Error ? e.message : 'error')); }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setWorking(true); setError(''); setNotice('');
     try {
       await api(`/api/v1/files/${encodeURIComponent(fileId.trim())}/access-requests`, { method: 'POST', body: json({ reason, permissions }) });
-      setFileId(''); setReason(''); setNotice(t("درخواست دسترسی برای بررسی ارسال شد.")); await load();
+      setReason(''); setNotice(t("درخواست دسترسی برای بررسی ارسال شد.")); await Promise.all([load(), loadTargets()]);
     } catch (e) { setError(e instanceof Error ? e.message : 'error'); }
     finally { setWorking(false); }
   };
@@ -610,11 +622,11 @@ function AccessRequestsPanel({ actor }: { actor: { id: string; role: string } })
       {notice && <div className="notice success">{notice}</div>}
       <form onSubmit={submit} style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
         <div className="form-grid">
-          <label className="field">{t("شناسه فایل")}<input className="input" required value={fileId} onChange={(e) => setFileId(e.target.value)} placeholder="UUID" dir="ltr" /></label>
+          <label className="field">{t("انتخاب فایل")}<select className="input" required value={fileId} onChange={(e) => setFileId(e.target.value)}><option value="">{t("انتخاب فایل برای درخواست مجوز بیشتر")}</option>{fileOptions.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</select></label>
           <label className="field">{t("دلیل درخواست")}<input className="input" required minLength={5} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         </div>
         <div className="toolbar" style={{ margin: '10px 0' }}>{['VIEW', 'DOWNLOAD'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={(e) => setPermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div>
-        <button className="btn primary" disabled={working || !fileId.trim() || reason.trim().length < 5 || !permissions.length}>{t("ارسال درخواست")}</button>
+        <button className="btn primary" disabled={working || !fileId.trim() || reason.trim().length < 5 || !permissions.length}>{t("ارسال درخواست")}</button>{!fileOptions.length && <div className="muted">{t("برای درخواست مجوز بیشتر، ابتدا فایلی را از بخش اشتراک‌گذاری‌شده باز کنید؛ شناسه فایل دیگر لازم نیست وارد شود.")}</div>}
       </form>
       <div style={{ padding: 16 }}>
         <h4>{t("درخواست‌های دریافتی برای بررسی")}</h4>

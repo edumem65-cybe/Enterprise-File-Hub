@@ -51,7 +51,7 @@ const str = (v: unknown): string => v as string;
 const USER_SELECT = `
   SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, u.org_unit_id, ou.name AS org_unit,
          u.quota_bytes, u.max_files, u.password_hash, u.must_change_password, u.failed_login_count,
-         cr.id AS custom_role_id, cr.name AS custom_role_name, cr.permissions AS custom_permissions,
+         cr.id AS custom_role_id, cr.name AS custom_role_name, cr.permissions AS custom_permissions, cr.deny_permissions AS custom_deny_permissions,
          u.locked_until, u.account_expires_at
     FROM users u JOIN org_units ou ON ou.id = u.org_unit_id
     LEFT JOIN user_custom_roles ucr ON ucr.user_id = u.id
@@ -71,6 +71,7 @@ function toUser(r: Record<string, unknown>): UserRecord {
     customRoleId: (r.custom_role_id as string | null) ?? null,
     customRoleName: (r.custom_role_name as string | null) ?? null,
     customPermissions: (r.custom_permissions as ContentPermission[] | null) ?? [],
+    customDenyPermissions: (r.custom_deny_permissions as ContentPermission[] | null) ?? [],
     quotaBytes: r.quota_bytes === null ? null : big(r.quota_bytes),
     maxFiles: r.max_files === null ? null : Number(r.max_files),
     passwordHash: (r.password_hash as string | null) ?? null,
@@ -400,27 +401,45 @@ export class PostgresRepo implements Repo {
   // ---- sessions
   async createSession(s: SessionRecord): Promise<void> {
     await this.db().query(
-      `INSERT INTO sessions (id,user_id,token_hash,csrf_secret,created_at,last_seen_at,expires_at,revoked_at)
+      `INSERT INTO sessions (id,user_id,token_hash,csrf_secret,created_at,last_seen_at,expires_at,revoked_at,ip,user_agent,device_label)
        VALUES ($1,$2,$3,$4,to_timestamp($5::bigint/1000.0),to_timestamp($6::bigint/1000.0),to_timestamp($7::bigint/1000.0),
-               CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END)`,
-      [s.id,s.userId,s.tokenHash,s.csrfSecret,s.createdAt,s.lastSeenAt,s.expiresAt,s.revokedAt],
+               CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END,$9,$10,$11)`,
+      [s.id,s.userId,s.tokenHash,s.csrfSecret,s.createdAt,s.lastSeenAt,s.expiresAt,s.revokedAt,s.ipAddress ?? null,s.userAgent ?? null,s.deviceLabel ?? null],
     );
   }
   async getSessionByTokenHash(hash: string): Promise<SessionRecord | undefined> {
     const r=await this.db().query('SELECT * FROM sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()', [hash]);
     const x=r.rows[0]; if(!x) return undefined;
     return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
-      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),ipAddress:(x.ip as string|null)??null,userAgent:(x.user_agent as string|null)??null,deviceLabel:(x.device_label as string|null)??null};
   }
   async getSession(id:string):Promise<SessionRecord|undefined>{
     const r=await this.db().query('SELECT * FROM sessions WHERE id=$1',[id]);const x=r.rows[0];if(!x)return undefined;
     return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
-      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),ipAddress:(x.ip as string|null)??null,userAgent:(x.user_agent as string|null)??null,deviceLabel:(x.device_label as string|null)??null};
   }
   async listSessions(userId:string):Promise<SessionRecord[]>{
     const r=await this.db().query('SELECT * FROM sessions WHERE user_id=$1 ORDER BY created_at DESC',[userId]);
     return r.rows.map(x=>({id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
-      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)}));
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),ipAddress:(x.ip as string|null)??null,userAgent:(x.user_agent as string|null)??null,deviceLabel:(x.device_label as string|null)??null}));
+  }
+  async insertPasswordResetToken(token: import('../app/ports.ts').PasswordResetRecord): Promise<void> {
+    await this.transaction(async () => {
+      await this.db().query("UPDATE password_reset_tokens SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL", [token.userId]);
+      await this.db().query(`INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at,consumed_at,requested_ip,created_at)
+        VALUES($1,$2,$3,to_timestamp($4::bigint/1000.0),NULL,$5,to_timestamp($6::bigint/1000.0))`,
+        [token.id,token.userId,token.tokenHash,token.expiresAt,token.requestedIp,token.createdAt]);
+    });
+  }
+  async getPasswordResetToken(tokenHash: string, now: number): Promise<import('../app/ports.ts').PasswordResetRecord | undefined> {
+    const r=await this.db().query('SELECT id,user_id,token_hash,expires_at,consumed_at,requested_ip,created_at FROM password_reset_tokens WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>to_timestamp($2::bigint/1000.0)',[tokenHash,now]);
+    const x=r.rows[0]; if(!x)return undefined;
+    return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),expiresAt:ms(x.expires_at) as number,consumedAt:ms(x.consumed_at),requestedIp:(x.requested_ip as string|null)??null,createdAt:ms(x.created_at) as number};
+  }
+  async consumePasswordResetToken(tokenHash: string, now: number): Promise<string | undefined> {
+    const r=await this.db().query(`UPDATE password_reset_tokens SET consumed_at=to_timestamp($2::bigint/1000.0)
+      WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>to_timestamp($2::bigint/1000.0) RETURNING user_id`,[tokenHash,now]);
+    return r.rows[0] ? str(r.rows[0].user_id) : undefined;
   }
   async touchSession(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE sessions SET last_seen_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
@@ -447,11 +466,11 @@ export class PostgresRepo implements Repo {
     const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
   }
   async listCustomRoles(orgUnitId:string):Promise<CustomRoleRecord[]>{
-    const r=await this.db().query('SELECT id,name,org_unit_id,base_role,permissions FROM custom_roles WHERE org_unit_id=$1 ORDER BY name',[orgUnitId]);
-    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnitId:str(x.org_unit_id),baseRole:x.base_role as CustomRoleRecord['baseRole'],permissions:x.permissions as ContentPermission[]}));
+    const r=await this.db().query('SELECT id,name,org_unit_id,base_role,permissions,deny_permissions FROM custom_roles WHERE org_unit_id=$1 ORDER BY name',[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnitId:str(x.org_unit_id),baseRole:x.base_role as CustomRoleRecord['baseRole'],permissions:x.permissions as ContentPermission[],denyPermissions:(x.deny_permissions as ContentPermission[]|null)??[]}));
   }
   async insertCustomRole(role:CustomRoleRecord,createdBy:string):Promise<void>{
-    await this.db().query('INSERT INTO custom_roles(id,org_unit_id,name,base_role,permissions,created_by) VALUES($1,$2,$3,$4,$5,$6)',[role.id,role.orgUnitId,role.name,role.baseRole,role.permissions,createdBy]);
+    await this.db().query('INSERT INTO custom_roles(id,org_unit_id,name,base_role,permissions,deny_permissions,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',[role.id,role.orgUnitId,role.name,role.baseRole,role.permissions,role.denyPermissions ?? [],createdBy]);
   }
   async assignCustomRole(userId:string,roleId:string|null,assignedBy:string):Promise<void>{
     if(roleId===null){await this.db().query('DELETE FROM user_custom_roles WHERE user_id=$1',[userId]);return;}

@@ -89,13 +89,15 @@ export interface ContentAccessInput {
 
 export type AccessDecision =
   | { allowed: true; via: 'owner' | 'admin_scope' | 'custom_role' | 'acl' | 'share'; audit: boolean }
-  | { allowed: false; reason: 'actor_disabled' | 'no_grant' };
+  | { allowed: false; reason: 'actor_disabled' | 'no_grant' | 'custom_denied' };
 
 // Order (ADR-0006): owner -> manager scope -> folder ACL -> share. Default deny.
 export function decideContentAccess(input: ContentAccessInput): AccessDecision {
   const { actor, owner, permission } = input;
   if (actor.status !== 'active') return { allowed: false, reason: 'actor_disabled' };
   if (actor.id === owner.id) return { allowed: true, via: 'owner', audit: false };
+  // Explicit custom-role denies override hierarchy grants, ACLs and shares; super-admin remains the break-glass role.
+  if (actor.role !== 'super_admin' && actor.customDenyPermissions?.includes(permission)) return { allowed: false, reason: 'custom_denied' };
 
   if (ADMIN_SCOPE_PERMISSIONS.has(permission)) {
     const inScope = actor.role === 'super_admin' || (actor.role === 'region_manager' && owner.managedBy === actor.id);
