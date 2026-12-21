@@ -777,7 +777,7 @@ export async function requestFileAccess(
 export async function listFileAccessRequests(deps: Deps, actorId: string): Promise<Result<AccessRequestRecord[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  const ownerIds = actor.role === 'user' ? [] : await scopeOwnerIds(deps, actor);
+  const ownerIds = actor.role === 'super_admin' ? null : actor.role === 'region_manager' ? await scopeOwnerIds(deps, actor) : [actor.id];
   return { ok: true, value: await deps.repo.listAccessRequests(ownerIds, actorId, 100) };
 }
 
