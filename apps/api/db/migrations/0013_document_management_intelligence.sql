@@ -162,7 +162,7 @@ CREATE INDEX saved_searches_shared_idx ON saved_searches (is_shared, updated_at 
 
 CREATE TABLE document_workflow_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  review_id uuid NOT NULL REFERENCES document_reviews(id) ON DELETE CASCADE,
+  review_id uuid NOT NULL REFERENCES document_reviews(id) ON DELETE RESTRICT,
   actor_id uuid REFERENCES users(id),
   action text NOT NULL CHECK (action IN ('submitted','approved','rejected','commented','cancelled','reassigned')),
   from_status text,
@@ -177,3 +177,18 @@ CREATE INDEX document_workflow_events_review_idx
 CREATE INDEX files_expiry_reminder_idx ON files (valid_until, id)
   WHERE valid_until IS NOT NULL AND document_status IN ('approved','draft') AND status = 'active';
 
+
+-- Workflow history is evidentiary and must remain append-only.
+CREATE FUNCTION document_workflow_events_reject_mutation() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'document workflow history is append-only';
+END
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER document_workflow_events_no_update_delete
+  BEFORE UPDATE OR DELETE ON document_workflow_events
+  FOR EACH ROW EXECUTE FUNCTION document_workflow_events_reject_mutation();
+
+CREATE TRIGGER document_workflow_events_no_truncate
+  BEFORE TRUNCATE ON document_workflow_events
+  FOR EACH STATEMENT EXECUTE FUNCTION document_workflow_events_reject_mutation();
