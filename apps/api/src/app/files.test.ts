@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -253,4 +253,37 @@ test('bulk version download authorizes every clean version of the same file', as
   assert.deepEqual(await authorizedVersionBundle(w.deps, w.userA1, fileId, []), { ok: false, code: 'invalid_selection' });
   assert.deepEqual(await authorizedVersionBundle(w.deps, w.userA1, fileId, Array.from({ length: 51 }, (_, i) => String(i))), { ok: false, code: 'invalid_selection' });
   assert.ok(w.repo.auditLog.some(e => e.action === 'download.version_bundle_authorized'));
+});
+
+
+test('batch version purge preserves current and immutable versions and reports partial results', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const first = (await w.repo.listVersions(fileId))[0]!;
+  const second = { ...first, id: 'version-retention-two', versionNo: 2, blobKey: 'retention-two', createdAt: w.clock.now + 1000 };
+  const third = { ...first, id: 'version-retention-three', versionNo: 3, blobKey: 'retention-three', createdAt: w.clock.now + 2000 };
+  await w.repo.insertVersion(second);
+  await w.repo.insertVersion(third);
+  await w.repo.updateVersion({ ...second, immutableUntil: w.clock.now + 60_000 });
+  const file = await w.repo.getFile(fileId);
+  assert.ok(file);
+  await w.repo.updateFile({ ...file, currentVersionId: third.id });
+  const result = await purgeVersionBatch(w.deps, w.userA1, fileId, [first.id, second.id, third.id, first.id], 'approved historical cleanup');
+  assert.ok(result.ok, result.ok ? '' : result.code);
+  assert.deepEqual(result.value.purged, [first.id]);
+  assert.deepEqual(result.value.failed, [
+    { versionId: second.id, code: 'immutable_retention' },
+    { versionId: third.id, code: 'current_version_protected' },
+  ]);
+  assert.equal(await w.repo.getVersion(first.id), undefined);
+  assert.ok(await w.repo.getVersion(second.id));
+  assert.ok(await w.repo.getVersion(third.id));
+  assert.ok(w.repo.auditLog.some(e => e.action === 'version.purge_batch' && e.outcome === 'error'));
+});
+
+test('batch version purge requires a reason and caps the selection', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  assert.deepEqual(await purgeVersionBatch(w.deps, w.userA1, fileId, ['v1'], 'no'), { ok: false, code: 'purge_reason_required' });
+  assert.deepEqual(await purgeVersionBatch(w.deps, w.userA1, fileId, Array.from({ length: 51 }, (_, i) => String(i)), 'approved cleanup'), { ok: false, code: 'invalid_selection' });
 });
