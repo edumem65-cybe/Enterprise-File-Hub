@@ -279,6 +279,7 @@ export interface DocumentWorkflowEventRecord { id: string; reviewId: string; act
 export interface DocumentCommentRecord { id: string; fileId: string; reviewId: string | null; authorId: string; body: string; createdAt: number; }
 export interface DocumentSearchResult { file: FileListItem; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[]; }
 export interface SavedSearchRecord { id: string; ownerId: string; orgUnitId: string | null; name: string; querySpec: Record<string, unknown>; isShared: boolean; createdAt: number; updatedAt: number; }
+export interface DocumentExtractionJobRecord { id: string; fileId: string; versionId: string; blobKey: string; detectedMime: string | null; attempts: number; }
 
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
@@ -365,6 +366,8 @@ export interface Repo {
   searchDocuments(ownerIds: string[] | null, query: string, filters: { typeId?: string; status?: string; tagId?: string; ownerId?: string; orgUnitId?: string; from?: number; to?: number }, limit: number): Promise<DocumentSearchResult[]>;
   saveSearch(search: SavedSearchRecord): Promise<void>;
   listSavedSearches(ownerId: string, orgUnitId: string | null): Promise<SavedSearchRecord[]>;
+  claimDocumentExtractionJobs(limit: number, now: number, leaseMs: number): Promise<DocumentExtractionJobRecord[]>;
+  completeDocumentExtractionJob(id: string, text: string, status: 'ready' | 'unsupported' | 'failed', error: string | null, now: number): Promise<void>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
