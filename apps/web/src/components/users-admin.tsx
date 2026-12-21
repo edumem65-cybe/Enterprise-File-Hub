@@ -33,7 +33,7 @@ const msg = (e: unknown) => (e instanceof ApiError ? e.code : e instanceof Error
 
 // Roles this actor may create (the server enforces the same rule).
 function creatableRoles(actorRole: string): string[] {
-  if (actorRole === 'super_admin') return ['region_manager', 'user'];
+  if (actorRole === 'super_admin') return ['super_admin', 'region_manager', 'user'];
   if (actorRole === 'region_manager') return ['user'];
   return [];
 }
@@ -102,7 +102,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     })();
   };
 
-  const canManage = (u: AdminUser) => u.id !== actor.id && (isSuper ? u.role !== 'super_admin' || false : u.role === 'user' && u.managedBy === actor.id);
+  const canManage = (u: AdminUser) => u.id !== actor.id && (isSuper ? true : u.role === 'user' && u.managedBy === actor.id);
 
   return (
     <section className="panel">
@@ -175,7 +175,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
         {loading && <div className="empty">در حال بارگذاری…</div>}
       </div>
 
-      {dialog === 'create' && <CreateUserDialog actor={actor} orgUnits={orgUnits} profiles={profiles} onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); onIssued(issued); void reload(); }} />}
+      {dialog === 'create' && <CreateUserDialog actor={actor} orgUnits={orgUnits} profiles={profiles} managers={users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager')} onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); onIssued(issued); void reload(); }} />}
       {dialog === 'import' && <ImportDialog onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); if (issued) onIssued(issued); void reload(); }} />}
       {dialog === 'limits' && target && <LimitsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { setDialog(null); setTarget(null); say('سهمیه به‌روز شد'); void reload(); }} />}
       {dialog === 'org' && <OrgDialog onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
@@ -195,9 +195,9 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function CreateUserDialog({ actor, orgUnits, profiles, onClose, onDone }: { actor: Actor; orgUnits: OrgUnit[]; profiles: Profile[]; onClose: () => void; onDone: (i: IssuedPassword) => void }) {
+function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone }: { actor: Actor; orgUnits: OrgUnit[]; profiles: Profile[]; managers: AdminUser[]; onClose: () => void; onDone: (i: IssuedPassword) => void }) {
   const roles = creatableRoles(actor.role);
-  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: roles[roles.length - 1] ?? 'user', org_unit: orgUnits[0]?.name ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: 'user', parent_id: actor.id, org_unit: orgUnits[0]?.name ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -205,7 +205,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, onClose, onDone }: { acto
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(''); setWorking(true);
     try {
-      const body: Record<string, string> = { ...form };
+      const body: Record<string, string> = { ...form };\n      if (form.role === 'super_admin') delete body.parent_id; else if (actor.role === 'super_admin') body.parentId = form.parent_id;\n      delete body.parent_id;
       if (form.quota_profile) { delete body.quota_gb; delete body.max_files; } else { delete body.quota_profile; }
       const r = await api<{ userId: string; temporaryPassword: string }>('/api/v1/users', { method: 'POST', body: json(body) });
       onDone({ title: 'کاربر ایجاد شد', rows: [{ label: form.email, password: r.temporaryPassword }] });
@@ -225,7 +225,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, onClose, onDone }: { acto
           <label className="field">ایمیل<input className="input" required type="email" dir="ltr" value={form.email} onChange={set('email')} /></label>
           <label className="field">موبایل (اختیاری)<input className="input" dir="ltr" value={form.phone} onChange={set('phone')} /></label>
           <label className="field">نقش<select className="input" value={form.role} onChange={set('role')}>{roles.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
-          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
+          {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">مدیر مستقیم<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">انتخاب مدیر</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}\n          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
           <label className="field">کد پرسنلی (اختیاری)<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
           <label className="field">عنوان شغلی (اختیاری)<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
           <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
@@ -234,12 +234,12 @@ function CreateUserDialog({ actor, orgUnits, profiles, onClose, onDone }: { acto
               {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes)}، {fa(p.maxFiles)} فایل)</option>)}
             </select>
           </label>
-          {!form.quota_profile && <>
+          {form.role !== 'super_admin' && !form.quota_profile && <>
             <label className="field">حجم کل (گیگابایت)<input className="input" required dir="ltr" value={form.quota_gb} onChange={set('quota_gb')} /></label>
             <label className="field">حداکثر تعداد فایل<input className="input" required dir="ltr" value={form.max_files} onChange={set('max_files')} /></label>
           </>}
         </div>
-        <p className="muted">کاربر با رمز موقت وارد می‌شود و در اولین ورود باید رمز را عوض کند.</p>
+        <p className="muted">حساب با گذرواژه موقت ایجاد می‌شود و در اولین ورود باید گذرواژه تغییر کند. مدیر مستقیم، محدوده مشاهده و مدیریت حساب را تعیین می‌کند.</p>
         <div className="modal-actions"><button className="btn primary" disabled={working}>{working ? 'در حال ایجاد…' : 'ایجاد حساب'}</button><button type="button" className="btn" onClick={onClose}>انصراف</button></div>
       </form>
     </Modal>
