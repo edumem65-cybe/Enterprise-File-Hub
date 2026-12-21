@@ -19,8 +19,8 @@ export function EmptyState({ title, description, icon = '▤', action }: {
   const t = (value: string) => translate(value, locale);
   return <div className="empty" role="status">
     <div className="empty-icon" aria-hidden="true">{icon}</div>
-    <strong>{title}</strong>
-    {description && <p>{description}</p>}
+    <strong>{t(title)}</strong>
+    {description && <p>{t(description)}</p>}
     {action && <div className="empty-action">{action}</div>}
   </div>;
 }
@@ -54,7 +54,7 @@ export function Toast({ kind, children, onDismiss }: {
   const t = (value: string) => translate(value, locale);
   return <div className={`notice ${kind === 'error' ? 'error' : kind === 'success' ? 'success' : ''}`} role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'}>
     <span>{children}</span>
-    {onDismiss && <button className="btn small" style={{ float: 'left' }} onClick={onDismiss}{t('بستن')}</button>}
+    {onDismiss && <button className="btn small" style={{ float: 'left' }} onClick={onDismiss}>{t('بستن')}</button>}
   </div>;
 }
 
@@ -64,6 +64,9 @@ export function Pagination({ page, pageSize, total, onPageChange }: {
   total: number;
   onPageChange: (page: number) => void;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const format = (value: number) => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(value);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
   return <nav className="pagination" aria-label={t('صفحه‌بندی فایل‌ها')}>
@@ -78,6 +81,8 @@ export function Dialog({ title, onClose, children }: {
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
@@ -99,7 +104,7 @@ export function Dialog({ title, onClose, children }: {
     return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus(); };
   }, []);
   return <section ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-    <div className="modal-head"><h3 id={titleId}>{title}</h3><button className="btn small" onClick={onClose}{t('بستن')}</button></div>
+    <div className="modal-head"><h3 id={titleId}>{title}</h3><button className="btn small" onClick={onClose}>{t('بستن')}</button></div>
     {children}
   </section>;
 }
@@ -127,6 +132,8 @@ export interface DataTableColumn<T> { key: string; label: string; render: (row: 
 export function DataTable<T extends { id: string }>({ rows, columns, empty }: {
   rows: T[]; columns: DataTableColumn<T>[]; empty?: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className="table-wrap">
     <table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((column) => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody>
