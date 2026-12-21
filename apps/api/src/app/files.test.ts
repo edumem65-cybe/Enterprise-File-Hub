@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -101,4 +101,15 @@ test('authorized download records a per-user recent file entry',async()=>{
   assert.ok((await issueDownload(w.deps,w.userA1,version.id)).ok);
   assert.equal((await listRecent(w.deps,w.userA1)).value?.[0]?.id,fileId);
   assert.equal((await listRecent(w.deps,w.userA2)).value?.length,0);
+});
+
+test('bulk ZIP authorization rejects inaccessible or unscanned files and limits selection size',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const allowed=await authorizedDownloadBundle(w.deps,w.userA1,[fileId,fileId]);
+  assert.ok(allowed.ok);
+  assert.equal(allowed.value.length,1);
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA2,[fileId]),{ok:false,code:'not_found'});
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,[]),{ok:false,code:'invalid_selection'});
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,Array.from({length:51},(_,i)=>'file-'+i)),{ok:false,code:'invalid_selection'});
 });

@@ -1,7 +1,10 @@
 import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
 import { stat } from 'node:fs/promises';
 import { attachmentHeader, DOWNLOAD_SECURITY_HEADERS } from '../policy/content-disposition.ts';
 import { verifyDownloadToken } from '../policy/tokens.ts';
+import { authorizedDownloadBundle } from '../app/files.ts';
+import { createZipStream } from './zip.ts';
 import type { UserRecord } from '../app/ports.ts';
 import type { Ctx } from './context.ts';
 import type { Router } from './router.ts';
@@ -28,6 +31,24 @@ export function parseRange(header: string | undefined, size: number): { start: n
 }
 
 export function registerDownload(r: Router): void {
+  r.add('GET', '/files-zip', { auth: true }, async (ctx: Ctx) => {
+    const raw = ctx.url.searchParams.get('ids') ?? '';
+    const ids = raw.split(',').map((id) => id.trim()).filter(Boolean);
+    const result = await authorizedDownloadBundle(ctx.app.deps, (ctx.user as UserRecord).id, ids);
+    if (!result.ok) return sendError(ctx.res, result.code === 'unauthorized' ? 401 : result.code === 'invalid_selection' ? 422 : result.code === 'bundle_too_large' ? 413 : 404, result.code);
+    const entries = result.value.map((entry) => ({ name: entry.fileName, path: ctx.app.storage.pathFor('blobs', entry.blobKey) }));
+    ctx.res.writeHead(200, {
+      ...DOWNLOAD_SECURITY_HEADERS,
+      'Content-Type': 'application/zip',
+      'Content-Disposition': attachmentHeader('files.zip'),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const archive = Readable.from(createZipStream(entries));
+    archive.on('error', (error) => ctx.res.destroy(error));
+    archive.pipe(ctx.res);
+  });
+
   // The token comes from POST /api/v1/versions/:id/download-url (access already decided and audited there).
   // It lives 60 seconds, is bound to one version and one user, and the cookie session must be the same user.
   r.add('GET', '/files-download/:token', { auth: true }, async (ctx: Ctx) => {

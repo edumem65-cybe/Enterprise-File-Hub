@@ -312,6 +312,30 @@ export async function searchFiles(deps: Deps, actorId: string, q: string): Promi
 
 // ---------------------------------------------------------------- versions
 
+export interface DownloadBundleEntry { fileName: string; blobKey: string; sizeBytes: bigint; versionId: string; fileId: string; }
+
+export async function authorizedDownloadBundle(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<DownloadBundleEntry[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const uniqueIds = [...new Set(fileIds)];
+  if (uniqueIds.length === 0 || uniqueIds.length > 50) return fail('invalid_selection');
+  const entries: DownloadBundleEntry[] = [];
+  let total = 0n;
+  for (const fileId of uniqueIds) {
+    const acc = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
+    if (acc === undefined || acc.file.status !== 'active' || acc.file.currentVersionId === null) return fail('not_found');
+    const version = await deps.repo.getVersion(acc.file.currentVersionId);
+    if (version === undefined || version.fileId !== fileId || version.scanState !== 'clean') return fail('not_available');
+    total += version.sizeBytes;
+    if (total > 4_000_000_000n) return fail('bundle_too_large');
+    entries.push({ fileName: acc.file.name, blobKey: version.blobKey, sizeBytes: version.sizeBytes, versionId: version.id, fileId });
+    await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+    await deps.repo.recordRecent(actorId, fileId, deps.now());
+    await deps.repo.audit({ at: deps.now(), actorId, action: 'download.bundle_authorized', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  }
+  return { ok: true, value: entries };
+}
+
 export async function listFavorites(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
