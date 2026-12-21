@@ -151,6 +151,9 @@ export interface TrashItem {
   ownerId: string;
   trashedAt: number;
   sizeBytes: bigint;
+  purgeAfter?: number;
+  purgeEligible?: boolean;
+  purgeBlockedBy?: string[];
 }
 
 export interface AccessRequestRecord {
@@ -326,6 +329,7 @@ export interface Repo {
   trashFile(id: string, at: number): Promise<void>;
   restoreFile(id: string): Promise<void>;
   listTrash(ownerIds: string[] | null): Promise<TrashItem[]>;
+  getTrashItem(fileId: string): Promise<TrashItem | undefined>;
   // Deletes rows, gives the quota back to whoever was charged, and returns the blob keys to remove from storage.
   purgeFile(id: string, allowAdminOnly?: boolean): Promise<{ blobKeys: string[] }>;
   getFileGovernance(id: string): Promise<FileGovernance | undefined>;
