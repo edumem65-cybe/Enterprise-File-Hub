@@ -792,15 +792,18 @@ export async function decideFileAccessRequest(
   const requester = await deps.repo.getUser(request.requesterId);
   if (requester === undefined || requester.status !== 'active' || !canShareWith(access.owner, requester)) return fail('invalid_target');
   const now = deps.now();
-  await deps.repo.transaction(async () => {
+  const decided = await deps.repo.transaction(async () => {
+    const claimed = await deps.repo.decideAccessRequest(requestId, approve ? 'approved' : 'denied', actorId, now);
+    if (!claimed) return false;
     if (approve) {
       await deps.repo.insertShare({
         id: deps.newId(), resourceType: 'file', resourceId: request.fileId, principalId: requester.id, principalType: 'user',
         permissions: request.permissions, expiresAt: null, revokedAt: null, createdBy: actorId, createdAt: now,
       });
     }
-    await deps.repo.decideAccessRequest(requestId, approve ? 'approved' : 'denied', actorId, now);
+    return true;
   });
+  if (!decided) return fail('not_found');
   await deps.repo.audit({ at: now, actorId, action: approve ? 'share.access_request.approve' : 'share.access_request.deny', resourceType: 'file', resourceId: request.fileId, outcome: 'success', metadata: { requestId, requesterId: requester.id } });
   return { ok: true, value: null };
 }
