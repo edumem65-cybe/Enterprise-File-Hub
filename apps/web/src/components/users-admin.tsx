@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, json } from '@/lib/api';
 import type { IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
+import { Dialog } from '@/components/ui-primitives';
 
 // Full user administration. The server decides what each role may see and change (region scope, self-protection);
 // this screen only offers the actions that the server accepts for the current role.
@@ -189,14 +190,11 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const { locale } = useLocale();
-  const t = (value: string) => translate(value, locale);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true">
-        <div className="modal-head"><h3>{title}</h3><button className="btn small" onClick={onClose}>{t("بستن")}</button></div>
+      <Dialog title={title} onClose={onClose}>
         <div className="modal-body">{children}</div>
-      </section>
+      </Dialog>
     </div>
   );
 }

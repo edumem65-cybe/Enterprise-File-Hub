@@ -1,6 +1,7 @@
 'use client';
 import { useLocale } from '@/components/locale-provider';
 import { translate } from '@/lib/i18n';
+import { Dialog } from '@/components/ui-primitives';
 
 
 import { useState } from 'react';
@@ -38,10 +39,7 @@ export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; 
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="issued-title">
-        <div className="modal-head">
-          <h3 id="issued-title">{t(data.title)}</h3>
-        </div>
+      <Dialog title={t(data.title)} onClose={onClose}>
         <div className="modal-body">
           <div className="notice error">{t("این گذرواژه‌ها فقط همین یک بار نمایش داده می‌شوند. قبل از بستن پنجره، آن‌ها را ذخیره یا منتقل کنید. کاربر باید در اولین ورود گذرواژه را تغییر دهد.")}</div>
           <div className="table-wrap">
@@ -63,7 +61,7 @@ export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; 
             <button className="btn primary" onClick={onClose}>{t("متوجه شدم، بستن")}</button>
           </div>
         </div>
-      </section>
+      </Dialog>
     </div>
   );
 }
