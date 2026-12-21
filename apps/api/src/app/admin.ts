@@ -171,7 +171,7 @@ export async function reassignUserManager(deps: Deps, actorId: string, targetId:
   if (actor === undefined) return fail('unauthorized');
   if (actor.role !== 'super_admin') return fail('forbidden');
   if (target === undefined || target.role === 'super_admin' || target.id === actor.id) return fail('not_found');
-  if (manager === undefined || manager.status !== 'active' || manager.role === 'user' || manager.id === target.id) return fail('invalid_manager');
+  if (manager === undefined || manager.status !== 'active' || manager.role === 'user' || manager.id === target.id || (manager.orgUnitId ?? manager.orgUnit) !== (target.orgUnitId ?? target.orgUnit)) return fail('invalid_manager');
   if (target.role === 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
   if (target.role === 'user' && manager.role !== 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
   if (target.managedBy === manager.id) return { ok: true, value: null };
