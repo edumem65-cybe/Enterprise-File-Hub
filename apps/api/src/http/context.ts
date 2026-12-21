@@ -14,6 +14,7 @@ export interface AppConfig {
   trashRetentionDays: number;
   metricsToken: string | null;
   uploadsEnabled: boolean; // when false, new uploads are refused with 503 uploads_disabled
+  officeRendererUrl?: string | null; // private Gotenberg service; null disables Office previews
 }
 
 export interface App {
