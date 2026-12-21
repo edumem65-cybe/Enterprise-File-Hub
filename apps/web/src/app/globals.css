@@ -206,3 +206,12 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .empty p { margin:4px 0 0; }
 @media (max-width:680px) { .file-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 10px 12px; gap:8px; } .file-card { padding:12px; } .file-selection-bar { padding-inline:12px; } .drop-hint { margin-inline:10px; } }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; } }
+
+.loading-state { display:flex; align-items:center; justify-content:center; gap:12px; min-height:56px; color:var(--muted); font-size:13px; }
+.loading-spinner { width:20px; height:20px; border:2px solid var(--line); border-top-color:var(--primary); border-radius:50%; animation:filehub-spin .8s linear infinite; }
+@keyframes filehub-spin { to { transform:rotate(360deg); } }
+.section-header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+.section-header h2 { margin:0; font-size:19px; }
+.section-header p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+.section-header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.empty-action { margin-top:14px; }
