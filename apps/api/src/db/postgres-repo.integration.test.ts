@@ -284,6 +284,10 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       await repo.completeDocumentExtractionJob(extraction.id,'Contract renewal terms and conditions','ready',null,now+3000);
       const matches=await repo.searchDocuments([userA1.id],'renewal',{typeId,status:'approved',tagId},20);
       assert.equal(matches.length,1);assert.equal(matches[0]?.file.id,fileId);
+      const metadataMatches=await repo.searchDocuments([userA1.id],'renewal',{typeId,status:'approved',tagId,metadataKey:'contract_no',metadataValue:'CN-100'},20);
+      assert.equal(metadataMatches.length,1);assert.equal(metadataMatches[0]?.file.id,fileId);
+      const nonSearchableMatches=await repo.searchDocuments([userA1.id],'renewal',{metadataKey:'unknown_field',metadataValue:'CN-100'},20);
+      assert.equal(nonSearchableMatches.length,0);
       await repo.saveSearch({id:randomUUID(),ownerId:userA1.id,orgUnitId:orgId,name:'Renewal contracts',querySpec:{q:'renewal'},isShared:true,createdAt:now,updatedAt:now});
       assert.equal((await repo.listSavedSearches(userA1.id,orgId)).length,1);
 
