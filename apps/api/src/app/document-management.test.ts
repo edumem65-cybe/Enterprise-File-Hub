@@ -21,8 +21,10 @@ test('document catalog, typed metadata, tags and atomic numbering are persisted 
   await repo.setFileDocumentDetails('file-a','type-a',null,'draft',null,{contract_no:'A-100'});
   await repo.attachFileDocumentTags('file-a',['tag-a'],'owner');
   assert.equal(await repo.assignDocumentNumber('file-a','type-a'),'CTR-0001');
-  assert.equal(await repo.assignDocumentNumber('file-a','type-a'),'CTR-0002');
-  assert.equal((await repo.listFileDocumentDetails('file-a'))?.documentNumber,'CTR-0002');
+  await repo.insertFile(makeFile('file-b','owner','version-b'));
+  assert.equal(await repo.assignDocumentNumber('file-b','type-a'),'CTR-0002');
+  assert.equal((await repo.listFileDocumentDetails('file-a'))?.documentNumber,'CTR-0001');
+  assert.equal((await repo.listFileDocumentDetails('file-b'))?.documentNumber,'CTR-0002');
   assert.deepEqual((await repo.listFileDocumentTags('file-a')).map(x=>x.id),['tag-a']);
   assert.equal((await repo.listDocumentMetadataDefinitions('type-a'))[0]?.fieldKey,'contract_no');
 });
