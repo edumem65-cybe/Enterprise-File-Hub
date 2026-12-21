@@ -450,6 +450,7 @@ export class MemoryRepo implements Repo {
   }
   async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
     const t=this.documentTypes.get(typeId);if(!t||!t.isActive)throw new Error('document type not found');
+    const existing=this.fileDocumentDetails.get(fileId);if(existing?.documentNumber)throw new Error('document number already assigned');
     const number=t.numberingPrefix+String(t.numberingNext).padStart(t.numberingWidth,'0');
     this.documentTypes.set(typeId,{...t,numberingNext:t.numberingNext+1});
     const f=this.files.get(fileId);if(!f||f.status!=='active')throw new Error('file not found');
