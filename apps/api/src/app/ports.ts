@@ -306,6 +306,7 @@ export interface Repo {
   revokeSession(id: string, at: number): Promise<void>;
   revokeUserSessions(userId: string, exceptSessionId: string | null, at: number): Promise<void>;
   insertPasswordResetToken(token: PasswordResetRecord): Promise<void>;
+  getPasswordResetToken(tokenHash: string, now: number): Promise<PasswordResetRecord | undefined>;
   consumePasswordResetToken(tokenHash: string, now: number): Promise<string | undefined>;
 
   // users, organisation, quota profiles
