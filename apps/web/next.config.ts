@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
       { source: '/files-upload', destination: `${api}/files-upload` },
       { source: '/files-upload/:path*', destination: `${api}/files-upload/:path*` },
       { source: '/files-download/:path*', destination: `${api}/files-download/:path*` },
+      { source: '/public-share/:path*', destination: `${api}/public-share/:path*` },
       { source: '/files-preview/:path*', destination: `${api}/files-preview/:path*` },
       { source: '/files-zip', destination: `${api}/files-zip` },
       { source: '/files-versions-zip', destination: `${api}/files-versions-zip` }
