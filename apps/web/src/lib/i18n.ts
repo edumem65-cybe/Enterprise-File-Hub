@@ -53,7 +53,7 @@ const english: Record<string, string> = {
   'مقایسه محتوای متنی':'Compare text content','مقایسه محتوای متنی آماده شد':'Text comparison ready',
   'نسخه‌ای وجود ندارد.':'No versions available.','گیرنده اشتراک':'Share recipient','انتخاب کاربر':'Select a user',
   'انقضا (اختیاری)':'Expiration (optional)','مجوزها':'Permissions','ایجاد اشتراک':'Create share','اشتراک‌های فعال':'Active shares',
-  'بستن':'Close','قبلی':'Previous','بعدی':'Next','صفحه':'Page'
+  'بستن':'Close','قبلی':'Previous','بعدی':'Next','صفحه':'Page','تغییر پوسته':'Toggle theme','تغییر جهت چیدمان':'Toggle layout direction','از سهمیه':'of quota','حداکثر':'Maximum','تعداد فایل':'File count','فضای رزروشده برای آپلود':'Reserved upload storage','مصرف‌شده (شامل آپلودهای در حال انجام)':'Used (including active uploads)','٪ استفاده شده':'% used','فایل انتخاب شده':'files selected','تمام عملیات از API اصلی انجام می‌شوند؛ وضعیت فایل تا پایان اسکن امنیتی قابل دریافت نیست.':'All operations use the live API; files are unavailable until security scanning completes.','نسخه‌ای وجود ندارد.':'No versions available.','نسخه بازیابی شد':'Version restored','دلیل حذف دائمی':'Permanent deletion reason','برای دریافت فایل، وضعیت اسکن باید سالم باشد.':'The file must pass security scanning before download.'
 };
 
 export function translate(value: string, locale: Locale): string {
