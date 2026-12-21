@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord, DocumentReportRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -517,6 +517,26 @@ export class MemoryRepo implements Repo {
   async saveSearch(s:SavedSearchRecord):Promise<void>{
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
+    const scoped=(id:string)=>ownerIds===null||ownerIds.includes(id);
+    const inRange=(at:number)=>at>=filters.from&&at<=filters.to;
+    const scopedFiles=[...this.files.values()].filter(f=>f.status==='active'&&scoped(f.ownerId)&&inRange(this.versions.get(f.currentVersionId??'')?.createdAt??0)&&(!filters.orgUnitId||this.users.get(f.ownerId)?.orgUnitId===filters.orgUnitId));
+    const users=[...this.users.values()].filter(u=>u.status==='active'&&scoped(u.id)&&(!filters.orgUnitId||u.orgUnitId===filters.orgUnitId));
+    let storage=0n;for(const u of users)storage+=this.usage.get(u.id)?.usedBytes??0n;
+    const audit=this.auditLog.filter(a=>inRange(a.at)&&(a.actorId===null?ownerIds===null:scoped(a.actorId)));
+    const uploads=audit.filter(a=>a.action.toLowerCase().includes('upload')).length;
+    const downloads=audit.filter(a=>a.action.toLowerCase().includes('download')).length;
+    const shares=[...this.shareRecords.values()].filter(s=>inRange(s.createdAt)&&scoped(s.createdBy)).length;
+    const quarantined=[...this.versions.values()].filter(v=>['quarantined','rejected','failed'].includes(v.scanState)&&inRange(v.createdAt??0)&&scoped(this.files.get(v.fileId)?.ownerId??''));
+    const reviewBacklog=[...this.documentReviews.values()].filter(r=>r.status==='pending'&&scoped(this.files.get(r.fileId)?.ownerId??'')&&(!filters.orgUnitId||this.users.get(this.files.get(r.fileId)?.ownerId??'')?.orgUnitId===filters.orgUnitId)).length;
+    const expiring=[...this.fileDocumentDetails.entries()].filter(([id,d])=>{const f=this.files.get(id);return f?.status==='active'&&scoped(f.ownerId)&&(!filters.orgUnitId||this.users.get(f.ownerId)?.orgUnitId===filters.orgUnitId)&&d.validUntil!==null&&d.validUntil>=now&&d.validUntil<=now+30*86_400_000;}).length;
+    const countBy=(key:(f:FileRecord)=>string)=>{const map=new Map<string,number>();for(const f of scopedFiles){const k=key(f);map.set(k,(map.get(k)??0)+1);}return [...map].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count).slice(0,20);};
+    const activityMap=new Map<string,{day:string;uploads:number;downloads:number;shares:number;events:number}>();
+    for(const a of audit){const day=new Date(a.at).toISOString().slice(0,10);const row=activityMap.get(day)??{day,uploads:0,downloads:0,shares:0,events:0};row.events++;if(a.action.toLowerCase().includes('upload'))row.uploads++;if(a.action.toLowerCase().includes('download'))row.downloads++;if(a.action.toLowerCase().includes('share'))row.shares++;activityMap.set(day,row);}
+    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:scopedFiles.length,activeUsers:users.length,storageBytes:storage.toString(),uploads,downloads,shares,auditEvents:audit.length,quarantinedVersions:quarantined.length,reviewBacklog,expiringDocuments:expiring},
+      byType:countBy(f=>{const d=this.fileDocumentDetails.get(f.id);return d?.documentTypeId?this.documentTypes.get(d.documentTypeId)?.name??'نامشخص':'بدون نوع';}),
+      byOrgUnit:countBy(f=>this.users.get(f.ownerId)?.orgUnit??'بدون واحد'),activity:[...activityMap.values()].sort((a,b)=>a.day.localeCompare(b.day))};
   }
   async enqueueDocumentExpiryReminders(now:number):Promise<void>{
     for(const [fileId,d] of this.fileDocumentDetails){
