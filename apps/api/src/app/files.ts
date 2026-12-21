@@ -400,7 +400,7 @@ export async function revokeShare(deps: Deps, actorId: string, shareId: string):
     : await fileAccess(deps, actor, share.resourceId, 'SHARE') !== undefined;
   if (!allowed) return fail('not_found');
   await deps.repo.revokeShare(shareId, deps.now()); // takes effect immediately: shares are read on every access
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.revoke', resourceType: 'file', resourceId: share.resourceId, outcome: 'success' });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.revoke', resourceType: share.resourceType, resourceId: share.resourceId, outcome: 'success' });
   return { ok: true, value: null };
 }
 
