@@ -140,7 +140,16 @@ export class MemoryRepo implements Repo {
     return this.files.get(id);
   }
   async updateFile(f: FileRecord): Promise<void> {
+    const previous=this.files.get(f.id);
     this.files.set(f.id, f);
+    if(previous&&previous.currentVersionId!==f.currentVersionId){
+      for(const [id,review] of this.documentReviews){
+        if(review.fileId!==f.id||review.status!=='pending'||review.versionId===f.currentVersionId)continue;
+        this.documentReviews.set(id,{...review,status:'cancelled',completedAt:Date.now()});
+        for(const [stepId,step] of this.documentReviewSteps)if(step.reviewId===id&&step.decision==='pending')this.documentReviewSteps.set(stepId,{...step,decision:'skipped'});
+        this.documentWorkflowEvents.push({id:'evt-'+Date.now()+'-'+id,reviewId:id,actorId:null,action:'cancelled',fromStatus:'pending',toStatus:'cancelled',comment:'A newer file version superseded the version under review.',occurredAt:Date.now()});
+      }
+    }
   }
   async insertVersion(v: VersionRecord): Promise<void> {
     this.versions.set(v.id, v);
