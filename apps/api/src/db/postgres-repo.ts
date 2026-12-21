@@ -957,7 +957,7 @@ export class PostgresRepo implements Repo {
   }
   async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
     await this.db().query(`INSERT INTO document_extraction_jobs(file_id,version_id)
-      SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id
+      SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id AND f.current_version_id=v.id
       WHERE v.scan_state='clean' AND f.status='active'
       ON CONFLICT(version_id) DO NOTHING`);
     const r=await this.db().query(`WITH picked AS (
@@ -981,9 +981,11 @@ export class PostgresRepo implements Repo {
         completed_at=CASE WHEN $2='completed' OR $2='failed' THEN to_timestamp($4::bigint/1000.0) ELSE NULL END WHERE id=$1::bigint`,
         [id,finalStatus,error,now]);
       await this.db().query(`INSERT INTO document_search_index(file_id,version_id,extracted_text,extraction_status,extraction_error,indexed_at)
-        VALUES($1,$2,$3,$4,$5,CASE WHEN $4='ready' THEN to_timestamp($6::bigint/1000.0) ELSE NULL END)
+        SELECT f.id,$2,$3,$4,$5,CASE WHEN $4='ready' THEN to_timestamp($6::bigint/1000.0) ELSE NULL END
+        FROM files f WHERE f.id=$1 AND f.current_version_id=$2
         ON CONFLICT(file_id) DO UPDATE SET version_id=EXCLUDED.version_id,extracted_text=EXCLUDED.extracted_text,
-        extraction_status=EXCLUDED.extraction_status,extraction_error=EXCLUDED.extraction_error,indexed_at=EXCLUDED.indexed_at`,
+        extraction_status=EXCLUDED.extraction_status,extraction_error=EXCLUDED.extraction_error,indexed_at=EXCLUDED.indexed_at
+        WHERE EXCLUDED.version_id=(SELECT current_version_id FROM files WHERE id=EXCLUDED.file_id)`,
         [x.file_id,x.version_id,status==='ready'?text.slice(0,10_000_000):'',status,error,now]);
     });
   }
