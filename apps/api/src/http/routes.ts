@@ -221,6 +221,8 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
   });
 
+  r.add('GET', '/api/v1/shared-files', A, async (ctx) => sendResult(ctx.res, await files.listSharedFiles(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));
+
   // ------------------------------------------------------------ trash
   r.add('GET', '/api/v1/trash', A, async (ctx) => sendResult(ctx.res, await files.listTrash(ctx.app.deps, me(ctx).id)));
   r.add('POST', '/api/v1/trash/:id/restore', A, async (ctx) => sendResult(ctx.res, await files.restoreFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));

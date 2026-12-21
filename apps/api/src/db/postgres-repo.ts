@@ -482,6 +482,15 @@ export class PostgresRepo implements Repo {
       currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
+  async listSharedFiles(userId:string):Promise<FileListItem[]>{
+    const r=await this.db().query(`SELECT DISTINCT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
+      FROM shares s JOIN files f ON f.status='active' AND ((s.resource_type='file' AND s.resource_id=f.id) OR (s.resource_type='folder' AND s.resource_id=f.folder_id))
+      LEFT JOIN file_versions v ON v.id=f.current_version_id
+      WHERE s.principal_type='user' AND s.principal_id=$1 AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.permissions @> ARRAY['VIEW']::text[]
+      ORDER BY f.updated_at DESC`,[userId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
   async searchFiles(ownerIds:string[]|null,q:string,limit:number):Promise<FileListItem[]>{
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
       (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at

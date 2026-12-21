@@ -257,6 +257,18 @@ export async function listTrash(deps: Deps, actorId: string): Promise<Result<Tra
   return { ok: true, value: await deps.repo.listTrash(await scopeOwnerIds(deps, actor)) };
 }
 
+export async function listSharedFiles(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const candidates = await deps.repo.listSharedFiles(actorId);
+  const allowed: FileListItem[] = [];
+  for (const item of candidates) {
+    const access = await fileAccess(deps, actor, item.id, 'VIEW');
+    if (access !== undefined) allowed.push(item);
+  }
+  return { ok: true, value: allowed };
+}
+
 export async function searchFiles(deps: Deps, actorId: string, q: string): Promise<Result<FileListItem[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
