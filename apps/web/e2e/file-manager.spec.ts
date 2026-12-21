@@ -145,16 +145,14 @@ test('user can remove eligible historical versions while retaining the current v
     expect(body.reason).toBe('approved old version cleanup');
     await route.fulfill(json({ purged: ['version-1'], failed: [] }));
   });
-  page.on('dialog', async (dialog) => {
-    if (dialog.type() === 'prompt') await dialog.accept('approved old version cleanup');
-    else await dialog.accept();
-  });
+  page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/');
   await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await page.getByRole('button', { name: 'نسخه‌ها' }).click();
   await page.getByRole('checkbox', { name: 'انتخاب نسخه 1' }).check();
+  await page.getByLabel('دلیل حذف نسخه‌های تاریخی').fill('approved old version cleanup');
   await page.getByRole('button', { name: 'حذف نسخه‌های انتخاب‌شده' }).click();
   await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 1' })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 2' })).toBeVisible();
