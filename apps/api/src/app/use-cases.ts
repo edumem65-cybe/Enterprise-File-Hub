@@ -327,7 +327,10 @@ export async function issueDownload(deps: Deps, actorId: string, versionId: stri
     aclPermissions: await repo.folderPermissions(actorId, file.folderId),
     sharePermissions: await repo.sharePermissions(actorId, file.id),
   });
-  if (!decision.allowed) {
+  const assignedReviewer = !decision.allowed && (await repo.listDocumentReviews(file.id, actorId)).some(({review,steps}) =>
+    review.status==='pending' && review.versionId===version.id &&
+    steps.some(step=>step.reviewerId===actorId && step.stepNo===review.currentStep && step.decision==='pending'));
+  if (!decision.allowed && !assignedReviewer) {
     await repo.audit({ at: deps.now(), actorId, action: 'download.denied', resourceType: 'version', resourceId: versionId, outcome: 'denied' });
     return fail('not_found');
   }
