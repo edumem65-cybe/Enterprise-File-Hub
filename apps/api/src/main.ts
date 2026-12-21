@@ -88,6 +88,7 @@ async function main(): Promise<void> {
       metricsToken: settings.metricsToken,
       uploadsEnabled: settings.uploadsEnabled,
       officeRendererUrl: settings.officeRendererUrl,
+      documentExtractorUrl: settings.documentExtractorUrl,
       mailApiUrl: settings.mailApiUrl,
       mailApiKey: settings.mailApiKey,
       mailFrom: settings.mailFrom,
