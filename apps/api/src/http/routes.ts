@@ -483,6 +483,23 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
   });
 
+  // ------------------------------------------------------------ executive reporting (global aggregates are super-admin only)
+  r.add('GET', '/api/v1/admin/reports/overview', A, async (ctx) => {
+    if (me(ctx).role !== 'super_admin') return sendError(ctx.res, 403, 'forbidden');
+    const m = await ctx.app.deps.repo.metrics();
+    sendJson(ctx.res, 200, {
+      generatedAt: ctx.app.deps.now(),
+      activeUsers: m.activeUsers,
+      activeFiles: m.activeFiles,
+      usedBytes: m.usedBytes.toString(),
+      openUploads: m.openUploads,
+      queuedScanJobs: m.queuedScanJobs,
+      quarantinedVersions: m.quarantinedVersions,
+      rejectedVersions: m.rejectedVersions,
+      failedVersions: m.failedVersions,
+    });
+  });
+
   // ------------------------------------------------------------ audit and quarantine (managers only)
   r.add('GET', '/api/v1/audit', A, async (ctx) => {
     const q = ctx.url.searchParams;
