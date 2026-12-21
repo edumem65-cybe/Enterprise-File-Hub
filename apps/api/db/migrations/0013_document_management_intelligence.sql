@@ -247,3 +247,16 @@ CREATE TRIGGER files_cancel_stale_document_reviews
   FOR EACH ROW
   WHEN (OLD.current_version_id IS DISTINCT FROM NEW.current_version_id)
   EXECUTE FUNCTION cancel_stale_document_reviews_on_version_change();
+
+
+-- Optional AI suggestions are advisory only; they never mutate document metadata automatically.
+CREATE TABLE document_ai_suggestions (
+  file_id uuid PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+  version_id uuid NOT NULL REFERENCES file_versions(id) ON DELETE CASCADE,
+  suggested_type_id uuid NOT NULL REFERENCES document_types(id),
+  confidence numeric(4,3) NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+  explanation text NOT NULL DEFAULT '',
+  model text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX document_ai_suggestions_type_idx ON document_ai_suggestions(suggested_type_id, created_at DESC);
