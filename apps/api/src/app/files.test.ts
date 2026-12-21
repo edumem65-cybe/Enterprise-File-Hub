@@ -123,8 +123,10 @@ test('copy creates an independent clean file, charges destination quota and audi
   const w=await setup();
   const sourceId=await makeCleanFile(w);
   const before=await w.repo.getUsage(w.userA1);
-  const copied=await copyFile(w.deps,w.userA1,sourceId,'f-uA1');
-  assert.ok(copied.ok);
+  const destination=await createFolder(w.deps,w.userA1,null,'archive');
+  assert.ok(destination.ok);
+  const copied=await copyFile(w.deps,w.userA1,sourceId,destination.value.folderId);
+  assert.ok(copied.ok, copied.ok ? '' : copied.code);
   const copy=await w.repo.getFile(copied.value.fileId);
   assert.ok(copy);
   assert.notEqual(copy.id,sourceId);
