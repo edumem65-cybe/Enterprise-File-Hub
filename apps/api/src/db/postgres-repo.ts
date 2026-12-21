@@ -968,14 +968,14 @@ export class PostgresRepo implements Repo {
       WHERE v.scan_state='clean' AND f.status='active'
       ON CONFLICT(version_id) DO NOTHING`);
     const r=await this.db().query(`WITH picked AS (
-      SELECT id FROM document_extraction_jobs WHERE status IN ('queued','processing')
-        AND available_at<=to_timestamp($1::bigint/1000.0)
-        AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
-      ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $2
+      SELECT j.id,j.version_id FROM document_extraction_jobs j JOIN files f ON f.id=j.file_id AND f.current_version_id=j.version_id
+      WHERE j.status IN ('queued','processing') AND j.available_at<=to_timestamp($1::bigint/1000.0)
+        AND (j.locked_until IS NULL OR j.locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT $2
     )
     UPDATE document_extraction_jobs j SET status='processing',attempts=j.attempts+1,
       locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
-    FROM picked p JOIN file_versions v ON v.id=(SELECT version_id FROM document_extraction_jobs WHERE id=p.id)
+    FROM picked p JOIN file_versions v ON v.id=p.version_id
     WHERE j.id=p.id RETURNING j.id,j.file_id,j.version_id,v.blob_key,v.detected_mime,j.attempts`,[now,limit,leaseMs]);
     return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),blobKey:str(x.blob_key),detectedMime:(x.detected_mime as string|null)??null,attempts:Number(x.attempts)}));
   }
