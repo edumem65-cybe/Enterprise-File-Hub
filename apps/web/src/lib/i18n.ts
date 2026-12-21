@@ -307,7 +307,26 @@ const english: Record<string, string> = {
   "یک پوشه‌ی مقصد لازم است؛ ابتدا داخل پوشه‌ای بروید یا پوشه‌ی جدیدی انتخاب کنید.":"A destination folder is required. Open or create a folder first.",
   "ارسال پوشه‌ی کامل":"Upload entire folder",
   "بارگذاری اطلاعات اسکن ناموفق بود.":"Could not load scan information.",
-  "حجم کل":"Total size",
+  "حجم کل":"Total size",,
+  "☷ فهرست":"☷ List",
+  "▦ شبکه‌ای":"▦ Grid",
+  "مقایسه":"Compare",
+  "مقایسه محتوایی برای فایل‌های UTF-8 از نوع متن، CSV و JSON تا ۲۵۶ کیلوبایت برای هر نسخه پشتیبانی می‌شود.":"Content comparison supports UTF-8 text, CSV and JSON files up to 256 KB per version.",
+  "لغو":"Cancel",
+  "اشتراک فعالی ثبت نشده است.":"No active shares.",
+  "مجوزها برای تمام فایل‌های داخل این پوشه اعمال می‌شوند. مجوز بارگذاری به کاربر اجازه می‌دهد فایل جدید در این پوشه اضافه کند.":"Permissions apply to all files in this folder. Upload permission allows the recipient to add new files.",
+  "گیرنده دسترسی":"Access recipient",
+  "ثبت دسترسی":"Grant access",
+  "دسترسی‌های فعال":"Active access grants",
+  "دسترسی فعالی ثبت نشده است.":"No active access grants.",
+  "گذرواژه فعلی":"Current password",
+  "گذرواژه جدید (حداقل ۱۲ نویسه)":"New password (at least 12 characters)",
+  "ذخیره گذرواژه جدید":"Save new password",
+  "واحد":"Unit",
+  "در حال بارگذاری…":"Loading…",
+  "ایجاد کاربر جدید":"Create new user",
+  "پیشرفت":"Progress",
+  "موردی برای نمایش وجود ندارد":"Nothing to display"
 };
 
 export function translate(value: string, locale: Locale): string {
