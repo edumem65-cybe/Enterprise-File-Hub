@@ -120,6 +120,8 @@ tr:last-child td { border-bottom: 0; }
 /* Login */
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 15% 10%, #e6edff, transparent 32%), var(--bg); }
 .login-card { width: min(430px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 17px; padding: 34px; box-shadow: 0 18px 55px #1c345312; }
+.login-tools { display: flex; justify-content: flex-end; }
+.login-card .login-tools .btn { width: auto; margin-top: 0; padding: 8px 12px; }
 .login-card h1 { font-size: 24px; margin: 22px 0 8px; }
 .login-card .field { margin-top: 15px; }
 .login-card .btn { width: 100%; margin-top: 20px; padding: 12px; }
