@@ -6,6 +6,7 @@ import type { ContentPermission } from '../policy/types.ts';
 import { newBlobKey, STAGES } from '../storage/paths.ts';
 import type {
   AuditRow,
+  AccessRequestRecord,
   Deps,
   FileListItem,
   FileRecord,
