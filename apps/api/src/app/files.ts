@@ -400,6 +400,24 @@ export async function purgeFile(deps: Deps, actorId: string | null, fileId: stri
   return { ok: true, value: null };
 }
 
+export interface RestoreTrashBatchResult { restored: string[]; failed: Array<{ fileId: string; code: string }>; }
+
+export async function restoreTrashBatch(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<RestoreTrashBatchResult>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const ids = [...new Set(fileIds)];
+  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  const restored: string[] = [];
+  const failed: Array<{ fileId: string; code: string }> = [];
+  for (const fileId of ids) {
+    const result = await restoreFile(deps, actorId, fileId);
+    if (result.ok) restored.push(fileId);
+    else failed.push({ fileId, code: result.code });
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'trash.restore_batch', resourceType: 'file', resourceId: null, outcome: failed.length === 0 ? 'success' : 'partial' });
+  return { ok: true, value: { restored, failed } };
+}
+
 export async function listTrash(deps: Deps, actorId: string): Promise<Result<TrashItem[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
