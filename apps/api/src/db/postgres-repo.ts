@@ -28,6 +28,12 @@ import type {
   CustomRoleRecord,
   PublicShareLinkRecord,
   AccessRequestRecord,
+  DocumentTypeRecord,
+  DocumentMetadataDefinitionRecord,
+  DocumentTagRecord,
+  DocumentReviewRecord,
+  DocumentReviewStepRecord,
+  DocumentWorkflowEventRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -730,6 +736,112 @@ export class PostgresRepo implements Repo {
   async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<boolean>{
     const r=await this.db().query(`UPDATE access_requests SET status=$2,decided_by=$3,decided_at=to_timestamp($4::bigint/1000.0)
       WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);return (r.rowCount ?? 0) > 0;
+  }
+
+  // ---- document catalog, metadata, tags and review workflow
+  async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
+    const r=await this.db().query(`SELECT * FROM document_types WHERE is_active=true AND (org_unit_id IS NULL OR org_unit_id=$1) ORDER BY name`,[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,code:str(x.code),name:str(x.name),description:(x.description as string|null)??null,
+      numberingPrefix:str(x.numbering_prefix),numberingNext:Number(x.numbering_next),numberingWidth:Number(x.numbering_width),requiresReview:Boolean(x.requires_review),
+      defaultValidityDays:x.default_validity_days==null?null:Number(x.default_validity_days),isActive:Boolean(x.is_active),createdBy:(x.created_by as string|null)??null}));
+  }
+  async saveDocumentType(t:DocumentTypeRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_types(id,org_unit_id,code,name,description,numbering_prefix,numbering_next,numbering_width,requires_review,default_validity_days,is_active,created_by,updated_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
+      ON CONFLICT (org_unit_id,code) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,numbering_prefix=EXCLUDED.numbering_prefix,
+      numbering_width=EXCLUDED.numbering_width,requires_review=EXCLUDED.requires_review,default_validity_days=EXCLUDED.default_validity_days,is_active=EXCLUDED.is_active,updated_at=now()`,
+      [t.id,t.orgUnitId,t.code,t.name,t.description,t.numberingPrefix,t.numberingNext,t.numberingWidth,t.requiresReview,t.defaultValidityDays,t.isActive,t.createdBy]);
+  }
+  async listDocumentMetadataDefinitions(typeId:string):Promise<DocumentMetadataDefinitionRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_metadata_definitions WHERE document_type_id=$1 ORDER BY sort_order,label',[typeId]);
+    return r.rows.map(x=>({id:str(x.id),documentTypeId:str(x.document_type_id),fieldKey:str(x.field_key),label:str(x.label),valueType:x.value_type as DocumentMetadataDefinitionRecord['valueType'],
+      isRequired:Boolean(x.is_required),isSearchable:Boolean(x.is_searchable),options:(x.options as string[])??[],sortOrder:Number(x.sort_order)}));
+  }
+  async saveDocumentMetadataDefinition(d:DocumentMetadataDefinitionRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_metadata_definitions(id,document_type_id,field_key,label,value_type,is_required,is_searchable,options,sort_order)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
+      ON CONFLICT(document_type_id,field_key) DO UPDATE SET label=EXCLUDED.label,value_type=EXCLUDED.value_type,is_required=EXCLUDED.is_required,
+      is_searchable=EXCLUDED.is_searchable,options=EXCLUDED.options,sort_order=EXCLUDED.sort_order`,
+      [d.id,d.documentTypeId,d.fieldKey,d.label,d.valueType,d.isRequired,d.isSearchable,JSON.stringify(d.options),d.sortOrder]);
+  }
+  async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_tags WHERE org_unit_id IS NULL OR org_unit_id=$1 ORDER BY normalized_name',[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
+  }
+  async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_tags(id,org_unit_id,name,normalized_name,color,created_by) VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(org_unit_id,normalized_name) DO UPDATE SET name=EXCLUDED.name,color=EXCLUDED.color`,[t.id,t.orgUnitId,t.name,t.normalizedName,t.color,t.createdBy]);
+  }
+  async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
+    const r=await this.db().query(`UPDATE files SET document_type_id=$2,document_number=$3,document_status=$4,
+      valid_until=CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5::bigint/1000.0) END,
+      document_metadata=$6::jsonb,updated_at=now() WHERE id=$1 AND status='active'`,
+      [fileId,typeId,number,status,validUntil,JSON.stringify(metadata)]);
+    if(r.rowCount!==1)throw new Error('file not found');
+  }
+  async listFileDocumentDetails(fileId:string){
+    const r=await this.db().query('SELECT document_type_id,document_number,document_status,valid_until,archived_at,document_metadata FROM files WHERE id=$1',[fileId]);
+    const x=r.rows[0];return x?{documentTypeId:(x.document_type_id as string|null)??null,documentNumber:(x.document_number as string|null)??null,
+      documentStatus:str(x.document_status),validUntil:ms(x.valid_until),archivedAt:ms(x.archived_at),metadata:(x.document_metadata as Record<string,unknown>)??{}}:undefined;
+  }
+  async insertDocumentReview(review:DocumentReviewRecord,steps:DocumentReviewStepRecord[]):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query(`INSERT INTO document_reviews(id,file_id,version_id,requested_by,status,current_step,submitted_at,completed_at,due_at)
+        VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0),NULL,CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END)`,
+        [review.id,review.fileId,review.versionId,review.requestedBy,review.status,review.currentStep,review.submittedAt,review.dueAt]);
+      for(const s of steps) await this.db().query(`INSERT INTO document_review_steps(id,review_id,step_no,reviewer_id,decision,comment,decided_at)
+        VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END)`,
+        [s.id,s.reviewId,s.stepNo,s.reviewerId,s.decision,s.comment,s.decidedAt]);
+    });
+  }
+  async getDocumentReview(id:string):Promise<DocumentReviewRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM document_reviews WHERE id=$1',[id]);const x=r.rows[0];return x?{id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),
+      status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)}:undefined;
+  }
+  async listDocumentReviews(fileId:string,reviewerId:string|null){
+    const r=await this.db().query(`SELECT r.* FROM document_reviews r WHERE r.file_id=$1 AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM document_review_steps s WHERE s.review_id=r.id AND s.reviewer_id=$2))
+      ORDER BY r.submitted_at DESC`,[fileId,reviewerId]);
+    const out=[];
+    for(const x of r.rows){
+      const review:DocumentReviewRecord={id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)};
+      const [sr,er]=await Promise.all([this.db().query('SELECT * FROM document_review_steps WHERE review_id=$1 ORDER BY step_no,created_at',[review.id]),this.db().query('SELECT * FROM document_workflow_events WHERE review_id=$1 ORDER BY occurred_at,id',[review.id])]);
+      out.push({review,steps:sr.rows.map(s=>({id:str(s.id),reviewId:str(s.review_id),stepNo:Number(s.step_no),reviewerId:str(s.reviewer_id),decision:s.decision as DocumentReviewStepRecord['decision'],comment:(s.comment as string|null)??null,decidedAt:ms(s.decided_at)})),
+        events:er.rows.map(e=>({id:str(e.id),reviewId:str(e.review_id),actorId:(e.actor_id as string|null)??null,action:e.action as DocumentWorkflowEventRecord['action'],fromStatus:(e.from_status as string|null)??null,toStatus:(e.to_status as string|null)??null,comment:(e.comment as string|null)??null,occurredAt:ms(e.occurred_at) as number}))});
+    }
+    return out;
+  }
+  async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
+    return this.transaction(async()=>{
+      const rr=await this.db().query("SELECT * FROM document_reviews WHERE id=$1 AND status='pending' FOR UPDATE",[reviewId]);const review=rr.rows[0];if(!review)return false;
+      const step=await this.db().query("UPDATE document_review_steps SET decision=$3,comment=$4,decided_at=to_timestamp($5::bigint/1000.0) WHERE review_id=$1 AND reviewer_id=$2 AND step_no=$6 AND decision='pending' RETURNING id",
+        [reviewId,reviewerId,decision,comment,at,Number(review.current_step)]);
+      if(!step.rowCount)return false;
+      if(decision==='rejected'){
+        await this.db().query("UPDATE document_reviews SET status='rejected',completed_at=to_timestamp($2::bigint/1000.0) WHERE id=$1",[reviewId,at]);
+        await this.db().query("UPDATE files SET document_status='rejected',updated_at=now() WHERE id=$1",[review.file_id]);
+        await this.db().query("UPDATE document_review_steps SET decision='skipped' WHERE review_id=$1 AND decision='pending'",[reviewId]);
+      }else{
+        const pending=await this.db().query("SELECT count(*)::int AS n FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND decision='pending'",[reviewId,Number(review.current_step)]);
+        if(Number(pending.rows[0]?.n??0)===0){
+          const next=await this.db().query("SELECT min(step_no)::int AS n FROM document_review_steps WHERE review_id=$1 AND step_no>$2",[reviewId,Number(review.current_step)]);
+          if(next.rows[0]?.n==null){
+            await this.db().query("UPDATE document_reviews SET status='approved',completed_at=to_timestamp($2::bigint/1000.0) WHERE id=$1",[reviewId,at]);
+            await this.db().query("UPDATE files SET document_status='approved',updated_at=now() WHERE id=$1",[review.file_id]);
+          }else await this.db().query("UPDATE document_reviews SET current_step=$2 WHERE id=$1",[reviewId,Number(next.rows[0].n)]);
+        }
+      }
+      return true;
+    });
+  }
+  async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_workflow_events(review_id,actor_id,action,from_status,to_status,comment,occurred_at)
+      VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0))`,[e.reviewId,e.actorId,e.action,e.fromStatus,e.toStatus,e.comment,e.occurredAt]);
+  }
+  async listDocumentExpiry(before:number,after:number,limit:number){
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
+      WHERE f.status='active' AND f.valid_until IS NOT NULL AND f.valid_until BETWEEN to_timestamp($1::bigint/1000.0) AND to_timestamp($2::bigint/1000.0)
+      AND f.document_status NOT IN ('archived','expired') ORDER BY f.valid_until LIMIT $3`,[before,after,limit]);
+    return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),validUntil:ms(x.valid_until) as number}));
   }
 
   // ---- audit, quarantine and metrics
