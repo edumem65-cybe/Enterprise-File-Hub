@@ -147,6 +147,18 @@ export interface TrashItem {
   sizeBytes: bigint;
 }
 
+export interface PublicShareLinkRecord {
+  id: string;
+  fileId: string;
+  versionId: string;
+  tokenHash: string;
+  passwordHash: string | null;
+  expiresAt: number;
+  revokedAt: number | null;
+  createdBy: string;
+  createdAt: number;
+}
+
 export interface ShareRecord {
   id: string;
   resourceType: 'file' | 'folder';
@@ -307,6 +319,11 @@ export interface Repo {
   getShare(id: string): Promise<ShareRecord | undefined>;
   listShares(resourceType: 'file' | 'folder', resourceId: string): Promise<ShareRecord[]>;
   revokeShare(id: string, at: number): Promise<void>;
+  insertPublicShareLink(link: PublicShareLinkRecord): Promise<void>;
+  getPublicShareLinkByTokenHash(tokenHash: string): Promise<PublicShareLinkRecord | undefined>;
+  listPublicShareLinks(fileId: string): Promise<PublicShareLinkRecord[]>;
+  getPublicShareLink(id: string): Promise<PublicShareLinkRecord | undefined>;
+  revokePublicShareLink(id: string, at: number): Promise<void>;
 
   // audit, quarantine, metrics
   listAudit(actorIds: string[] | null, limit: number, beforeId: string | null): Promise<AuditRow[]>;
