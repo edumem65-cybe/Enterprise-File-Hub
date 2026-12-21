@@ -9,6 +9,7 @@ import { PasswordInput } from '@/components/password-input';
 import { UsersAdmin } from '@/components/users-admin';
 import { ScanCenter } from '@/components/scan-center';
 import { ReportsDashboard } from '@/components/reports-dashboard';
+import { DocumentManagementPanel } from '@/components/document-management';
 import { Dialog, Dropdown, EmptyState, LoadingState, Pagination, StatusBadge, Toast } from '@/components/ui-primitives';
 import { FolderTree } from '@/components/folder-tree';
 import '@/components/tree.css';
@@ -426,6 +427,7 @@ export default function Home() {
 
   const nav = [
     { id: 'files', label: 'فایل‌های من', icon: '▤' },
+    { id: 'documents', label: 'مدیریت اسناد', icon: '▧' },
     { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
     { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗' },
     { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★' },
@@ -477,7 +479,7 @@ export default function Home() {
   const usedTotal = Number(usage?.usedBytes ?? 0) + Number(usage?.reservedBytes ?? 0);
   const remaining = Math.max(0, quotaTotal - usedTotal);
   const filesLeft = Math.max(0, user.maxFiles - (usage?.fileCount ?? 0));
-  const pageTitle = t(({ files: 'مدیریت فایل‌ها', favorites: 'علاقه‌مندی‌ها', recent: 'فایل‌های اخیر', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه', reports: 'داشبورد مدیریتی' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها');
+  const pageTitle = t(({ files: 'مدیریت فایل‌ها', favorites: 'علاقه‌مندی‌ها', recent: 'فایل‌های اخیر', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه', reports: 'داشبورد مدیریتی', documents: 'مدیریت اسناد' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها');
 
   return <div className="shell">
     <aside className="sidebar">
@@ -555,6 +557,7 @@ export default function Home() {
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>{t('فایل‌های حذف‌شده')}</h3><div className="actions"><button className="btn" disabled={!selectedTrashIds.length} onClick={restoreSelectedTrash}>{t('بازیابی انتخاب‌شده‌ها')} ({formatNum(selectedTrashIds.length)})</button><button className="btn danger" disabled={!selectedTrashIds.length} onClick={purgeSelectedTrash}>{t('حذف دائمی انتخاب‌شده‌ها')}</button><button className="btn" onClick={() => void loadTrash()}>{t('بروزرسانی')}</button></div></div><div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label={t('انتخاب همه فایل‌های حذف‌شده')} checked={trash.length > 0 && selectedTrashIds.length === Math.min(trash.length, 100)} onChange={(e) => selectAllTrash(e.target.checked)} /></th><th>{t('نام فایل')}</th><th>{t("حجم")}</th><th>{t('تاریخ حذف')}</th><th>{t('حذف دائمی پس از')}</th><th>{t('محدودیت حذف')}</th><th>{t("عملیات")}</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td><input type="checkbox" checked={selectedTrashIds.includes(f.fileId)} aria-label={t('انتخاب') + ' ' + f.name} onChange={(e) => toggleTrashSelection(f.fileId, e.target.checked)} /></td><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td>{formatDate(f.trashedAt)}</td><td>{f.purgeAfter !== undefined ? formatDate(f.purgeAfter) : '—'}</td><td>{f.purgeBlockedBy?.length ? f.purgeBlockedBy.map(trashBlockLabel).join('، ') : t('آماده برای حذف دائمی')}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/trash/' + f.fileId + '/restore', { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>{t('بازیابی')}</button><button className="btn small danger" disabled={f.purgeEligible === false} title={f.purgeBlockedBy?.map(trashBlockLabel).join('، ')} onClick={() => purgeTrashItem(f)}>{t('حذف دائمی')}</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">{t('سطل زباله خالی است.')}</div>}</div></section>}
         {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
         {section === 'reports' && user.role === 'super_admin' && <ReportsDashboard />}
+        {section === 'documents' && <DocumentManagementPanel files={browse?.files ?? []} canManage={user.role !== 'user'} />}
         {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>{t('رویدادهای ثبت‌شده')}</h3><button className="btn" onClick={() => void loadSection('audit')}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('زمان')}</th><th>{t("عملیات")}</th><th>{t('بازیگر')}</th><th>{t('منبع')}</th><th>{t('نتیجه')}</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{formatDate(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">{t('رویدادی برای نمایش وجود ندارد.')}</div>}</div></section>}
         {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>{t('فایل‌های نیازمند بررسی امنیتی')}</h3><button className="btn" onClick={() => void loadSection('quarantine')}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('نام فایل')}</th><th>{t('وضعیت')}</th><th>{t('علت')}</th><th>{t('شناسه نسخه')}</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanText(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">{t('موردی در قرنطینه وجود ندارد.')}</div>}</div></section>}
         <div className="muted" style={{ marginTop: 18 }}>{t("تمام عملیات از API اصلی انجام می‌شوند؛ وضعیت فایل تا پایان اسکن امنیتی قابل دریافت نیست.")}</div>
