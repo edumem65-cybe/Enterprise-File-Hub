@@ -158,3 +158,31 @@ export async function saveQuotaProfile(deps: Deps, actorId: string, p: QuotaProf
   await deps.repo.upsertQuotaProfile({ ...p, name: p.name.trim() });
   return { ok: true, value: null };
 }
+
+
+/** Reassign a user to a valid direct manager. Only the super administrator may move accounts across branches. */
+export async function reassignUserManager(deps: Deps, actorId: string, targetId: string, managerId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  const manager = await deps.repo.getUser(managerId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role !== 'super_admin') return fail('forbidden');
+  if (target === undefined || target.role === 'super_admin' || target.id === actor.id) return fail('not_found');
+  if (manager === undefined || manager.status !== 'active' || manager.role === 'user' || manager.id === target.id) return fail('invalid_manager');
+  if (target.role === 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
+  if (target.role === 'user' && manager.role !== 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
+  if (target.managedBy === manager.id) return { ok: true, value: null };
+  await deps.repo.updateUser({ ...target, managedBy: manager.id });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.manager.reassign', resourceType: 'user', resourceId: target.id, outcome: 'success', metadata: { previousManagerId: target.managedBy, newManagerId: manager.id } });
+  return { ok: true, value: null };
+}
+
+export async function revokeManagedUserSessions(deps: Deps, actorId: string, targetId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  await deps.repo.revokeUserSessions(target.id, null, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.sessions.revoke_all', resourceType: 'user', resourceId: target.id, outcome: 'success' });
+  return { ok: true, value: null };
+}
