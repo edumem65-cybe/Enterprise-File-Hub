@@ -774,21 +774,23 @@ export async function requestFileAccess(
   const file = await deps.repo.getFile(fileId);
   const owner = file === undefined ? undefined : await deps.repo.getUser(file.ownerId);
   if (file === undefined || owner === undefined || file.status !== 'active' || owner.status !== 'active' || !canShareWith(owner, actor)) return fail('not_found');
-  if (await fileAccess(deps, actor, fileId, 'VIEW') !== undefined) return fail('already_has_access');
   const cleanReason = reason.normalize('NFC').trim();
   if (cleanReason.length < 5 || cleanReason.length > 1000) return fail('invalid_reason');
   const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD']);
   const requested = [...new Set(permissions)] as ContentPermission[];
   if (requested.length === 0 || requested.some((p) => !allowed.has(p))) return fail('invalid_permissions');
+  const missing = [];
+  for (const permission of requested) if (await fileAccess(deps, actor, fileId, permission) === undefined) missing.push(permission);
+  if (missing.length === 0) return fail('already_has_access');
   const existing = await deps.repo.listAccessRequests([], actorId, 100);
   if (existing.some((r) => r.fileId === fileId && r.status === 'pending')) return fail('request_already_pending');
   const request: AccessRequestRecord = {
-    id: deps.newId(), fileId, requesterId: actorId, ownerId: owner.id, permissions: requested,
+    id: deps.newId(), fileId, requesterId: actorId, ownerId: owner.id, permissions: missing,
     reason: cleanReason, status: 'pending', decidedBy: null, decidedAt: null, createdAt: deps.now(),
   };
   try { await deps.repo.insertAccessRequest(request); }
   catch (error) { if (isUniqueViolation(error)) return fail('request_already_pending'); throw error; }
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.access_request.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { requestId: request.id, permissions: requested.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.access_request.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { requestId: request.id, permissions: missing.join(',') } });
   return { ok: true, value: { requestId: request.id } };
 }
 
