@@ -87,6 +87,7 @@ async function main(): Promise<void> {
       trashRetentionDays: settings.trashRetentionDays,
       metricsToken: settings.metricsToken,
       uploadsEnabled: settings.uploadsEnabled,
+      officeRendererUrl: settings.officeRendererUrl,
     },
   };
 

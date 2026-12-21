@@ -40,6 +40,26 @@ services:
     volumes:
       - storage:/storage:ro
 
+  office-renderer:
+    image: gotenberg/gotenberg:9
+    command: ['gotenberg', '--api-timeout=30s', '--api-body-limit=32MB', '--libreoffice-max-queue-size=2', '--libreoffice-restart-after=10']
+    environment:
+      LIBREOFFICE_AUTO_START: 'true'
+      LIBREOFFICE_ENABLE_MACROS: 'false'
+      LIBREOFFICE_DENY_PRIVATE_IPS: 'true'
+      LIBREOFFICE_DENY_PUBLIC_IPS: 'true'
+    ports:
+      - '127.0.0.1:3001:3000'
+    networks: [office-renderer]
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     command: ['start-dev']
@@ -48,6 +68,10 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
     ports:
       - '127.0.0.1:8081:8080'
+
+networks:
+  office-renderer:
+    internal: true
 
 volumes:
   pgdata:

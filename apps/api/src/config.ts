@@ -24,6 +24,7 @@ export interface Settings {
   clamdPort: number;
   clamdPathMap: { local: string; remote: string } | null;
   uploadsEnabled: boolean;
+  officeRendererUrl: string | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,13 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     throw new Error('SCANNER=dev only recognises the EICAR test file; set ALLOW_DEV_SCANNER=true if you really want it with a real database');
   }
 
+  let officeRendererUrl = env.OFFICE_RENDERER_URL?.trim() || null;
+  if (officeRendererUrl !== null) {
+    let parsed: URL;
+    try { parsed = new URL(officeRendererUrl); } catch { throw new Error('OFFICE_RENDERER_URL must be a valid HTTP(S) origin'); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('OFFICE_RENDERER_URL must be an HTTP(S) origin without credentials, path, query or fragment');
+    officeRendererUrl = parsed.origin;
+  }
   return {
     role,
     store,
@@ -83,5 +91,6 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     clamdPathMap,
     // Kill switch for new uploads while the scanner has no signatures. Downloads, browsing and admin work stay on.
     uploadsEnabled: bool(env.UPLOADS_ENABLED, true),
+    officeRendererUrl,
   };
 }

@@ -5,6 +5,9 @@ import { attachmentHeader, DOWNLOAD_SECURITY_HEADERS } from '../policy/content-d
 import { verifyDownloadToken } from '../policy/tokens.ts';
 import { authorizedDownloadBundle, authorizedVersionPair } from '../app/files.ts';
 import { createZipStream } from './zip.ts';
+import { convertOfficeToPdf, isOfficePreviewCandidate, OFFICE_PREVIEW_MAX_INPUT_BYTES, OfficePreviewError } from './office-preview.ts';
+
+let officePreviewInFlight = 0;
 import type { UserRecord } from '../app/ports.ts';
 import type { Ctx } from './context.ts';
 import type { Router } from './router.ts';
@@ -144,11 +147,49 @@ export function registerDownload(r: Router): void {
     if (version === undefined || file === undefined || version.scanState !== 'clean' || file.status !== 'active') return sendError(res, 404, 'not_found');
     const mime = (version.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
     const allowed = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
-    if (!allowed.has(mime)) return sendError(res, 415, 'preview_not_supported');
+    const officeCandidate = isOfficePreviewCandidate(file.name, mime);
+    if (!allowed.has(mime) && !officeCandidate) return sendError(res, 415, 'preview_not_supported');
     const path = app.storage.pathFor('blobs', version.blobKey);
     let size: number;
     try { size = (await stat(path)).size; }
     catch { app.log(`preview: blob missing for version ${version.id}`); return sendError(res, 500, 'storage_unavailable'); }
+
+    if (officeCandidate) {
+      const rendererUrl = app.config.officeRendererUrl;
+      if (!rendererUrl) return sendError(res, 503, 'office_preview_unavailable');
+      if (size > OFFICE_PREVIEW_MAX_INPUT_BYTES) return sendError(res, 413, 'office_preview_too_large');
+      if (officePreviewInFlight >= 2) return sendError(res, 429, 'office_preview_busy');
+      officePreviewInFlight++;
+      try {
+        const source = await readFile(path);
+        const pdf = await convertOfficeToPdf(rendererUrl, file.name, source);
+        await app.deps.repo.recordRecent(user.id, file.id, app.deps.now());
+        await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.office.completed', resourceType: 'version', resourceId: version.id, outcome: 'success' });
+        const pdfName = file.name.replace(/\.[^.]+$/, '.pdf');
+        res.writeHead(200, {
+          ...DOWNLOAD_SECURITY_HEADERS,
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': attachmentHeader(pdfName).replace(/^attachment/, 'inline'),
+          'Content-Length': String(pdf.length),
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'",
+          'X-Frame-Options': 'SAMEORIGIN',
+          'Referrer-Policy': 'no-referrer',
+        });
+        return void res.end(pdf);
+      } catch (error) {
+        await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.office.failed', resourceType: 'version', resourceId: version.id, outcome: 'error' });
+        if (error instanceof OfficePreviewError) {
+          if (error.reason === 'busy') return sendError(res, 503, 'office_preview_busy');
+          if (error.reason === 'too_large') return sendError(res, 413, 'office_preview_too_large');
+          return sendError(res, 422, 'office_preview_conversion_failed');
+        }
+        app.log(`office preview failed for version ${version.id}`);
+        return sendError(res, 503, 'office_preview_unavailable');
+      } finally { officePreviewInFlight--; }
+    }
+
     await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.started', resourceType: 'version', resourceId: version.id, outcome: 'success' });
     const headers: Record<string, string> = {
       ...DOWNLOAD_SECURITY_HEADERS,
