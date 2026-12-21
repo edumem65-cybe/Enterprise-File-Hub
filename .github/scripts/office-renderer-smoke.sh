@@ -17,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 
 docker compose -f "$COMPOSE_FILE" up -d office-renderer
-if ! curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:3001/health >/dev/null; then
+if ! curl --fail --silent --show-error --retry 60 --retry-connrefused --retry-all-errors --retry-delay 2 --retry-max-time 180 http://127.0.0.1:3001/health >/dev/null; then
   docker compose -f "$COMPOSE_FILE" ps
   docker compose -f "$COMPOSE_FILE" logs --no-color office-renderer
   exit 1

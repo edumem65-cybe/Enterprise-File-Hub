@@ -57,7 +57,6 @@ services:
       WEBHOOK_DISABLE: 'true'
       WEBHOOK_DENY_PRIVATE_IPS: 'true'
       WEBHOOK_DENY_PUBLIC_IPS: 'true'
-      PDF_DISABLE_ROUTES: 'true'
       PDF_DENY_PRIVATE_IPS: 'true'
       PDF_DENY_PUBLIC_IPS: 'true'
     ports:
