@@ -1,5 +1,6 @@
-import { timingSafeEqual } from 'node:crypto';
-import { loginLocal, newSession } from '../auth/login.ts';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { hashToken, loginLocal, newSession } from '../auth/login.ts';
+import { checkPasswordPolicy, hashPassword } from '../auth/password.ts';
 import * as admin from '../app/admin.ts';
 import * as files from '../app/files.ts';
 import type { UserRecord } from '../app/ports.ts';
@@ -79,13 +80,80 @@ export function registerRoutes(r: Router): void {
     const result = await loginLocal(deps.repo, email, password, now);
     if (!result.ok) return sendError(ctx.res, 401, 'invalid_credentials'); // one answer for every kind of failure
     const s = newSession(now, config.sessionTtlMs);
-    await deps.repo.createSession({ id: deps.newId(), userId: result.userId, tokenHash: s.tokenHash, csrfSecret: s.csrfSecret, createdAt: now, lastSeenAt: now, expiresAt: s.expiresAt, revokedAt: null });
+    const userAgent = String(ctx.req.headers['user-agent'] ?? '').slice(0, 512) || null;
+    const deviceLabel = userAgent === null ? 'دستگاه ناشناس' : /iphone|ipad/i.test(userAgent) ? 'Apple iOS' : /android/i.test(userAgent) ? 'Android' : /windows/i.test(userAgent) ? 'Windows' : /macintosh|mac os/i.test(userAgent) ? 'macOS' : /linux/i.test(userAgent) ? 'Linux' : 'مرورگر دیگر';
+    const ip = clientIp(ctx.req, config.trustProxy);
+    await deps.repo.createSession({ id: deps.newId(), userId: result.userId, tokenHash: s.tokenHash, csrfSecret: s.csrfSecret, createdAt: now, lastSeenAt: now, expiresAt: s.expiresAt, revokedAt: null, ipAddress: ip === 'unknown' ? null : ip, userAgent, deviceLabel });
     const user = (await deps.repo.getUser(result.userId)) as UserRecord;
     sendJson(
       ctx.res, 200,
       { user: userDto(user), usage: usageDto(await deps.repo.getUsage(user.id)), csrfToken: s.csrfSecret, mustChangePassword: result.mustChangePassword },
       { 'Set-Cookie': serializeCookie(SESSION_COOKIE, s.token, { maxAgeSec: Math.floor(config.sessionTtlMs / 1000), secure: config.cookieSecure }) },
     );
+  });
+
+
+  r.add('POST', '/api/v1/auth/password-reset/request', PUBLIC, async (ctx) => {
+    if (!sameOrigin(ctx)) return sendError(ctx.res, 403, 'csrf_invalid');
+    const { deps, config, loginLimiter } = ctx.app;
+    const body = await readJson(ctx.req, 10_000);
+    const email = (str(body.email) ?? '').trim().toLowerCase();
+    const ip = clientIp(ctx.req, config.trustProxy);
+    const now = deps.now();
+    if (!loginLimiter.allow(`password-reset:ip:${ip}`, now) || !loginLimiter.allow(`password-reset:email:${email}`, now)) {
+      return sendError(ctx.res, 429, 'too_many_attempts');
+    }
+    if (!config.mailApiUrl || !config.mailApiKey || !config.mailFrom || !config.publicAppUrl) {
+      return sendError(ctx.res, 503, 'password_recovery_unavailable');
+    }
+    // Always return the same response whether or not the account exists.
+    const user = email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? await deps.repo.findUserByEmail(email) : undefined;
+    if (user && user.status === 'active' && user.passwordHash !== null) {
+      const token = randomBytes(32).toString('base64url');
+      const reset = new URL('/reset-password', config.publicAppUrl);
+      reset.searchParams.set('token', token);
+      await deps.repo.insertPasswordResetToken({
+        id: deps.newId(), userId: user.id, tokenHash: hashToken(token), expiresAt: now + 30 * 60_000,
+        consumedAt: null, requestedIp: ip === 'unknown' ? null : ip, createdAt: now,
+      });
+      try {
+        const response = await fetch(config.mailApiUrl, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${config.mailApiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: config.mailFrom, to: [user.email], subject: 'Password reset request',
+            text: `A password reset was requested for your account. This one-time link expires in 30 minutes: ${reset.toString()} If you did not request this, ignore this email.`,
+            html: `<p>A password reset was requested for your account.</p><p><a href="${reset.toString()}">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>`,
+          }),
+        });
+        if (!response.ok) ctx.app.log(`password reset email delivery failed: HTTP ${response.status}`);
+      } catch (error) {
+        ctx.app.log(`password reset email delivery failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
+      await deps.repo.audit({ at: now, actorId: user.id, action: 'password.reset.request', outcome: 'success', metadata: { channel: 'email' } });
+    }
+    sendJson(ctx.res, 202, { accepted: true, message: 'If the account is eligible, a reset link will be sent.' });
+  });
+
+  r.add('POST', '/api/v1/auth/password-reset/complete', PUBLIC, async (ctx) => {
+    if (!sameOrigin(ctx)) return sendError(ctx.res, 403, 'csrf_invalid');
+    const body = await readJson(ctx.req, 10_000);
+    const token = str(body.token) ?? '';
+    const password = str(body.newPassword) ?? '';
+    if (token.length < 32 || token.length > 128) return sendError(ctx.res, 400, 'invalid_reset_token');
+    if (password.length > 128) return sendError(ctx.res, 422, 'weak_password');
+    const tokenHash = hashToken(token);
+    // Check policy before consuming the one-time token, so a typo does not burn the link.
+    const tokenOwner = await ctx.app.deps.repo.consumePasswordResetToken(tokenHash, ctx.app.deps.now());
+    if (!tokenOwner) return sendError(ctx.res, 400, 'invalid_reset_token');
+    const user = await ctx.app.deps.repo.getUser(tokenOwner);
+    if (!user || user.status !== 'active') return sendError(ctx.res, 400, 'invalid_reset_token');
+    const issues = checkPasswordPolicy(password, user.email);
+    if (issues.length) return sendError(ctx.res, 422, 'weak_password', { errors: issues.map((code) => ({ field: 'newPassword', code })) });
+    await ctx.app.deps.repo.updateUser({ ...user, passwordHash: await hashPassword(password), mustChangePassword: false, failedLoginCount: 0, lockedUntil: null });
+    await ctx.app.deps.repo.revokeUserSessions(user.id, null, ctx.app.deps.now());
+    await ctx.app.deps.repo.audit({ at: ctx.app.deps.now(), actorId: user.id, action: 'password.reset.complete', outcome: 'success' });
+    sendJson(ctx.res, 200, { reset: true });
   });
 
   r.add('POST', '/api/v1/auth/logout', { auth: true, allowPasswordChange: true }, async (ctx) => {
@@ -147,7 +215,7 @@ export function registerRoutes(r: Router): void {
   );
   r.add('GET', '/api/v1/users/:id/sessions', A, async (ctx) =>
     sendResult(ctx.res, await admin.listManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) =>
-      rows.map((session) => ({ id: session.id, createdAt: session.createdAt, lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, revokedAt: session.revokedAt })),
+      rows.map((session) => ({ id: session.id, createdAt: session.createdAt, lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, revokedAt: session.revokedAt, ipAddress: session.ipAddress ?? null, userAgent: session.userAgent ?? null, deviceLabel: session.deviceLabel ?? null })),
     ),
   );
   r.add('DELETE', '/api/v1/users/:id/sessions/:sessionId', A, async (ctx) =>
