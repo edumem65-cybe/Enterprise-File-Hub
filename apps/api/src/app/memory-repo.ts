@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -45,6 +45,7 @@ export class MemoryRepo implements Repo {
   savedSearches = new Map<string, SavedSearchRecord>();
   documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
   documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
+  documentExpiryReminders = new Map<string,{fileId:string;validUntil:number;leadDays:number;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'sent'|'failed'}>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -516,6 +517,32 @@ export class MemoryRepo implements Repo {
   async saveSearch(s:SavedSearchRecord):Promise<void>{
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async enqueueDocumentExpiryReminders(now:number):Promise<void>{
+    for(const [fileId,d] of this.fileDocumentDetails){
+      const f=this.files.get(fileId);if(f?.status!=='active'||d.validUntil===null||d.documentStatus==='archived'||d.documentStatus==='expired'||d.validUntil<=now)continue;
+      for(const leadDays of [30,7,1]){
+        const start=now+(leadDays-1)*86_400_000;const end=now+leadDays*86_400_000;
+        if(d.validUntil>start&&d.validUntil<=end){
+          const key=fileId+'|'+d.validUntil+'|'+leadDays;
+          if(!this.documentExpiryReminders.has(key))this.documentExpiryReminders.set(key,{fileId,validUntil:d.validUntil,leadDays,attempts:0,availableAt:now,lockedUntil:null,status:'queued'});
+        }
+      }
+    }
+  }
+  async claimDocumentExpiryReminders(limit:number,now:number,leaseMs:number):Promise<DocumentExpiryReminderRecord[]>{
+    const out:DocumentExpiryReminderRecord[]=[];
+    for(const [key,r] of this.documentExpiryReminders){
+      if(out.length>=limit)break;if(!['queued','processing'].includes(r.status)||r.availableAt>now||(r.lockedUntil!==null&&r.lockedUntil>now))continue;
+      const f=this.files.get(r.fileId);const u=f?this.users.get(f.ownerId):undefined;if(!f||!u)continue;
+      const next={...r,status:'processing' as const,attempts:r.attempts+1,lockedUntil:now+leaseMs};this.documentExpiryReminders.set(key,next);
+      out.push({id:key,fileId:r.fileId,validUntil:r.validUntil,leadDays:r.leadDays,attempts:next.attempts,fileName:f.name,email:u.email});
+    }
+    return out;
+  }
+  async completeDocumentExpiryReminder(id:string,success:boolean,error:string|null,now:number):Promise<void>{
+    const r=this.documentExpiryReminders.get(id);if(!r)return;const retry=!success&&r.attempts<5;
+    this.documentExpiryReminders.set(id,{...r,status:success?'sent':retry?'queued':'failed',lockedUntil:null,availableAt:retry?now+Math.min(3_600_000,60_000*2**Math.max(0,r.attempts-1)):r.availableAt});
   }
   async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
     for(const v of this.versions.values()){
