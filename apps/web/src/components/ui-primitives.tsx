@@ -70,9 +70,9 @@ export function Pagination({ page, pageSize, total, onPageChange }: {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
   return <nav className="pagination" aria-label={t('صفحه‌بندی فایل‌ها')}>
-    <button className="btn small" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}{t('قبلی')}</button>
+    <button className="btn small" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>{t('قبلی')}</button>
     <span aria-live="polite">{t('صفحه')} {format(page)} {t('از')} {format(pages)} · {format(total)} {t('مورد')}</span>
-    <button className="btn small" disabled={page >= pages} onClick={() => onPageChange(Math.min(pages, page + 1))}{t('بعدی')}</button>
+    <button className="btn small" disabled={page >= pages} onClick={() => onPageChange(Math.min(pages, page + 1))}>{t('بعدی')}</button>
   </nav>;
 }
 
@@ -104,7 +104,7 @@ export function Dialog({ title, onClose, children }: {
     return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus(); };
   }, []);
   return <section ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-    <div className="modal-head"><h3 id={titleId}>{title}</h3><button className="btn small" onClick={onClose}>{t('بستن')}</button></div>
+    <div className="modal-head"><h3 id={titleId}>{t(title)}</h3><button className="btn small" onClick={onClose}>{t('بستن')}</button></div>
     {children}
   </section>;
 }
