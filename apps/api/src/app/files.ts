@@ -407,7 +407,7 @@ export async function purgeTrashBatch(deps: Deps, actorId: string, fileIds: stri
   if (actor === undefined) return fail('unauthorized');
   const ids = [...new Set(fileIds)];
   const auditReason = reason.trim();
-  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  if (ids.length === 0 || ids.length > 50 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
   if (auditReason.length < 5) return fail('purge_reason_required');
   if (auditReason.length > 500) return fail('invalid_reason');
   const purged: string[] = [];
@@ -612,6 +612,7 @@ export async function purgeVersionsBatch(deps: Deps, actorId: string, fileId: st
   for (const versionId of ids) {
     const version = await deps.repo.getVersion(versionId);
     if (version === undefined || version.fileId !== fileId) { failed.push({ versionId, code: 'not_found' }); continue; }
+    if (version.scanState !== 'clean') { failed.push({ versionId, code: 'not_available' }); continue; }
     if (version.id === access.file.currentVersionId) { failed.push({ versionId, code: 'current_version' }); continue; }
     if (governance.legalHold) { failed.push({ versionId, code: 'legal_hold' }); continue; }
     if (version.immutableUntil !== null && version.immutableUntil !== undefined && version.immutableUntil > deps.now()) { failed.push({ versionId, code: 'immutable_retention' }); continue; }
