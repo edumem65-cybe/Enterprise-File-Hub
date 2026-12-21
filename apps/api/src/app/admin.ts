@@ -266,8 +266,8 @@ const CUSTOMIZABLE_PERMISSIONS: ReadonlySet<string> = new Set(['VIEW','DOWNLOAD'
 export async function listCustomRoleProfiles(deps: Deps, actorId: string): Promise<Result<CustomRoleRecord[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  if (actor.role === 'user' || !actor.orgUnitId) return fail('forbidden');
-  return { ok: true, value: await deps.repo.listCustomRoles(actor.orgUnitId) };
+  if (actor.role === 'user') return fail('forbidden');
+  return { ok: true, value: await deps.repo.listCustomRoles(actor.orgUnitId ?? actor.orgUnit) };
 }
 
 export async function createCustomRoleProfile(
@@ -275,16 +275,17 @@ export async function createCustomRoleProfile(
 ): Promise<Result<{ roleId: string }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  if (actor.role === 'user' || !actor.orgUnitId) return fail('forbidden');
+  if (actor.role === 'user') return fail('forbidden');
+  const orgUnitId = actor.orgUnitId ?? actor.orgUnit;
   const clean = name.normalize('NFC').trim();
   if (!clean || clean.length > 100) return fail('validation', [{ field: 'name', code: 'invalid' }]);
   if (baseRole !== 'user' && baseRole !== 'region_manager') return fail('invalid_base_role');
   if (actor.role === 'region_manager' && baseRole !== 'user') return fail('forbidden');
   const perms = [...new Set(permissions)] as ContentPermission[];
   if (perms.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p))) return fail('invalid_permissions');
-  const existing = await deps.repo.listCustomRoles(actor.orgUnitId);
+  const existing = await deps.repo.listCustomRoles(orgUnitId);
   if (existing.some((r) => r.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
-  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId: actor.orgUnitId, baseRole, permissions: perms };
+  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId, baseRole, permissions: perms };
   await deps.repo.insertCustomRole(role, actorId);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'role.custom.create', resourceType: 'custom_role', resourceId: role.id, outcome: 'success', metadata: { name: clean, baseRole, permissions: perms.join(',') } });
   return { ok: true, value: { roleId: role.id } };
@@ -296,9 +297,10 @@ export async function assignCustomRoleProfile(deps: Deps, actorId: string, targe
   if (actor === undefined) return fail('unauthorized');
   if (target === undefined || target.role === 'super_admin' || !canManageUser(actor, target, 'edit')) return fail('not_found');
   if (roleId !== null) {
-    if (!actor.orgUnitId) return fail('forbidden');
-    const role = (await deps.repo.listCustomRoles(actor.orgUnitId)).find((r) => r.id === roleId);
-    if (role === undefined || role.baseRole !== target.role) return fail('invalid_custom_role');
+    const actorUnitId = actor.orgUnitId ?? actor.orgUnit;
+    const targetUnitId = target.orgUnitId ?? target.orgUnit;
+    const role = (await deps.repo.listCustomRoles(actorUnitId)).find((r) => r.id === roleId);
+    if (role === undefined || role.baseRole !== target.role || targetUnitId !== actorUnitId) return fail('invalid_custom_role');
   }
   await deps.repo.assignCustomRole(targetId, roleId, actorId);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'user.custom_role.assign', resourceType: 'user', resourceId: targetId, outcome: 'success', metadata: { roleId } });
