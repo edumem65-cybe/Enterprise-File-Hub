@@ -25,4 +25,4 @@ export const versionDto = (v: VersionRecord, currentVersionId: string | null) =>
   current: v.id === currentVersionId,
 });
 
-export const shareDto = (s: ShareRecord) => ({ id: s.id, principalId: s.principalId, permissions: s.permissions, expiresAt: s.expiresAt, createdAt: s.createdAt });
+export const shareDto = (s: ShareRecord) => ({ id: s.id, principalId: s.principalId, principalType: s.principalType ?? 'user', permissions: s.permissions, expiresAt: s.expiresAt, createdAt: s.createdAt });
