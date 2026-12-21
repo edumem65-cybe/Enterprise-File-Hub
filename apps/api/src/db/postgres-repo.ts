@@ -47,7 +47,7 @@ const ms = (v: unknown): number | null => (v === null || v === undefined ? null 
 const str = (v: unknown): string => v as string;
 
 const USER_SELECT = `
-  SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, ou.name AS org_unit,
+  SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, u.org_unit_id, ou.name AS org_unit,
          u.quota_bytes, u.max_files, u.password_hash, u.must_change_password, u.failed_login_count,
          u.locked_until, u.account_expires_at
     FROM users u JOIN org_units ou ON ou.id = u.org_unit_id`;
@@ -62,6 +62,7 @@ function toUser(r: Record<string, unknown>): UserRecord {
     firstName: str(r.first_name),
     lastName: str(r.last_name),
     orgUnit: str(r.org_unit),
+    orgUnitId: str(r.org_unit_id),
     quotaBytes: r.quota_bytes === null ? null : big(r.quota_bytes),
     maxFiles: r.max_files === null ? null : Number(r.max_files),
     passwordHash: (r.password_hash as string | null) ?? null,
