@@ -656,6 +656,7 @@ export function registerRoutes(r: Router): void {
     if(validUntil!==null&&(!Number.isFinite(validUntil)||validUntil<=ctx.app.deps.now()))return sendError(ctx.res,400,'invalid_valid_until');
     const status=body.documentStatus===undefined?(current?.documentStatus??'draft'):(str(body.documentStatus)??'');
     if(!['draft','approved','archived','in_review'].includes(status)||status==='in_review'&&current?.documentStatus!=='in_review')return sendError(ctx.res,400,'invalid_document_status');
+    if(current?.documentStatus==='in_review'&&body.documentStatus!==undefined&&status!=='in_review')return sendError(ctx.res,409,'review_must_be_completed_or_cancelled');
     if(status==='approved'&&type?.requiresReview)return sendError(ctx.res,409,'approval_requires_review_workflow');
     await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,typeId,current?.documentNumber??null,status,validUntil,metadata);
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_metadata_updated',resourceType:'file',resourceId:access.file.id,outcome:'success'});
