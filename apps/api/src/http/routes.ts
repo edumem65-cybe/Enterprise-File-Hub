@@ -160,7 +160,7 @@ export function registerRoutes(r: Router): void {
   });
   r.add('POST', '/api/v1/org-units', A, async (ctx) => {
     const body = await readJson(ctx.req);
-    sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? ''), 201);
+    sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.parentId) ?? null), 201);
   });
   r.add('GET', '/api/v1/quota-profiles', A, async (ctx) => sendResult(ctx.res, await admin.listQuotaProfiles(ctx.app.deps, me(ctx).id)));
   r.add('PUT', '/api/v1/quota-profiles', A, async (ctx) => {
