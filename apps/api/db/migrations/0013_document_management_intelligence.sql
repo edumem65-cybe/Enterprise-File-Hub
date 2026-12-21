@@ -227,6 +227,7 @@ CREATE FUNCTION cancel_stale_document_reviews_on_version_change() RETURNS trigge
 DECLARE stale_review record;
 BEGIN
   IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id THEN
+    UPDATE files SET document_status='draft',updated_at=now() WHERE id=NEW.id AND document_status IN ('approved','rejected','in_review');
     FOR stale_review IN
       SELECT id FROM document_reviews
       WHERE file_id=NEW.id AND status='pending' AND version_id IS DISTINCT FROM NEW.current_version_id
