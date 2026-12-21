@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -233,4 +233,24 @@ test('batch permanent deletion rejects invalid reason and oversized selection', 
   assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'no'), { ok: false, code: 'purge_reason_required' });
   assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'x'.repeat(501)), { ok: false, code: 'invalid_reason' });
   assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, Array.from({ length: 101 }, (_, i) => String(i)), 'approved cleanup'), { ok: false, code: 'invalid_selection' });
+});
+
+
+test('bulk version download authorizes every clean version of the same file', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const first = (await w.repo.listVersions(fileId))[0]!;
+  const second = { ...first, id: 'version-bulk-two', versionNo: 2, blobKey: 'bulk-version-two', createdAt: w.clock.now + 1000 };
+  await w.repo.insertVersion(second);
+  const file = await w.repo.getFile(fileId);
+  assert.ok(file);
+  await w.repo.updateFile({ ...file, currentVersionId: second.id });
+  const result = await authorizedVersionBundle(w.deps, w.userA1, fileId, [first.id, second.id, first.id]);
+  assert.ok(result.ok, result.ok ? '' : result.code);
+  assert.deepEqual(result.value.map(x => x.versionId), [first.id, second.id]);
+  assert.deepEqual(result.value.map(x => x.fileName), ['contract-v1.pdf', 'contract-v2.pdf']);
+  assert.deepEqual(await authorizedVersionBundle(w.deps, w.userA2, fileId, [first.id]), { ok: false, code: 'not_found' });
+  assert.deepEqual(await authorizedVersionBundle(w.deps, w.userA1, fileId, []), { ok: false, code: 'invalid_selection' });
+  assert.deepEqual(await authorizedVersionBundle(w.deps, w.userA1, fileId, Array.from({ length: 51 }, (_, i) => String(i))), { ok: false, code: 'invalid_selection' });
+  assert.ok(w.repo.auditLog.some(e => e.action === 'download.version_bundle_authorized'));
 });

@@ -345,7 +345,9 @@ const english: Record<string, string> = {
   "دلیل حذف دائمی گروهی (حداقل ۵ نویسه):":"Reason for bulk permanent deletion (at least 5 characters):",
   "این فایل‌ها و همه نسخه‌هایشان برای همیشه حذف می‌شوند. ادامه می‌دهید؟":"These files and all their versions will be permanently deleted. Continue?",
   "فایل‌های انتخاب‌شده برای همیشه حذف شدند":"Selected files were permanently deleted",
-  'حداکثر ۱۰۰ فایل را می‌توانید هم‌زمان انتخاب کنید.':'You can select up to 100 files at a time.'
+  'حداکثر ۱۰۰ فایل را می‌توانید هم‌زمان انتخاب کنید.':'You can select up to 100 files at a time.',
+  "دریافت گروهی نسخه‌های انتخاب‌شده":"Download selected versions",
+  "برای مقایسه دو نسخه و برای دریافت گروهی تا ۵۰ نسخه انتخاب کنید.":"Select two versions to compare, or up to 50 to download together."
 };
 
 export function translate(value: string, locale: Locale): string {
