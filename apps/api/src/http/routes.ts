@@ -620,14 +620,14 @@ export function registerRoutes(r: Router): void {
     if((valueType==='select'||valueType==='multi_select')&&!options.length)return sendError(ctx.res,400,'metadata_options_required');
     const d={id:ctx.app.deps.newId(),documentTypeId:type.id,fieldKey,label,valueType:valueType as 'text'|'number'|'date'|'boolean'|'select'|'multi_select',
       isRequired:body.isRequired===true,isSearchable:body.isSearchable!==false,options,sortOrder:Math.max(0,Math.min(10000,Number(body.sortOrder)||0))};
-    await ctx.app.deps.repo.saveDocumentMetadataDefinition(d);sendJson(ctx.res,200,d);
+    await ctx.app.deps.repo.saveDocumentMetadataDefinition(d);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_metadata_definition_saved',resourceType:'document_type',resourceId:type.id,outcome:'success'});sendJson(ctx.res,200,d);
   });
   r.add('GET', '/api/v1/document-tags', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTags(me(ctx).orgUnitId??null)));
   r.add('POST', '/api/v1/document-tags', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();if(name.length<1||name.length>80)return sendError(ctx.res,400,'invalid_tag');
     const tag={id:ctx.app.deps.newId(),orgUnitId:actor.orgUnitId??null,name,normalizedName:name.normalize('NFKC').toLocaleLowerCase(),color:(str(body.color)??'slate').slice(0,24),createdBy:actor.id};
-    await ctx.app.deps.repo.saveDocumentTag(tag);sendJson(ctx.res,201,tag);
+    await ctx.app.deps.repo.saveDocumentTag(tag);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_tag_saved',resourceType:'document_tag',resourceId:tag.id,outcome:'success'});sendJson(ctx.res,201,tag);
   });
   r.add('GET', '/api/v1/files/:id/document', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
@@ -675,13 +675,18 @@ export function registerRoutes(r: Router): void {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
     const body=await readJson(ctx.req);const ids=Array.isArray(body.tagIds)?body.tagIds.filter((x):x is string=>typeof x==='string').slice(0,100):[];
     const allowed=new Set((await ctx.app.deps.repo.listDocumentTags(access.owner.orgUnitId??null)).map(x=>x.id));if(ids.some(id=>!allowed.has(id)))return sendError(ctx.res,400,'invalid_tag');
-    await ctx.app.deps.repo.attachFileDocumentTags(access.file.id,ids,me(ctx).id);sendJson(ctx.res,200,await ctx.app.deps.repo.listFileDocumentTags(access.file.id));
+    await ctx.app.deps.repo.attachFileDocumentTags(access.file.id,ids,me(ctx).id);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:me(ctx).id,action:'document_tags_updated',resourceType:'file',resourceId:access.file.id,outcome:'success'});sendJson(ctx.res,200,await ctx.app.deps.repo.listFileDocumentTags(access.file.id));
   });
   r.add('POST', '/api/v1/files/:id/document/comments', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
     const body=await readJson(ctx.req);const text=(str(body.body)??'').trim();if(text.length<1||text.length>10000)return sendError(ctx.res,400,'invalid_comment');
-    const comment={id:ctx.app.deps.newId(),fileId:access.file.id,reviewId:str(body.reviewId)??null,authorId:me(ctx).id,body:text,createdAt:ctx.app.deps.now()};
-    await ctx.app.deps.repo.addDocumentComment(comment);sendJson(ctx.res,201,comment);
+    const reviewId=str(body.reviewId)??null;
+    if(reviewId){const review=await ctx.app.deps.repo.getDocumentReview(reviewId);if(!review||review.fileId!==access.file.id)return sendError(ctx.res,400,'invalid_review_reference');}
+    const comment={id:ctx.app.deps.newId(),fileId:access.file.id,reviewId,authorId:me(ctx).id,body:text,createdAt:ctx.app.deps.now()};
+    await ctx.app.deps.repo.addDocumentComment(comment);
+    if(reviewId)await ctx.app.deps.repo.appendDocumentWorkflowEvent({id:ctx.app.deps.newId(),reviewId,actorId:me(ctx).id,action:'commented',fromStatus:null,toStatus:null,comment:text,occurredAt:comment.createdAt});
+    await ctx.app.deps.repo.audit({at:comment.createdAt,actorId:me(ctx).id,action:'document_comment_added',resourceType:'file',resourceId:access.file.id,outcome:'success'});
+    sendJson(ctx.res,201,comment);
   });
   r.add('POST', '/api/v1/files/:id/reviews', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
