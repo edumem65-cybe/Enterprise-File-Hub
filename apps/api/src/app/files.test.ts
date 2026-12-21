@@ -183,6 +183,9 @@ test('version comparison requires view access and two clean versions of the same
 
 test('batch trash restore reports per-file conflicts and restores allowed files',async()=>{
   const w=await setup();
+  const user=await w.repo.getUser(w.userA1);
+  assert.ok(user);
+  await w.repo.updateUser({ ...user, maxFiles: 10 });
   const first=await makeCleanFile(w);
   const otherFolder=await createFolder(w.deps,w.userA1,null,'second-folder');
   assert.ok(otherFolder.ok);

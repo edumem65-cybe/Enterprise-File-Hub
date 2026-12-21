@@ -271,7 +271,7 @@ const english: Record<string, string> = {
   'comparison_too_many_lines':'The files contain too many lines to compare.',
   'comparison_requires_utf8':'Text comparison requires valid UTF-8.',
   'storage_unavailable':'File storage is temporarily unavailable.',
-  'invalid_selection':'Select between 1 and 100 valid files.'
+  'invalid_selection':'Select between 1 and 100 valid files.',
   'bundle_too_large':'The ZIP archive exceeds the allowed size.',
   'csrf_invalid':'Your security token expired. Refresh and try again.',
   'rate_limited':'Too many requests. Please try again later.',
