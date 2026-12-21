@@ -207,6 +207,10 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, await files.setFavorite(ctx.app.deps, me(ctx).id, ctx.params.id as string, body.enabled === true), 204);
   });
   r.add('GET', '/api/v1/recent', A, async (ctx) => sendResult(ctx.res, await files.listRecent(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));
+  r.add('POST', '/api/v1/files/:id/copy', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.copyFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.targetFolderId) ?? null), 201);
+  });
   r.add('PATCH', '/api/v1/files/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const fileId = ctx.params.id as string;

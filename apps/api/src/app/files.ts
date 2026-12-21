@@ -198,6 +198,55 @@ export async function renameFile(deps: Deps, actorId: string, fileId: string, ra
   return { ok: true, value: null };
 }
 
+export async function copyFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string | null): Promise<Result<{ fileId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
+  if (source === undefined || source.file.status !== 'active' || source.file.currentVersionId === null) return fail('not_found');
+  const version = await deps.repo.getVersion(source.file.currentVersionId);
+  if (version === undefined || version.scanState !== 'clean') return fail('not_available');
+  let owner = actor;
+  let targetAdmin = false;
+  if (targetFolderId !== null) {
+    const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
+    if (target === undefined) return fail('not_found');
+    owner = target.owner;
+    targetAdmin = target.admin;
+  }
+  const siblings = targetFolderId === null ? [] : await deps.repo.listFiles(targetFolderId);
+  const base = source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
+  let name = sanitizeFileName(base);
+  if (name === null) return fail('invalid_name');
+  let suffix = 2;
+  while ((targetFolderId === null ? [] : await deps.repo.listFiles(targetFolderId)).some((item) => sameName(item.name, name))) {
+    const ext = base.match(/\.[^.]+$/)?.[0] ?? '';
+    name = sanitizeFileName(base.replace(/(\.[^.]+)?$/, ` - ${suffix++}$1`)) ?? base;
+    if (suffix > 100) return fail('name_taken');
+  }
+  if (siblings.some((item) => sameName(item.name, name))) return fail('name_taken');
+  const reserved = await deps.repo.reserveQuota(owner.id, version.sizeBytes, 1);
+  if (!reserved.ok) return fail(reserved.reason);
+  const newFileId = deps.newId();
+  const newVersionId = deps.newId();
+  const blobKey = newBlobKey();
+  try {
+    await deps.storage.copy('blobs', version.blobKey, blobKey);
+    await deps.repo.transaction(async () => {
+      await deps.repo.insertFile({ id: newFileId, folderId: targetFolderId ?? source.file.folderId, ownerId: owner.id, name, status: 'active', currentVersionId: newVersionId });
+      await deps.repo.insertVersion({ ...version, id: newVersionId, fileId: newFileId, versionNo: 1, blobKey, createdBy: actorId, createdAt: deps.now(), immutableUntil: null });
+      await deps.repo.commitReservation(owner.id, version.sizeBytes, 1);
+    });
+  } catch (error) {
+    await deps.storage.remove('blobs', blobKey).catch(() => undefined);
+    await deps.repo.releaseReservation(owner.id, version.sizeBytes, 1);
+    throw error;
+  }
+  await auditAdmin(deps, actor, source.admin, 'file', fileId);
+  if (targetAdmin && targetFolderId !== null) await auditAdmin(deps, actor, true, 'folder', targetFolderId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.copy', resourceType: 'file', resourceId: newFileId, outcome: 'success', metadata: { sourceFileId: fileId, targetFolderId } });
+  return { ok: true, value: { fileId: newFileId } };
+}
+
 export async function moveFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string): Promise<Result<null>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');

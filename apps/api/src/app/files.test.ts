@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, copyFile, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -112,4 +112,24 @@ test('bulk ZIP authorization rejects inaccessible or unscanned files and limits 
   assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA2,[fileId]),{ok:false,code:'not_found'});
   assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,[]),{ok:false,code:'invalid_selection'});
   assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,Array.from({length:51},(_,i)=>'file-'+i)),{ok:false,code:'invalid_selection'});
+});
+
+test('copy creates an independent clean file, charges destination quota and audits the source',async()=>{
+  const w=await setup();
+  const sourceId=await makeCleanFile(w);
+  const before=await w.repo.getUsage(w.userA1);
+  const copied=await copyFile(w.deps,w.userA1,sourceId,'f-uA1');
+  assert.ok(copied.ok);
+  const copy=await w.repo.getFile(copied.value.fileId);
+  assert.ok(copy);
+  assert.notEqual(copy.id,sourceId);
+  assert.equal(copy.name,'contract - کپی.pdf');
+  assert.equal(copy.status,'active');
+  const version=await w.repo.getVersion(copy.currentVersionId!);
+  assert.equal(version?.scanState,'clean');
+  assert.notEqual(version?.blobKey,(await w.repo.getVersion((await w.repo.getFile(sourceId))!.currentVersionId!))?.blobKey);
+  const after=await w.repo.getUsage(w.userA1);
+  assert.equal(after.fileCount,before.fileCount+1);
+  assert.equal(after.usedBytes,before.usedBytes+10n);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.copy'&&e.resourceId===copy.id));
 });
