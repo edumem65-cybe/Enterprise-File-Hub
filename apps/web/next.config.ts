@@ -10,7 +10,9 @@ const nextConfig: NextConfig = {
       { source: '/api/:path*', destination: `${api}/api/:path*` },
       { source: '/files-upload', destination: `${api}/files-upload` },
       { source: '/files-upload/:path*', destination: `${api}/files-upload/:path*` },
-      { source: '/files-download/:path*', destination: `${api}/files-download/:path*` }
+      { source: '/files-download/:path*', destination: `${api}/files-download/:path*` },
+      { source: '/files-preview/:path*', destination: `${api}/files-preview/:path*` },
+      { source: '/files-zip', destination: `${api}/files-zip` }
     ];
   }
 };
