@@ -264,6 +264,8 @@ export interface Repo {
   // sessions
   createSession(s: SessionRecord): Promise<void>;
   getSessionByTokenHash(hash: string): Promise<SessionRecord | undefined>;
+  getSession(id: string): Promise<SessionRecord | undefined>;
+  listSessions(userId: string): Promise<SessionRecord[]>;
   touchSession(id: string, at: number): Promise<void>;
   revokeSession(id: string, at: number): Promise<void>;
   revokeUserSessions(userId: string, exceptSessionId: string | null, at: number): Promise<void>;
