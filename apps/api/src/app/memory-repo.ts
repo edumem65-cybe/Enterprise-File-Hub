@@ -586,7 +586,7 @@ export class MemoryRepo implements Repo {
     for(const [id,j] of this.documentExtractionJobs){
       if(out.length>=limit)break;
       if(!['queued','processing'].includes(j.status)||j.availableAt>now||(j.lockedUntil!==null&&j.lockedUntil>now))continue;
-      const v=this.versions.get(j.versionId);if(!v)continue;
+      const v=this.versions.get(j.versionId);if(!v||this.files.get(j.fileId)?.currentVersionId!==j.versionId)continue;
       this.documentExtractionJobs.set(id,{...j,status:'processing',attempts:j.attempts+1,lockedUntil:now+leaseMs});
       out.push({id,fileId:j.fileId,versionId:j.versionId,blobKey:v.blobKey,detectedMime:v.detectedMime??null,attempts:j.attempts+1});
     }
