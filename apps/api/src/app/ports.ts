@@ -346,7 +346,12 @@ export interface Repo {
   saveDocumentMetadataDefinition(definition: DocumentMetadataDefinitionRecord): Promise<void>;
   listDocumentTags(orgUnitId: string | null): Promise<DocumentTagRecord[]>;
   saveDocumentTag(tag: DocumentTagRecord): Promise<void>;
-  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;\n  assignDocumentNumber(fileId: string, typeId: string): Promise<string>;\n  attachFileDocumentTags(fileId: string, tagIds: string[], actorId: string): Promise<void>;\n  listFileDocumentTags(fileId: string): Promise<DocumentTagRecord[]>;\n  addDocumentComment(comment: DocumentCommentRecord): Promise<void>;\n  listDocumentComments(fileId: string): Promise<DocumentCommentRecord[]>;
+  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;
+  assignDocumentNumber(fileId: string, typeId: string): Promise<string>;
+  attachFileDocumentTags(fileId: string, tagIds: string[], actorId: string): Promise<void>;
+  listFileDocumentTags(fileId: string): Promise<DocumentTagRecord[]>;
+  addDocumentComment(comment: DocumentCommentRecord): Promise<void>;
+  listDocumentComments(fileId: string): Promise<DocumentCommentRecord[]>;
   listFileDocumentDetails(fileId: string): Promise<{ documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> } | undefined>;
   insertDocumentReview(review: DocumentReviewRecord, steps: DocumentReviewStepRecord[]): Promise<void>;
   getDocumentReview(id: string): Promise<DocumentReviewRecord | undefined>;
