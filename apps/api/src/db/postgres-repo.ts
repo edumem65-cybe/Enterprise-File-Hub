@@ -857,10 +857,13 @@ export class PostgresRepo implements Repo {
     return out;
   }
   async reassignDocumentReviewStep(reviewId:string,stepNo:number,reviewerId:string,comment:string|null):Promise<boolean>{
-    const r=await this.db().query(`UPDATE document_review_steps s SET reviewer_id=$3,decision='pending',comment=$4,decided_at=NULL
-      FROM document_reviews r WHERE s.review_id=r.id AND s.review_id=$1 AND s.step_no=$2 AND r.status='pending' AND r.current_step=$2
-      RETURNING s.id`,[reviewId,stepNo,reviewerId,comment]);
-    return (r.rowCount??0)>0;
+    return this.transaction(async()=>{
+      const review=await this.db().query("SELECT id FROM document_reviews WHERE id=$1 AND status='pending' AND current_step=$2 FOR UPDATE",[reviewId,stepNo]);
+      if(!review.rowCount)return false;
+      const r=await this.db().query(`UPDATE document_review_steps SET reviewer_id=$3,decision='pending',comment=$4,decided_at=NULL
+        WHERE review_id=$1 AND step_no=$2 AND decision='pending' RETURNING id`,[reviewId,stepNo,reviewerId,comment]);
+      return (r.rowCount??0)>0;
+    });
   }
   async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
     return this.transaction(async()=>{
