@@ -289,8 +289,8 @@ export class MemoryRepo implements Repo {
   async listAccessRequests(ownerIds:string[]|null,requesterId:string|null,limit:number):Promise<AccessRequestRecord[]>{
     return [...this.accessRequests.values()].filter(r=>(ownerIds===null||ownerIds.includes(r.ownerId))||(requesterId!==null&&r.requesterId===requesterId)).sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
   }
-  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<void>{
-    const request=this.accessRequests.get(id);if(request?.status==='pending')this.accessRequests.set(id,{...request,status,decidedBy,decidedAt:at});
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<boolean>{
+    const request=this.accessRequests.get(id);if(request?.status!=='pending')return false;this.accessRequests.set(id,{...request,status,decidedBy,decidedAt:at});return true;
   }
 
   // ---- audit, quarantine and metrics
