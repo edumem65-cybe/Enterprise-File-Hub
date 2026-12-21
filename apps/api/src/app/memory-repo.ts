@@ -577,7 +577,7 @@ export class MemoryRepo implements Repo {
   }
   async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
     for(const v of this.versions.values()){
-      const f=this.files.get(v.fileId);if(v.scanState!=='clean'||f?.status!=='active')continue;
+      const f=this.files.get(v.fileId);if(v.scanState!=='clean'||f?.status!=='active'||f.currentVersionId!==v.id)continue;
       if(![...this.documentExtractionJobs.values()].some(j=>j.versionId===v.id)){
         const id=String(++this.queueSequence);this.documentExtractionJobs.set(id,{fileId:f.id,versionId:v.id,attempts:0,availableAt:now,lockedUntil:null,status:'queued'});
       }
@@ -596,7 +596,7 @@ export class MemoryRepo implements Repo {
     const j=this.documentExtractionJobs.get(id);if(!j)return;
     const retry=status==='failed'&&j.attempts<3;
     this.documentExtractionJobs.set(id,{...j,status:retry?'queued':status==='failed'?'failed':'completed',lockedUntil:null,availableAt:retry?now+Math.min(300000,30000*2**Math.max(0,j.attempts-1)):j.availableAt});
-    this.documentSearchText.set(j.fileId,{versionId:j.versionId,text:status==='ready'?text.slice(0,10_000_000):'',status:status==='ready'?'ready':status==='failed'?'failed':'pending'});
+    const file=this.files.get(j.fileId);if(file?.currentVersionId===j.versionId)this.documentSearchText.set(j.fileId,{versionId:j.versionId,text:status==='ready'?text.slice(0,10_000_000):'',status:status==='ready'?'ready':status==='failed'?'failed':'pending'});
   }
   async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
     return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||(x.isShared&&x.orgUnitId===orgUnitId)).sort((a,b)=>b.updatedAt-a.updatedAt);
