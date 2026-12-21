@@ -144,6 +144,8 @@ export class MemoryRepo implements Repo {
     const previous=this.files.get(f.id);
     this.files.set(f.id, f);
     if(previous&&previous.currentVersionId!==f.currentVersionId){
+      const details=this.fileDocumentDetails.get(f.id);
+      if(details&&['approved','rejected','in_review'].includes(details.documentStatus))this.fileDocumentDetails.set(f.id,{...details,documentStatus:'draft'});
       for(const [id,review] of this.documentReviews){
         if(review.fileId!==f.id||review.status!=='pending'||review.versionId===f.currentVersionId)continue;
         this.documentReviews.set(id,{...review,status:'cancelled',completedAt:Date.now()});
