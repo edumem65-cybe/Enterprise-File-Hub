@@ -512,6 +512,41 @@ export function registerRoutes(r: Router): void {
     });
   });
 
+  // ------------------------------------------------------------ advanced document search and saved searches
+  r.add('GET', '/api/v1/search/documents', A, async (ctx) => {
+    const actor=me(ctx);const q=ctx.url.searchParams.get('q')??'';
+    if(q.trim().length<2)return sendError(ctx.res,400,'query_too_short');
+    const parseDate=(v:string|null)=>{if(!v)return undefined;const n=Date.parse(v);return Number.isFinite(n)?n:undefined;};
+    const from=parseDate(ctx.url.searchParams.get('from'));const to=parseDate(ctx.url.searchParams.get('to'));
+    if(from!==undefined&&to!==undefined&&from>to)return sendError(ctx.res,400,'invalid_date_range');
+    const filters={typeId:ctx.url.searchParams.get('typeId')??undefined,status:ctx.url.searchParams.get('status')??undefined,
+      tagId:ctx.url.searchParams.get('tagId')??undefined,ownerId:ctx.url.searchParams.get('ownerId')??undefined,
+      orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined,from,to};
+    const rows=await ctx.app.deps.repo.searchDocuments(await files.scopeOwnerIds(ctx.app.deps,actor),q,filters,Math.max(1,Math.min(100,Number(ctx.url.searchParams.get('limit')??50)||50)));
+    const visible=[];
+    for(const row of rows){const access=await documentFileAccess(ctx,row.file.id,'VIEW');if(access)visible.push({...row,file:fileDto(row.file)});}
+    sendJson(ctx.res,200,visible);
+  });
+  r.add('GET', '/api/v1/saved-searches', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listSavedSearches(me(ctx).id,me(ctx).orgUnitId??null)));
+  r.add('POST', '/api/v1/saved-searches', A, async (ctx) => {
+    const actor=me(ctx);const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();
+    if(name.length<1||name.length>120||!body.querySpec||typeof body.querySpec!=='object'||Array.isArray(body.querySpec))return sendError(ctx.res,400,'invalid_saved_search');
+    const spec=body.querySpec as Record<string,unknown>;
+    const allowed=['q','typeId','status','tagId','ownerId','orgUnitId','from','to'];if(Object.keys(spec).some(k=>!allowed.includes(k)))return sendError(ctx.res,400,'invalid_saved_search_filter');
+    const shared=body.isShared===true;if(shared&&actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const now=ctx.app.deps.now();const record={id:ctx.app.deps.newId(),ownerId:actor.id,orgUnitId:actor.orgUnitId??null,name,querySpec:spec,isShared:shared,createdAt:now,updatedAt:now};
+    await ctx.app.deps.repo.saveSearch(record);sendJson(ctx.res,201,record);
+  });
+  r.add('GET', '/api/v1/files/:id/related', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const actor=me(ctx);const detail=await ctx.app.deps.repo.listFileDocumentDetails(access.file.id);const tags=await ctx.app.deps.repo.listFileDocumentTags(access.file.id);
+    const ownerIds=await files.scopeOwnerIds(ctx.app.deps,actor);const found=new Map<string,{file:unknown;reason:string}>();
+    if(detail?.documentTypeId){const rows=await ctx.app.deps.repo.searchDocuments(ownerIds,'',{typeId:detail.documentTypeId},30);for(const x of rows)if(x.file.id!==access.file.id)found.set(x.file.id,{file:fileDto(x.file),reason:'same_document_type'});}
+    for(const tag of tags){const rows=await ctx.app.deps.repo.searchDocuments(ownerIds,'',{tagId:tag.id},20);for(const x of rows)if(x.file.id!==access.file.id&&!found.has(x.file.id))found.set(x.file.id,{file:fileDto(x.file),reason:'shared_tag'});}
+    const visible=[];for(const x of found.values()){const file=(x.file as {id:string});if(await documentFileAccess(ctx,file.id,'VIEW'))visible.push(x);if(visible.length>=20)break;}
+    sendJson(ctx.res,200,visible);
+  });
+
   // ------------------------------------------------------------ document management catalog and workflow
   r.add('GET', '/api/v1/document-types', A, async (ctx) => {
     const actor=me(ctx);
