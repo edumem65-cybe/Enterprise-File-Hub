@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export function StatusBadge({ state, label }: { state: string; label: string }) {
   const tone = state === 'clean' || state === 'success' ? 'clean' :
@@ -70,8 +70,28 @@ export function Dialog({ title, onClose, children }: {
   onClose: () => void;
   children: ReactNode;
 }) {
-  return <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
-    <div className="modal-head"><h3>{title}</h3><button className="btn small" onClick={onClose}>بستن</button></div>
+  const titleId = useId();
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== 'Tab') return;
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])');
+      if (!focusable?.length) { event.preventDefault(); return; }
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus(); };
+  }, []);
+  return <section ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="modal-head"><h3 id={titleId}>{title}</h3><button className="btn small" onClick={onClose}>بستن</button></div>
     {children}
   </section>;
 }
