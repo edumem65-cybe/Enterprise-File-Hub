@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -20,6 +20,7 @@ export class MemoryRepo implements Repo {
   sessions = new Map<string, SessionRecord>();
   orgUnits = new Map<string, OrgUnitRecord>();
   groups = new Map<string, GroupRecord>();
+  customRoles = new Map<string, CustomRoleRecord>();
   groupMembers = new Map<string, Set<string>>();
   quotaProfiles = new Map<string, QuotaProfileRecord>();
   folderDetails = new Map<string, FolderFull>();
@@ -194,6 +195,13 @@ export class MemoryRepo implements Repo {
     }).sort((a,b)=>a.email.localeCompare(b.email)).slice(offset,offset+limit);
   }
   async listManagedUserIds(managerId:string):Promise<string[]>{return [...this.users.values()].filter(u=>u.managedBy===managerId).map(u=>u.id);}
+  async listCustomRoles(orgUnitId:string):Promise<CustomRoleRecord[]>{return [...this.customRoles.values()].filter(r=>r.orgUnitId===orgUnitId);}
+  async insertCustomRole(role:CustomRoleRecord,_createdBy:string):Promise<void>{this.customRoles.set(role.id,role);}
+  async assignCustomRole(userId:string,roleId:string|null,_assignedBy:string):Promise<void>{
+    const user=this.users.get(userId);if(!user)return;
+    const role=roleId===null?undefined:this.customRoles.get(roleId);
+    this.users.set(userId,{...user,customRoleId:role?.id??null,customRoleName:role?.name??null,customPermissions:role?.permissions??[]});
+  }
   async listGroups(orgUnitId:string):Promise<GroupRecord[]>{return [...this.groups.values()].filter(g=>(g.orgUnitId??g.orgUnit)===orgUnitId);}
   async insertGroup(group:GroupRecord):Promise<void>{this.groups.set(group.id,group);}
   async listGroupMemberIds(groupId:string):Promise<string[]>{return [...(this.groupMembers.get(groupId)??new Set<string>())];}
