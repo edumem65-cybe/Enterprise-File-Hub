@@ -57,7 +57,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const isSuper = actor.role === 'super_admin';
   const canCreate = creatableRoles(actor.role).length > 0;
 
-  const say = (text: string, kind: 'error' | 'success' = 'success') => setNotice({ text, kind });
+  const say = (text: string, kind: 'error' | 'success' = 'success') => setNotice({ text: t(text), kind });
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -147,7 +147,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
               return (
                 <tr key={u.id}>
                   <td><div>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</div><div className="muted" dir="ltr">{u.email}</div></td>
-                  <td>{roleNames[u.role] ?? u.role}</td>
+                  <td>{t(roleNames[u.role] ?? u.role)}</td>
                   <td>{u.orgUnit ?? '—'}</td>
                   <td style={{ minWidth: 190 }}>
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
@@ -189,6 +189,8 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal" role="dialog" aria-modal="true">
@@ -200,6 +202,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone }: { actor: Actor; orgUnits: OrgUnit[]; profiles: Profile[]; managers: AdminUser[]; onClose: () => void; onDone: (i: IssuedPassword) => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const roles = creatableRoles(actor.role);
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: 'user', parent_id: actor.id, org_unit: orgUnits[0]?.name ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
   const [error, setError] = useState('');
@@ -254,6 +258,8 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
 }
 
 function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: IssuedPassword | null) => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<{ line: number; ok: boolean; email?: string; temporaryPassword?: string; code?: string; errors?: { field: string; code: string }[] }[] | null>(null);
   const [error, setError] = useState('');
@@ -297,6 +303,8 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
 }
 
 function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [gb, setGb] = useState(user.quotaBytes ? (Number(user.quotaBytes) / GB).toString() : '5');
   const [files, setFiles] = useState(String(user.maxFiles ?? 1000));
   const [error, setError] = useState('');
@@ -331,6 +339,8 @@ function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () 
 }
 
 function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const submit = async (e: React.FormEvent) => {
@@ -350,6 +360,8 @@ function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
 }
 
 function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
   const [gb, setGb] = useState('5');
   const [files, setFiles] = useState('1000');
