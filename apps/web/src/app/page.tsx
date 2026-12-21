@@ -601,7 +601,7 @@ function AccessRequestsPanel({ actor }: { actor: { id: string; role: string } })
           <label className="field">{t("شناسه فایل")}<input className="input" required value={fileId} onChange={(e) => setFileId(e.target.value)} placeholder="UUID" dir="ltr" /></label>
           <label className="field">{t("دلیل درخواست")}<input className="input" required minLength={5} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         </div>
-        <div className="toolbar" style={{ margin: '10px 0' }}>{['VIEW', 'DOWNLOAD', 'UPLOAD'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={(e) => setPermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div>
+        <div className="toolbar" style={{ margin: '10px 0' }}>{['VIEW', 'DOWNLOAD'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={(e) => setPermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div>
         <button className="btn primary" disabled={working || !fileId.trim() || reason.trim().length < 5 || !permissions.length}>{t("ارسال درخواست")}</button>
       </form>
       <div style={{ padding: 16 }}>
