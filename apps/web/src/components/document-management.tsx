@@ -1,0 +1,132 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/lib/api';
+
+type FileChoice = { id: string; name: string };
+type DocType = { id: string; code: string; name: string; requiresReview: boolean; numberingPrefix: string; numberingWidth: number; defaultValidityDays: number | null };
+type Tag = { id: string; name: string; color: string };
+type UserChoice = { id: string; email: string; firstName: string; lastName: string; role: string };
+type Definition = { id: string; fieldKey: string; label: string; valueType: string; isRequired: boolean; options: string[] };
+type Review = { review: { id: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
+type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
+
+export function DocumentManagementPanel({ files, canManage }: { files: FileChoice[]; canManage: boolean }) {
+  const [types, setTypes] = useState<DocType[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [users, setUsers] = useState<UserChoice[]>([]);
+  const [selectedFile, setSelectedFile] = useState('');
+  const [selectedType, setSelectedType] = useState('');
+  const [details, setDetails] = useState<Details | null>(null);
+  const [definitions, setDefinitions] = useState<Definition[]>([]);
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [typeName, setTypeName] = useState('');
+  const [typeCode, setTypeCode] = useState('');
+  const [tagName, setTagName] = useState('');
+  const [fieldKey, setFieldKey] = useState('');
+  const [fieldLabel, setFieldLabel] = useState('');
+  const [comment, setComment] = useState('');
+  const [reviewer, setReviewer] = useState('');
+  const [dueAt, setDueAt] = useState('');
+  const [newComment, setNewComment] = useState('');
+
+  const loadCatalog = async () => {
+    const [t, g] = await Promise.all([api<DocType[]>('/api/v1/document-types'), api<Tag[]>('/api/v1/document-tags')]);
+    setTypes(t); setTags(g);
+  };
+  const loadFile = async (id: string) => {
+    if (!id) { setDetails(null); setReviews([]); setTagIds([]); return; }
+    const [d, r] = await Promise.all([api<{details:Details|null;tags:Tag[];comments:unknown[]}>(`/api/v1/files/${id}/document`), api<Review[]>(`/api/v1/files/${id}/reviews`)]);
+    setDetails(d.details ?? {documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,metadata:{}});
+    setTagIds(d.tags.map(x=>x.id)); setReviews(r);
+    setSelectedType(d.details?.documentTypeId ?? '');
+    if (d.details?.documentTypeId) setDefinitions(await api<Definition[]>(`/api/v1/document-types/${d.details.documentTypeId}/metadata-definitions`));
+    else setDefinitions([]);
+  };
+  useEffect(() => {
+    void Promise.all([loadCatalog(), canManage ? api<UserChoice[]>('/api/v1/users?limit=100').then(setUsers) : Promise.resolve(),
+      canManage ? api<{fileId:string;name:string;validUntil:number}[]>('/api/v1/document-expiry?days=90').then(setExpiry) : Promise.resolve()])
+      .catch(e=>setError(e instanceof Error?e.message:'خطا در دریافت اطلاعات'));
+  }, [canManage]);
+  useEffect(() => { if (selectedFile) void loadFile(selectedFile).catch(e=>setError(e instanceof Error?e.message:'خطا')); }, [selectedFile]);
+
+  const saveDetails = async () => {
+    if (!selectedFile || !details) return;
+    setBusy(true);setError('');setNotice('');
+    try {
+      await api(`/api/v1/files/${selectedFile}/document`,{method:'PUT',body:JSON.stringify({...details,documentTypeId:selectedType||null,validUntil:details.validUntil?new Date(details.validUntil).toISOString():null})});
+      await api(`/api/v1/files/${selectedFile}/document/tags`,{method:'PUT',body:JSON.stringify({tagIds})});
+      setNotice('اطلاعات سند ذخیره شد.');
+    } catch(e){setError(e instanceof Error?e.message:'ذخیره ناموفق بود');} finally{setBusy(false);}
+  };
+  const createType = async (e:React.FormEvent) => {
+    e.preventDefault();setBusy(true);setError('');
+    try{await api('/api/v1/document-types',{method:'POST',body:JSON.stringify({name:typeName,code:typeCode,requiresReview:true,numberingPrefix:typeCode.toUpperCase()+'-',numberingWidth:6})});setTypeName('');setTypeCode('');await loadCatalog();setNotice('نوع سند ایجاد شد.');}
+    catch(e){setError(e instanceof Error?e.message:'ایجاد ناموفق بود');}finally{setBusy(false);}
+  };
+  const createTag = async (e:React.FormEvent) => {
+    e.preventDefault();try{await api('/api/v1/document-tags',{method:'POST',body:JSON.stringify({name:tagName})});setTagName('');await loadCatalog();setNotice('برچسب ایجاد شد.');}catch(e){setError(e instanceof Error?e.message:'خطا');}
+  };
+  const createDefinition = async (e:React.FormEvent) => {
+    e.preventDefault();if(!selectedType)return;
+    try{await api(`/api/v1/document-types/${selectedType}/metadata-definitions`,{method:'PUT',body:JSON.stringify({fieldKey,label:fieldLabel,valueType:'text',isSearchable:true})});setFieldKey('');setFieldLabel('');setDefinitions(await api<Definition[]>(`/api/v1/document-types/${selectedType}/metadata-definitions`));setNotice('فیلد متادیتا اضافه شد.');}
+    catch(e){setError(e instanceof Error?e.message:'خطا');}
+  };
+  const assignNumber = async () => {
+    if(!selectedFile||!selectedType)return;
+    try{const x=await api<{documentNumber:string}>(`/api/v1/files/${selectedFile}/document/number`,{method:'POST',body:JSON.stringify({documentTypeId:selectedType})});setDetails(d=>d?{...d,documentTypeId:selectedType,documentNumber:x.documentNumber}:d);setNotice('شماره سند تخصیص یافت.');}
+    catch(e){setError(e instanceof Error?e.message:'تخصیص شماره ناموفق بود');}
+  };
+  const submitReview = async () => {
+    if(!selectedFile||!reviewer)return;
+    try{await api(`/api/v1/files/${selectedFile}/reviews`,{method:'POST',body:JSON.stringify({steps:[[reviewer]],dueAt:dueAt?new Date(dueAt).toISOString():undefined,comment})});setComment('');setNotice('سند برای بررسی ارسال شد.');await loadFile(selectedFile);}
+    catch(e){setError(e instanceof Error?e.message:'ارسال برای بررسی ناموفق بود');}
+  };
+  const decide = async (reviewId:string,decision:'approved'|'rejected') => {
+    try{await api(`/api/v1/reviews/${reviewId}/decision`,{method:'POST',body:JSON.stringify({decision,comment})});setComment('');await loadFile(selectedFile);setNotice(decision==='approved'?'مرحله تأیید شد.':'سند رد شد.');}
+    catch(e){setError(e instanceof Error?e.message:'ثبت تصمیم ناموفق بود');}
+  };
+  const addComment = async () => {
+    if(!selectedFile||!newComment.trim())return;
+    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setNotice('نظر ثبت شد.');}
+    catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
+  };
+  const currentType = useMemo(()=>types.find(t=>t.id===selectedType),[types,selectedType]);
+
+  return <section className="panel">
+    <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
+    {error&&<div className="notice error">{error}</div>}{notice&&<div className="notice success">{notice}</div>}
+    {canManage&&<div className="form-grid" style={{padding:16,borderBottom:'1px solid var(--line)'}}>
+      <form onSubmit={createType} className="panel" style={{padding:12,margin:0}}><strong>تعریف نوع سند</strong><label className="field">نام<input className="input" value={typeName} onChange={e=>setTypeName(e.target.value)} required /></label><label className="field">کد انگلیسی<input className="input" value={typeCode} onChange={e=>setTypeCode(e.target.value)} pattern="[a-zA-Z0-9_-]{2,40}" required /></label><button className="btn primary" disabled={busy}>ایجاد نوع سند</button></form>
+      <form onSubmit={createTag} className="panel" style={{padding:12,margin:0}}><strong>تعریف برچسب</strong><label className="field">نام برچسب<input className="input" value={tagName} onChange={e=>setTagName(e.target.value)} required /></label><button className="btn" disabled={busy}>افزودن برچسب</button></form>
+    </div>}
+    <div style={{padding:16}}>
+      <label className="field">انتخاب فایل از پوشه جاری<select className="input" value={selectedFile} onChange={e=>setSelectedFile(e.target.value)}><option value="">انتخاب سند</option>{files.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+      {details&&<div className="panel" style={{padding:14,marginTop:14}}>
+        <div className="form-grid">
+          <label className="field">نوع سند<select className="input" value={selectedType} onChange={async e=>{setSelectedType(e.target.value);setDefinitions(e.target.value?await api<Definition[]>(`/api/v1/document-types/${e.target.value}/metadata-definitions`):[]);}}><option value="">بدون نوع</option>{types.map(t=><option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}</select></label>
+          <label className="field">شماره سند<div className="toolbar"><input className="input" value={details.documentNumber??''} readOnly placeholder="شماره تخصیص نیافته" /><button className="btn small" type="button" onClick={()=>void assignNumber()} disabled={!selectedType}>تخصیص خودکار</button></div></label>
+          <label className="field">اعتبار تا<input className="input" type="date" value={details.validUntil?new Date(details.validUntil).toISOString().slice(0,10):''} onChange={e=>setDetails(d=>d?{...d,validUntil:e.target.value?new Date(e.target.value+'T23:59:59Z').getTime():null}:d)} /></label>
+          <label className="field">وضعیت<select className="input" value={details.documentStatus} onChange={e=>setDetails(d=>d?{...d,documentStatus:e.target.value}:d)}><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="rejected">ردشده</option><option value="archived">بایگانی</option><option value="expired">منقضی</option></select></label>
+        </div>
+        {definitions.map(d=><label className="field" key={d.id}>{d.label}<input className="input" value={String(details.metadata[d.fieldKey]??'')} onChange={e=>setDetails(x=>x?{...x,metadata:{...x.metadata,[d.fieldKey]:e.target.value}}:x)} /></label>)}
+        {canManage&&selectedType&&<form onSubmit={createDefinition} className="toolbar" style={{marginTop:12}}><input className="input" placeholder="کلید فیلد (مثلاً contract_no)" value={fieldKey} onChange={e=>setFieldKey(e.target.value)} required /><input className="input" placeholder="عنوان فیلد" value={fieldLabel} onChange={e=>setFieldLabel(e.target.value)} required /><button className="btn small">افزودن فیلد متادیتا</button></form>}
+        <div className="field"><strong>برچسب‌ها</strong><div className="toolbar">{tags.map(t=><label key={t.id}><input type="checkbox" checked={tagIds.includes(t.id)} onChange={e=>setTagIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/>{t.name}</label>)}</div></div>
+        <button className="btn primary" disabled={busy} onClick={()=>void saveDetails()}>ذخیره مشخصات سند</button>
+        <div className="divider" />
+        <h4>گردش تأیید</h4>
+        <div className="form-grid"><label className="field">بررسی‌کننده مرحله اول<select className="input" value={reviewer} onChange={e=>setReviewer(e.target.value)}><option value="">انتخاب بررسی‌کننده</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select></label><label className="field">مهلت بررسی<input className="input" type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)} /></label></div>
+        <label className="field">توضیح ارسال<input className="input" value={comment} onChange={e=>setComment(e.target.value)} /></label>
+        <button className="btn" disabled={!reviewer} onClick={()=>void submitReview()}>ارسال برای بررسی</button>
+        {reviews.map(r=><div key={r.review.id} className="notice" style={{marginTop:10}}><strong>درخواست {r.review.status} · مرحله {r.review.currentStep}</strong><div className="muted">نسخه ثابت: {r.review.versionId}</div><div className="muted">{r.steps.map(s=>`مرحله ${s.stepNo}: ${s.reviewerId} (${s.decision})`).join('، ')}</div>{r.steps.some(s=>s.reviewerId===users.find(u=>u.id===s.reviewerId)?.id&&s.decision==='pending')&&r.review.status==='pending'&&<div className="actions"><button className="btn small primary" onClick={()=>void decide(r.review.id,'approved')}>تأیید</button><button className="btn small danger" onClick={()=>void decide(r.review.id,'rejected')}>رد</button></div>}</div>)}
+        <h4 style={{marginTop:16}}>ثبت نظر</h4><div className="toolbar"><input className="input" value={newComment} onChange={e=>setNewComment(e.target.value)} placeholder="نظر یا توضیح..." /><button className="btn small" onClick={()=>void addComment()}>ثبت نظر</button></div>
+      </div>}
+      {canManage&&<div className="panel" style={{padding:14,marginTop:14}}><strong>اسناد نزدیک به انقضا (۹۰ روز آینده)</strong>{expiry.map(x=><div key={x.fileId} className="upload-row"><span>{x.name}</span><span>{new Intl.DateTimeFormat('fa-IR').format(x.validUntil)}</span></div>)}{!expiry.length&&<div className="muted">سند نزدیک به انقضایی یافت نشد.</div>}</div>}
+    </div>
+  </section>;
+}
