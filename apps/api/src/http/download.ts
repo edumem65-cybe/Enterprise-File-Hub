@@ -165,7 +165,7 @@ export function registerDownload(r: Router): void {
         const pdf = await convertOfficeToPdf(rendererUrl, file.name, source);
         await app.deps.repo.recordRecent(user.id, file.id, app.deps.now());
         await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.office.completed', resourceType: 'version', resourceId: version.id, outcome: 'success' });
-        const pdfName = file.name.replace(/\\.[^.]+$/, '.pdf');
+        const pdfName = file.name.replace(/\.[^.]+$/, '.pdf');
         res.writeHead(200, {
           ...DOWNLOAD_SECURITY_HEADERS,
           'Content-Type': 'application/pdf',
