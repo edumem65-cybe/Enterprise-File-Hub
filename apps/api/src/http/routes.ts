@@ -712,6 +712,22 @@ export function registerRoutes(r: Router): void {
       sendJson(ctx.res,200,own);
     }
   });
+  r.add('GET', '/api/v1/reviews/inbox', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listAssignedDocumentReviews(me(ctx).id)));
+  r.add('POST', '/api/v1/reviews/:reviewId/reassign', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const body=await readJson(ctx.req);const review=await ctx.app.deps.repo.getDocumentReview(ctx.params.reviewId as string);
+    if(!review)return sendError(ctx.res,404,'review_not_found');
+    const file=await ctx.app.deps.repo.getFile(review.fileId);const owner=file?await ctx.app.deps.repo.getUser(file.ownerId):undefined;
+    const reviewerId=str(body.reviewerId)??'';const reviewer=await ctx.app.deps.repo.getUser(reviewerId);
+    if(!file||!owner||!reviewer||reviewer.status!=='active'||(reviewer.orgUnitId!==owner.orgUnitId&&reviewer.role!=='super_admin'))return sendError(ctx.res,400,'invalid_reviewer');
+    const stepNo=Number(body.stepNo??review.currentStep);if(stepNo!==review.currentStep)return sendError(ctx.res,409,'review_step_not_current');
+    const comment=(str(body.comment)??'').trim().slice(0,10000)||null;
+    const ok=await ctx.app.deps.repo.reassignDocumentReviewStep(review.id,stepNo,reviewerId,comment);if(!ok)return sendError(ctx.res,409,'review_step_not_reassignable');
+    const now=ctx.app.deps.now();
+    await ctx.app.deps.repo.appendDocumentWorkflowEvent({id:ctx.app.deps.newId(),reviewId:review.id,actorId:actor.id,action:'reassigned',fromStatus:review.status,toStatus:review.status,comment:comment??('assigned to '+reviewerId),occurredAt:now});
+    await ctx.app.deps.repo.audit({at:now,actorId:actor.id,action:'document_review_reassigned',resourceType:'file',resourceId:review.fileId,outcome:'success'});
+    sendJson(ctx.res,200,{reassigned:true,reviewId:review.id,stepNo,reviewerId});
+  });
   r.add('POST', '/api/v1/reviews/:reviewId/decision', A, async (ctx) => {
     const body=await readJson(ctx.req);const actor=me(ctx);const review=await ctx.app.deps.repo.getDocumentReview(ctx.params.reviewId as string);
     if(!review)return sendError(ctx.res,404,'review_not_found');
