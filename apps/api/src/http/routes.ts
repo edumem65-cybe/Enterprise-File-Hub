@@ -147,6 +147,17 @@ export function registerRoutes(r: Router): void {
   );
 
   r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
+  r.add('GET', '/api/v1/groups', A, async (ctx) => sendResult(ctx.res, await admin.listOrganizationGroups(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/groups', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const members = Array.isArray(body.memberIds) ? body.memberIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await admin.createOrganizationGroup(ctx.app.deps, me(ctx).id, str(body.name) ?? '', members), 201);
+  });
+  r.add('PUT', '/api/v1/groups/:id/members', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const members = Array.isArray(body.memberIds) ? body.memberIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await admin.updateOrganizationGroupMembers(ctx.app.deps, me(ctx).id, ctx.params.id as string, members), 204);
+  });
   r.add('POST', '/api/v1/org-units', A, async (ctx) => {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? ''), 201);
@@ -173,7 +184,9 @@ export function registerRoutes(r: Router): void {
     } else {
       candidates = await repo.listUsers(user.role === 'super_admin' ? { kind: 'all' } : { kind: 'managed_by', managerId: user.id }, ctx.url.searchParams.get('q') ?? undefined, 100, 0);
     }
-    sendJson(ctx.res, 200, candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })));
+    const people = candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email, kind: 'user' }));
+    const groups = (await repo.listGroups(user.orgUnit)).map((g) => ({ id: `group:${g.id}`, firstName: g.name, lastName: '', email: 'گروه سازمانی', kind: 'group' }));
+    sendJson(ctx.res, 200, [...people, ...groups]);
   });
 
   // ------------------------------------------------------------ folders and files
