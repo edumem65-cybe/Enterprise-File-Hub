@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { hashToken, loginLocal, newSession } from '../auth/login.ts';
 import { checkPasswordPolicy, hashPassword } from '../auth/password.ts';
 import * as admin from '../app/admin.ts';
@@ -82,8 +83,9 @@ export function registerRoutes(r: Router): void {
     const s = newSession(now, config.sessionTtlMs);
     const userAgent = String(ctx.req.headers['user-agent'] ?? '').slice(0, 512) || null;
     const deviceLabel = userAgent === null ? 'دستگاه ناشناس' : /iphone|ipad/i.test(userAgent) ? 'Apple iOS' : /android/i.test(userAgent) ? 'Android' : /windows/i.test(userAgent) ? 'Windows' : /macintosh|mac os/i.test(userAgent) ? 'macOS' : /linux/i.test(userAgent) ? 'Linux' : 'مرورگر دیگر';
-    const ip = clientIp(ctx.req, config.trustProxy);
-    await deps.repo.createSession({ id: deps.newId(), userId: result.userId, tokenHash: s.tokenHash, csrfSecret: s.csrfSecret, createdAt: now, lastSeenAt: now, expiresAt: s.expiresAt, revokedAt: null, ipAddress: ip === 'unknown' ? null : ip, userAgent, deviceLabel });
+    const rawIp = clientIp(ctx.req, config.trustProxy);
+    const ip = isIP(rawIp) ? rawIp : null;
+    await deps.repo.createSession({ id: deps.newId(), userId: result.userId, tokenHash: s.tokenHash, csrfSecret: s.csrfSecret, createdAt: now, lastSeenAt: now, expiresAt: s.expiresAt, revokedAt: null, ipAddress: ip, userAgent, deviceLabel });
     const user = (await deps.repo.getUser(result.userId)) as UserRecord;
     sendJson(
       ctx.res, 200,
@@ -98,7 +100,8 @@ export function registerRoutes(r: Router): void {
     const { deps, config, loginLimiter } = ctx.app;
     const body = await readJson(ctx.req, 10_000);
     const email = (str(body.email) ?? '').trim().toLowerCase();
-    const ip = clientIp(ctx.req, config.trustProxy);
+    const rawIp = clientIp(ctx.req, config.trustProxy);
+    const ip = isIP(rawIp) ? rawIp : null;
     const now = deps.now();
     if (!loginLimiter.allow(`password-reset:ip:${ip}`, now) || !loginLimiter.allow(`password-reset:email:${email}`, now)) {
       return sendError(ctx.res, 429, 'too_many_attempts');
@@ -114,12 +117,13 @@ export function registerRoutes(r: Router): void {
       reset.searchParams.set('token', token);
       await deps.repo.insertPasswordResetToken({
         id: deps.newId(), userId: user.id, tokenHash: hashToken(token), expiresAt: now + 30 * 60_000,
-        consumedAt: null, requestedIp: ip === 'unknown' ? null : ip, createdAt: now,
+        consumedAt: null, requestedIp: ip, createdAt: now,
       });
       try {
         const response = await fetch(config.mailApiUrl, {
           method: 'POST',
           headers: { Authorization: `Bearer ${config.mailApiKey}`, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10_000),
           body: JSON.stringify({
             from: config.mailFrom, to: [user.email], subject: 'Password reset request',
             text: `A password reset was requested for your account. This one-time link expires in 30 minutes: ${reset.toString()} If you did not request this, ignore this email.`,
