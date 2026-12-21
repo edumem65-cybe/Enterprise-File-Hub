@@ -24,6 +24,7 @@ import type {
   MetricsSnapshot,
   FileGovernance,
   RetentionPolicyRecord,
+  GroupRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -425,6 +426,22 @@ export class PostgresRepo implements Repo {
   async listManagedUserIds(managerId:string):Promise<string[]>{
     const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
   }
+  async listGroups(orgUnit:string):Promise<GroupRecord[]>{
+    const r=await this.db().query('SELECT g.id,g.name,ou.name AS org_unit FROM groups g JOIN org_units ou ON ou.id=g.org_unit_id WHERE ou.name=$1 AND g.source=\'local\' ORDER BY g.name',[orgUnit]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnit:str(x.org_unit)}));
+  }
+  async insertGroup(group:GroupRecord):Promise<void>{
+    await this.db().query('INSERT INTO groups(id,org_unit_id,name,source) SELECT $1,id,$2,\'local\' FROM org_units WHERE name=$3',[group.id,group.name,group.orgUnit]);
+  }
+  async listGroupMemberIds(groupId:string):Promise<string[]>{
+    const r=await this.db().query('SELECT user_id FROM group_members WHERE group_id=$1 ORDER BY user_id',[groupId]);return r.rows.map(x=>str(x.user_id));
+  }
+  async setGroupMembers(groupId:string,userIds:string[]):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query('DELETE FROM group_members WHERE group_id=$1',[groupId]);
+      for(const id of [...new Set(userIds)]) await this.db().query('INSERT INTO group_members(group_id,user_id) VALUES($1,$2)',[groupId,id]);
+    });
+  }
   async listOrgUnits():Promise<OrgUnitRecord[]>{
     const r=await this.db().query('SELECT id,name FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name)}));
   }
@@ -518,7 +535,7 @@ export class PostgresRepo implements Repo {
   async listSharedFolders(userId:string):Promise<FolderFull[]>{
     const r=await this.db().query(`SELECT DISTINCT f.id,f.parent_id,f.owner_id,f.name,f.path_ids
       FROM shares s JOIN folders f ON f.id=s.resource_id AND f.deleted_at IS NULL
-      WHERE s.resource_type='folder' AND s.principal_type='user' AND s.principal_id=$1
+      WHERE s.resource_type='folder' AND ((s.principal_type='user' AND s.principal_id=$1) OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1)))
         AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now())
         AND (s.permissions @> ARRAY['VIEW']::text[] OR s.permissions @> ARRAY['UPLOAD']::text[])
       ORDER BY lower(f.name)`,[userId]);
@@ -529,7 +546,7 @@ export class PostgresRepo implements Repo {
       (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
       FROM shares s JOIN files f ON f.status='active' AND ((s.resource_type='file' AND s.resource_id=f.id) OR (s.resource_type='folder' AND s.resource_id=f.folder_id))
       LEFT JOIN file_versions v ON v.id=f.current_version_id
-      WHERE s.principal_type='user' AND s.principal_id=$1 AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.permissions @> ARRAY['VIEW']::text[]
+      WHERE ((s.principal_type='user' AND s.principal_id=$1) OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1))) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.permissions @> ARRAY['VIEW']::text[]
       ORDER BY f.updated_at DESC`,[userId]);
     return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
@@ -591,17 +608,17 @@ export class PostgresRepo implements Repo {
   // ---- shares
   async insertShare(s:ShareRecord):Promise<void>{
     await this.db().query(`INSERT INTO shares(id,resource_type,resource_id,principal_type,principal_id,permissions,expires_at,revoked_at,created_by,created_at)
-      VALUES($1,$2,$3,'user',$4,$5,CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6::bigint/1000.0) END,
-      CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,$8,to_timestamp($9::bigint/1000.0))`,
-      [s.id,s.resourceType,s.resourceId,s.principalId,s.permissions,s.expiresAt,s.revokedAt,s.createdBy,s.createdAt]);
+      VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,
+      CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END,$9,to_timestamp($10::bigint/1000.0))`,
+      [s.id,s.resourceType,s.resourceId,s.principalType??'user',s.principalId,s.permissions,s.expiresAt,s.revokedAt,s.createdBy,s.createdAt]);
   }
   async getShare(id:string):Promise<ShareRecord|undefined>{
-    const r=await this.db().query(`SELECT * FROM shares WHERE id=$1 AND principal_type='user'`,[id]);const x=r.rows[0];if(!x)return undefined;
-    return {id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+    const r=await this.db().query(`SELECT * FROM shares WHERE id=$1`,[id]);const x=r.rows[0];if(!x)return undefined;
+    return {id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),principalType:x.principal_type as ShareRecord['principalType'],
       permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number};
   }
   async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{
-    const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 AND principal_type='user' ORDER BY created_at DESC`,[resourceType,resourceId]);
+    const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 ORDER BY created_at DESC`,[resourceType,resourceId]);
     return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
       permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number}));
   }
