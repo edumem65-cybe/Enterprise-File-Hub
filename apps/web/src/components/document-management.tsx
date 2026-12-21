@@ -11,7 +11,7 @@ type Definition = { id: string; fieldKey: string; label: string; valueType: stri
 type Review = { fileName?: string; review: { id: string; fileId?: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
 type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
 type SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };
-type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
+type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };\ntype AISuggestion = { suggestedTypeId: string; confidence: number; explanation: string; model: string };
 
 export function DocumentManagementPanel({ files, canManage, actorId }: { files: FileChoice[]; canManage: boolean; actorId: string }) {
   const [types, setTypes] = useState<DocType[]>([]);
@@ -24,7 +24,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [inbox, setInbox] = useState<Review[]>([]);
-  const [comments, setComments] = useState<{id:string;authorId:string;body:string;createdAt:number}[]>([]);
+  const [comments, setComments] = useState<{id:string;authorId:string;body:string;createdAt:number}[]>([]);\n  const [aiSuggestion,setAiSuggestion]=useState<AISuggestion|null>(null);
   const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -48,10 +48,10 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     setTypes(t); setTags(g);
   };
   const loadFile = async (id: string) => {
-    if (!id) { setDetails(null); setReviews([]); setTagIds([]); return; }
-    const [d, r] = await Promise.all([api<{details:Details|null;tags:Tag[];comments:unknown[]}>(`/api/v1/files/${id}/document`), api<Review[]>(`/api/v1/files/${id}/reviews`)]);
+    if (!id) { setDetails(null); setReviews([]); setTagIds([]); setAiSuggestion(null); return; }
+    const [d, r] = await Promise.all([api<{details:Details|null;tags:Tag[];comments:unknown[];aiSuggestion:AISuggestion|null}>(`/api/v1/files/${id}/document`), api<Review[]>(`/api/v1/files/${id}/reviews`)]);
     setDetails(d.details ?? {documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,metadata:{}});
-    setTagIds(d.tags.map(x=>x.id)); setReviews(r); setComments(d.comments as {id:string;authorId:string;body:string;createdAt:number}[]);
+    setTagIds(d.tags.map(x=>x.id)); setReviews(r); setComments(d.comments as {id:string;authorId:string;body:string;createdAt:number}[]); setAiSuggestion(d.aiSuggestion??null);
     setSelectedType(d.details?.documentTypeId ?? '');
     if (d.details?.documentTypeId) setDefinitions(await api<Definition[]>(`/api/v1/document-types/${d.details.documentTypeId}/metadata-definitions`));
     else setDefinitions([]);
@@ -149,6 +149,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
           <label className="field">وضعیت<select className="input" value={details.documentStatus} disabled={details.documentStatus==='in_review'} onChange={e=>setDetails(d=>d?{...d,documentStatus:e.target.value}:d)}><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="archived">بایگانی</option></select></label>
         </div>
         {definitions.map(d=><label className="field" key={d.id}>{d.label}<input className="input" value={String(details.metadata[d.fieldKey]??'')} onChange={e=>setDetails(x=>x?{...x,metadata:{...x.metadata,[d.fieldKey]:e.target.value}}:x)} /></label>)}
+        {aiSuggestion&&<div className="notice" style={{marginTop:12}}><strong>پیشنهاد هوشمند دسته‌بندی</strong><div>{types.find(t=>t.id===aiSuggestion.suggestedTypeId)?.name??aiSuggestion.suggestedTypeId} · اطمینان {Math.round(aiSuggestion.confidence*100)}٪</div><div className="muted">{aiSuggestion.explanation}</div>{canManage&&<button className="btn small" onClick={()=>void api('/api/v1/files/'+selectedFile+'/document/ai-suggestion/apply',{method:'POST'}).then(()=>loadFile(selectedFile)).then(()=>setNotice('پیشنهاد دسته‌بندی اعمال شد.')).catch(e=>setError(e instanceof Error?e.message:'اعمال پیشنهاد ناموفق بود'))}>پذیرش پیشنهاد</button>}</div>}
         {canManage&&selectedType&&<form onSubmit={createDefinition} className="toolbar" style={{marginTop:12}}><input className="input" placeholder="کلید فیلد (مثلاً contract_no)" value={fieldKey} onChange={e=>setFieldKey(e.target.value)} required /><input className="input" placeholder="عنوان فیلد" value={fieldLabel} onChange={e=>setFieldLabel(e.target.value)} required /><button className="btn small">افزودن فیلد متادیتا</button></form>}
         <div className="field"><strong>برچسب‌ها</strong><div className="toolbar">{tags.map(t=><label key={t.id}><input type="checkbox" checked={tagIds.includes(t.id)} onChange={e=>setTagIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/>{t.name}</label>)}</div></div>
         <button className="btn primary" disabled={busy} onClick={()=>void saveDetails()}>ذخیره مشخصات سند</button>
