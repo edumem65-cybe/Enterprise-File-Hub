@@ -676,7 +676,7 @@ export function registerRoutes(r: Router): void {
     if(!type)return sendError(ctx.res,409,'suggested_type_unavailable');
     const validUntil=current?.validUntil??(type.defaultValidityDays?ctx.app.deps.now()+type.defaultValidityDays*86_400_000:null);
     const definitions=await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id);const metadata=Object.fromEntries(Object.entries(current?.metadata??{}).filter(([key])=>definitions.some(d=>d.fieldKey===key)));
-    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,type.id,current?.documentNumber??null,current?.documentStatus??'draft',validUntil,metadata);
+    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,type.id,current?.documentNumber??null,type.requiresReview?'draft':(current?.documentStatus??'draft'),validUntil,metadata);
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:me(ctx).id,action:'document_ai_suggestion_accepted',resourceType:'file',resourceId:access.file.id,outcome:'success',metadata:{suggestedTypeId:type.id,confidence:suggestion.confidence}});
     sendJson(ctx.res,200,{applied:true,documentTypeId:type.id});
   });
