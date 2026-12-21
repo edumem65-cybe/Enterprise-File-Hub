@@ -719,7 +719,9 @@ export function registerRoutes(r: Router): void {
     if(!review)return sendError(ctx.res,404,'review_not_found');
     const file=await ctx.app.deps.repo.getFile(review.fileId);const owner=file?await ctx.app.deps.repo.getUser(file.ownerId):undefined;
     const reviewerId=str(body.reviewerId)??'';const reviewer=await ctx.app.deps.repo.getUser(reviewerId);
-    if(!file||!owner||!reviewer||reviewer.status!=='active'||(reviewer.orgUnitId!==owner.orgUnitId&&reviewer.role!=='super_admin'))return sendError(ctx.res,400,'invalid_reviewer');
+    if(!file||!owner||!reviewer||reviewer.status!=='active')return sendError(ctx.res,400,'invalid_reviewer');
+    const scopedOwners=await files.scopeOwnerIds(ctx.app.deps,actor);if(scopedOwners!==null&&!scopedOwners.includes(owner.id))return sendError(ctx.res,404,'review_not_found');
+    if(reviewer.orgUnitId!==owner.orgUnitId&&reviewer.role!=='super_admin')return sendError(ctx.res,400,'invalid_reviewer');
     const stepNo=Number(body.stepNo??review.currentStep);if(stepNo!==review.currentStep)return sendError(ctx.res,409,'review_step_not_current');
     const comment=(str(body.comment)??'').trim().slice(0,10000)||null;
     const ok=await ctx.app.deps.repo.reassignDocumentReviewStep(review.id,stepNo,reviewerId,comment);if(!ok)return sendError(ctx.res,409,'review_step_not_reassignable');
