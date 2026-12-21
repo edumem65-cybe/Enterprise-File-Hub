@@ -281,6 +281,13 @@ export interface DocumentSearchResult { file: FileListItem; documentTypeName: st
 export interface SavedSearchRecord { id: string; ownerId: string; orgUnitId: string | null; name: string; querySpec: Record<string, unknown>; isShared: boolean; createdAt: number; updatedAt: number; }
 export interface DocumentExtractionJobRecord { id: string; fileId: string; versionId: string; blobKey: string; detectedMime: string | null; attempts: number; }
 export interface DocumentExpiryReminderRecord { id: string; email: string; fileName: string; fileId: string; validUntil: number; leadDays: number; attempts: number; }
+export interface DocumentReportRecord {
+  generatedAt: number; from: number; to: number;
+  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
+  byType: { label: string; count: number }[];
+  byOrgUnit: { label: string; count: number }[];
+  activity: { day: string; uploads: number; downloads: number; shares: number; events: number }[];
+}
 
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
@@ -372,6 +379,7 @@ export interface Repo {
   enqueueDocumentExpiryReminders(now: number): Promise<void>;
   claimDocumentExpiryReminders(limit: number, now: number, leaseMs: number): Promise<DocumentExpiryReminderRecord[]>;
   completeDocumentExpiryReminder(id: string, success: boolean, error: string | null, now: number): Promise<void>;
+  getDocumentReport(ownerIds: string[] | null, filters: { from: number; to: number; orgUnitId?: string }, now: number): Promise<DocumentReportRecord>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
