@@ -609,6 +609,12 @@ export class PostgresRepo implements Repo {
       GROUP BY f.id ORDER BY f.deleted_at DESC`,[ownerIds]);
     return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),trashedAt:ms(x.deleted_at) as number,sizeBytes:big(x.size_bytes)}));
   }
+  async getTrashItem(id:string):Promise<TrashItem|undefined>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.deleted_at,COALESCE(sum(v.size_bytes),0)::bigint AS size_bytes
+      FROM files f LEFT JOIN file_versions v ON v.file_id=f.id
+      WHERE f.id=$1 AND f.status='trashed' GROUP BY f.id`,[id]);
+    const x=r.rows[0];return x?{fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),trashedAt:ms(x.deleted_at) as number,sizeBytes:big(x.size_bytes)}:undefined;
+  }
   async purgeFile(id:string,allowAdminOnly=false):Promise<{blobKeys:string[]}>{
     return this.transaction(async()=>{
       const f=await this.db().query('SELECT owner_id,status,legal_hold,retention_policy_id FROM files WHERE id=$1 FOR UPDATE',[id]);
