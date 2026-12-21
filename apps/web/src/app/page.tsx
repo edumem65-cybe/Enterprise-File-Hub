@@ -608,7 +608,7 @@ function AccessRequestsPanel({ actor }: { actor: { id: string; role: string } })
         <h4>{t("درخواست‌های دریافتی برای بررسی")}</h4>
         {incoming.map((r) => <div key={r.id} style={{ borderBottom: '1px solid var(--line)', padding: '12px 0' }}>
           <div><strong>{r.requesterId}</strong> · {r.fileId}</div><div className="muted">{r.reason} · {r.permissions.join(', ')} · {fmt(r.createdAt)}</div>
-          {r.status === 'pending' && actor.role !== 'user' ? <div className="actions" style={{ marginTop: 8 }}><button className="btn small primary" disabled={working} onClick={() => void decide(r.id, true)}>{t("تأیید دسترسی")}</button><button className="btn small danger" disabled={working} onClick={() => void decide(r.id, false)}>{t("رد درخواست")}</button></div> : <span className="muted">{t(r.status)}</span>}
+          {r.status === 'pending' && (actor.role !== 'user' || r.ownerId === actor.id) ? <div className="actions" style={{ marginTop: 8 }}><button className="btn small primary" disabled={working} onClick={() => void decide(r.id, true)}>{t("تأیید دسترسی")}</button><button className="btn small danger" disabled={working} onClick={() => void decide(r.id, false)}>{t("رد درخواست")}</button></div> : <span className="muted">{t(r.status)}</span>}
         </div>)}
         {!incoming.length && <div className="muted">{t("درخواست دریافتی وجود ندارد.")}</div>}
         <h4 style={{ marginTop: 22 }}>{t("درخواست‌های ارسال‌شده توسط من")}</h4>
