@@ -43,7 +43,8 @@ export class MemoryRepo implements Repo {
   documentComments = new Map<string, DocumentCommentRecord>();
   fileTagIds = new Map<string, Set<string>>();
   savedSearches = new Map<string, SavedSearchRecord>();
-  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();\n  documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
+  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
+  documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
