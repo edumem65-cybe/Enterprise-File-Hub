@@ -435,6 +435,7 @@ export default function Home() {
     <label className="field">{t('ایمیل سازمانی')}<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
     <label className="field">{t('گذرواژه')}<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     <button className="btn primary" disabled={loginBusy}>{t(loginBusy ? 'در حال ورود…' : 'ورود امن')}</button>
+    <div style={{ textAlign: 'center', marginTop: 12 }}><a className="muted" href="/forgot-password">گذرواژه را فراموش کرده‌اید؟</a></div>
     <div className="login-foot">{t('ارتباط امن · کنترل دسترسی سازمانی · ثبت رویدادها')}</div>
   </form></main>;
 
