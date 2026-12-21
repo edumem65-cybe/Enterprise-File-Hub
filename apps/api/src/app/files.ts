@@ -301,7 +301,8 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
           if (!copied.ok) throw new Error(`copy_folder:${copied.code}`);
           const copiedFile = await deps.repo.getFile(copied.value.fileId);
           const copiedVersion = copiedFile?.currentVersionId ? await deps.repo.getVersion(copiedFile.currentVersionId) : undefined;
-          if (copiedVersion !== undefined) copiedBlobKeys.push(copiedVersion.blobKey);
+          if (copiedVersion === undefined) throw new Error('copy_folder:copy_failed');
+          copiedBlobKeys.push(copiedVersion.blobKey);
         }
         for (const child of node.children) {
           const childFolder = await createFolder(deps, actorId, destinationId, child.folder.name);
