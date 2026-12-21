@@ -98,7 +98,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   };
   const addComment = async () => {
     if(!selectedFile||!newComment.trim())return;
-    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setComments(await api<{id:string;authorId:string;body:string;createdAt:number}>(`/api/v1/files/${selectedFile}/document/comments`));setNotice('نظر ثبت شد.');}
+    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setComments(await api<{id:string;authorId:string;body:string;createdAt:number}[]>(`/api/v1/files/${selectedFile}/document/comments`));setNotice('نظر ثبت شد.');}
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
   const currentType = useMemo(()=>types.find(t=>t.id===selectedType),[types,selectedType]);
