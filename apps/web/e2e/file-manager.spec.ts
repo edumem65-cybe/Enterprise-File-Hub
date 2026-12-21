@@ -157,3 +157,37 @@ test('user can remove eligible historical versions while retaining the current v
   await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 1' })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 2' })).toBeVisible();
 });
+
+
+test('real @real: PostgreSQL, filesystem storage and background scanner work through the browser', async ({ page }) => {
+  test.skip(process.env.REAL_E2E !== 'true', 'Runs only in the real-stack CI job.');
+  await page.goto('/');
+  await page.getByLabel('ایمیل سازمانی').fill('e2e-admin@example.test');
+  await page.getByLabel('گذرواژه').fill('Real-E2E-Password-2026!');
+  await page.getByRole('button', { name: 'ورود امن' }).click();
+  await expect(page.getByRole('heading', { name: 'مدیریت فایل‌ها' })).toBeVisible();
+
+  const eicar = 'X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'real-e2e.txt', mimeType: 'text/plain', buffer: Buffer.from('Persisted through PostgreSQL and filesystem storage.') },
+    { name: 'eicar-test.txt', mimeType: 'text/plain', buffer: Buffer.from(eicar) },
+  ]);
+
+  await expect.poll(async () => page.evaluate(async () => {
+    const root = await fetch('/api/v1/folders').then((r) => r.json());
+    const folder = root.folders?.find((item: { name: string }) => item.name === 'بارگذاری‌ها');
+    if (!folder) return 'folder-pending';
+    const browse = await fetch('/api/v1/folders/' + folder.id).then((r) => r.json());
+    const clean = browse.files?.find((item: { name: string }) => item.name === 'real-e2e.txt');
+    const quarantine = await fetch('/api/v1/quarantine').then((r) => r.json());
+    const infected = Array.isArray(quarantine) && quarantine.some((item: { fileName: string }) => item.fileName === 'eicar-test.txt');
+    return (clean?.scanState ?? 'clean-pending') + ':' + String(infected);
+  }), { timeout: 45_000, intervals: [500, 1000, 2000] }).toBe('clean:true');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'بارگذاری‌ها' }).click();
+  await expect(page.getByText('real-e2e.txt', { exact: true })).toBeVisible();
+  await expect(page.getByText('eicar-test.txt', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await expect(page.getByText('نسخه 1', { exact: true })).toBeVisible();
+});
