@@ -48,6 +48,12 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [busy, setBusy] = useState(false);
   const [typeName, setTypeName] = useState('');
   const [typeCode, setTypeCode] = useState('');
+  const [manageTypeId, setManageTypeId] = useState('');
+  const [manageTypeName, setManageTypeName] = useState('');
+  const [manageTypePrefix, setManageTypePrefix] = useState('');
+  const [manageTypeWidth, setManageTypeWidth] = useState('6');
+  const [manageTypeRequiresReview, setManageTypeRequiresReview] = useState(false);
+  const [manageTypeValidity, setManageTypeValidity] = useState('');
   const [tagName, setTagName] = useState('');
   const [fieldKey, setFieldKey] = useState('');
   const [fieldLabel, setFieldLabel] = useState('');
@@ -99,6 +105,12 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     try{await api('/api/v1/document-types',{method:'POST',body:JSON.stringify({name:typeName,code:typeCode,requiresReview:true,numberingPrefix:typeCode.toUpperCase()+'-',numberingWidth:6})});setTypeName('');setTypeCode('');await loadCatalog();setNotice('نوع سند ایجاد شد.');}
     catch(e){setError(e instanceof Error?e.message:'ایجاد ناموفق بود');}finally{setBusy(false);}
   };
+  const updateType = async (e:React.FormEvent) => {
+    e.preventDefault();if(!manageTypeId)return;
+    try{await api(`/api/v1/document-types/${manageTypeId}`,{method:'PATCH',body:JSON.stringify({name:manageTypeName,numberingPrefix:manageTypePrefix,numberingWidth:Number(manageTypeWidth),requiresReview:manageTypeRequiresReview,defaultValidityDays:manageTypeValidity===''?null:Number(manageTypeValidity)})});await loadCatalog();setNotice('تنظیمات نوع سند ذخیره شد.');}
+    catch(e){setError(e instanceof Error?e.message:'ویرایش نوع سند ناموفق بود');}
+  };
+  const selectManageType = (id:string) => {setManageTypeId(id);const t=types.find(x=>x.id===id);if(!t)return;setManageTypeName(t.name);setManageTypePrefix(t.numberingPrefix);setManageTypeWidth(String(t.numberingWidth));setManageTypeRequiresReview(t.requiresReview);setManageTypeValidity(t.defaultValidityDays===null?'':String(t.defaultValidityDays));};
   const createTag = async (e:React.FormEvent) => {
     e.preventDefault();try{await api('/api/v1/document-tags',{method:'POST',body:JSON.stringify({name:tagName})});setTagName('');await loadCatalog();setNotice('برچسب ایجاد شد.');}catch(e){setError(e instanceof Error?e.message:'خطا');}
   };
@@ -148,6 +160,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     </div>}
     {canManage&&<div className="form-grid" style={{padding:16,borderBottom:'1px solid var(--line)'}}>
       <form onSubmit={createType} className="panel" style={{padding:12,margin:0}}><strong>تعریف نوع سند</strong><label className="field">نام<input className="input" value={typeName} onChange={e=>setTypeName(e.target.value)} required /></label><label className="field">کد انگلیسی<input className="input" value={typeCode} onChange={e=>setTypeCode(e.target.value)} pattern="[a-zA-Z0-9_-]{2,40}" required /></label><button className="btn primary" disabled={busy}>ایجاد نوع سند</button></form>
+      <form onSubmit={updateType} className="panel" style={{padding:12,margin:0}}><strong>ویرایش یا غیرفعال‌سازی نوع سند</strong><select className="input" value={manageTypeId} onChange={e=>selectManageType(e.target.value)}><option value="">انتخاب نوع سند</option>{types.map(t=><option key={t.id} value={t.id}>{t.name} · {t.code}</option>)}</select>{manageTypeId&&<><label className="field">نام<input className="input" value={manageTypeName} onChange={e=>setManageTypeName(e.target.value)} required /></label><label className="field">پیشوند شماره‌گذاری<input className="input" value={manageTypePrefix} onChange={e=>setManageTypePrefix(e.target.value)} /></label><label className="field">تعداد رقم<input className="input" type="number" min="1" max="18" value={manageTypeWidth} onChange={e=>setManageTypeWidth(e.target.value)} /></label><label className="field">اعتبار پیش‌فرض (روز)<input className="input" type="number" min="1" max="36500" value={manageTypeValidity} onChange={e=>setManageTypeValidity(e.target.value)} placeholder="بدون اعتبار پیش‌فرض" /></label><label><input type="checkbox" checked={manageTypeRequiresReview} onChange={e=>setManageTypeRequiresReview(e.target.checked)} />نیازمند گردش تأیید</label><button className="btn" type="submit">ذخیره تنظیمات</button><button className="btn danger" type="button" onClick={()=>void api(`/api/v1/document-types/${manageTypeId}`,{method:'PATCH',body:JSON.stringify({isActive:false})}).then(loadCatalog).then(()=>{setManageTypeId('');setNotice('نوع سند غیرفعال شد.');}).catch(e=>setError(e instanceof Error?e.message:'غیرفعال‌سازی ناموفق بود'))}>غیرفعال‌سازی</button></>}</form>
       <form onSubmit={createTag} className="panel" style={{padding:12,margin:0}}><strong>تعریف برچسب</strong><label className="field">نام برچسب<input className="input" value={tagName} onChange={e=>setTagName(e.target.value)} required /></label><button className="btn" disabled={busy}>افزودن برچسب</button></form>
     </div>}
     <div style={{padding:16}}>
