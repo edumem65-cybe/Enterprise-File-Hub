@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { hashPassword } from '../auth/password.ts';
 import { decideContentAccess, isInUserScope, canShareWith } from '../policy/access-policy.ts';
 import { sanitizeFileName } from '../policy/file-policy.ts';
 import type { ContentPermission } from '../policy/types.ts';
@@ -9,6 +11,7 @@ import type {
   FileRecord,
   FolderFull,
   QuarantineItem,
+  PublicShareLinkRecord,
   ShareRecord,
   TrashItem,
   UploadSessionRecord,
@@ -709,6 +712,50 @@ export async function listShares(deps: Deps, actorId: string, fileId: string): P
   const acc = await fileAccess(deps, actor, fileId, 'SHARE');
   if (acc === undefined) return fail('not_found');
   return { ok: true, value: await deps.repo.listShares('file', fileId) };
+}
+
+export type PublicShareLinkView = { id: string; expiresAt: number; revokedAt: number | null; createdAt: number; passwordProtected: boolean };
+
+export async function listPublicShareLinks(deps: Deps, actorId: string, fileId: string): Promise<Result<PublicShareLinkView[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (await fileAccess(deps, actor, fileId, 'SHARE') === undefined) return fail('not_found');
+  return { ok: true, value: (await deps.repo.listPublicShareLinks(fileId)).map((link) => ({
+    id: link.id, expiresAt: link.expiresAt, revokedAt: link.revokedAt, createdAt: link.createdAt, passwordProtected: link.passwordHash !== null,
+  })) };
+}
+
+export async function createPublicShareLink(
+  deps: Deps, actorId: string, fileId: string, expiresAt: number, password: string,
+): Promise<Result<{ id: string; token: string; expiresAt: number }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const access = await fileAccess(deps, actor, fileId, 'SHARE');
+  if (access === undefined || access.file.status !== 'active' || access.file.currentVersionId === null) return fail('not_found');
+  const version = await deps.repo.getVersion(access.file.currentVersionId);
+  if (version === undefined || version.scanState !== 'clean') return fail('version_not_shareable');
+  const now = deps.now();
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 90 * 24 * 60 * 60 * 1000) return fail('invalid_expiry');
+  if (password.length > 128 || (password !== '' && password.length < 10)) return fail('invalid_share_password');
+  const token = randomBytes(32).toString('base64url');
+  const link: PublicShareLinkRecord = {
+    id: deps.newId(), fileId, versionId: version.id, tokenHash: createHash('sha256').update(token).digest('hex'),
+    passwordHash: password === '' ? null : await hashPassword(password), expiresAt, revokedAt: null, createdBy: actorId, createdAt: now,
+  };
+  await deps.repo.insertPublicShareLink(link);
+  await deps.repo.audit({ at: now, actorId, action: 'share.public.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { linkId: link.id, expiresAt, passwordProtected: link.passwordHash !== null } });
+  return { ok: true, value: { id: link.id, token, expiresAt } };
+}
+
+export async function revokePublicShareLink(deps: Deps, actorId: string, linkId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const link = await deps.repo.getPublicShareLink(linkId);
+  if (link === undefined || link.revokedAt !== null) return fail('not_found');
+  if (await fileAccess(deps, actor, link.fileId, 'SHARE') === undefined) return fail('not_found');
+  await deps.repo.revokePublicShareLink(linkId, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.public.revoke', resourceType: 'file', resourceId: link.fileId, outcome: 'success', metadata: { linkId } });
+  return { ok: true, value: null };
 }
 
 export async function revokeShare(deps: Deps, actorId: string, shareId: string): Promise<Result<null>> {
