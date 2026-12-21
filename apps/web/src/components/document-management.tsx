@@ -59,7 +59,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     else setDefinitions([]);
   };
   useEffect(() => {
-    void Promise.all([loadCatalog(), loadInbox(), canManage ? api<UserChoice[]>('/api/v1/users?limit=100').then(setUsers) : Promise.resolve(),
+    void Promise.all([loadCatalog(), loadInbox(), api<UserChoice[]>(canManage?'/api/v1/users?limit=100':'/api/v1/document-reviewers').then(setUsers),
       canManage ? api<{fileId:string;name:string;validUntil:number}[]>('/api/v1/document-expiry?days=90').then(setExpiry) : Promise.resolve(), api<SavedSearch[]>('/api/v1/saved-searches').then(setSavedSearches)])
       .catch(e=>setError(e instanceof Error?e.message:'خطا در دریافت اطلاعات'));
   }, [canManage]);
