@@ -259,6 +259,8 @@ test('bulk version download authorizes every clean version of the same file', as
 test('bulk version purge preserves current and minimum retained versions and requires an audit reason', async () => {
   const w = await setup();
   const fileId = await makeCleanFile(w);
+  assert.ok((await saveRetentionPolicy(w.deps, w.admin, { name: 'keep-two', trashDays: 30, oldVersionDays: 30, minVersionsKept: 2, permanentDeleteAdminOnly: false, isDefault: false })).ok);
+  assert.ok((await setRetentionPolicy(w.deps, w.admin, fileId, 'keep-two')).ok);
   const current = (await w.repo.listVersions(fileId))[0]!;
   const old = { ...current, id: 'old-version-for-purge', versionNo: 1, blobKey: 'old-version-blob', createdAt: w.clock.now - 1000 };
   await w.repo.insertVersion(old);
