@@ -11,6 +11,8 @@ export interface UserRecord extends UserRef {
   lastName: string;
   orgUnit: string;
   orgUnitId?: string;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   quotaBytes: bigint | null;
   maxFiles: number | null;
   passwordHash: string | null;
