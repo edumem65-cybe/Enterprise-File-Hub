@@ -1,14 +1,18 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { hashPassword } from '../auth/password.ts';
 import { decideContentAccess, isInUserScope, canShareWith } from '../policy/access-policy.ts';
 import { sanitizeFileName } from '../policy/file-policy.ts';
 import type { ContentPermission } from '../policy/types.ts';
 import { newBlobKey, STAGES } from '../storage/paths.ts';
 import type {
   AuditRow,
+  AccessRequestRecord,
   Deps,
   FileListItem,
   FileRecord,
   FolderFull,
   QuarantineItem,
+  PublicShareLinkRecord,
   ShareRecord,
   TrashItem,
   UploadSessionRecord,
@@ -51,7 +55,7 @@ async function fileAccess(deps: Deps, actor: UserRecord, fileId: string, permiss
     aclPermissions: await deps.repo.folderPermissions(actor.id, file.folderId),
     sharePermissions: await deps.repo.sharePermissions(actor.id, file.id),
   });
-  return d.allowed ? { file, owner, admin: d.via === 'admin_scope' } : undefined;
+  return d.allowed ? { file, owner, admin: d.audit } : undefined;
 }
 
 async function auditAdmin(deps: Deps, actor: UserRecord, admin: boolean, resourceType: string, resourceId: string): Promise<void> {
@@ -653,17 +657,32 @@ export async function createShare(
   if (actor === undefined) return fail('unauthorized');
   const acc = await fileAccess(deps, actor, input.fileId, 'SHARE');
   if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
-  const target = await deps.repo.getUser(input.targetUserId);
-  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const groupId = input.targetUserId.startsWith('group:') ? input.targetUserId.slice(6) : null;
+  let principalId = input.targetUserId;
+  let principalType: 'user' | 'group' = 'user';
+  if (groupId !== null) {
+    const group = (await deps.repo.listGroups(actor.orgUnitId ?? actor.orgUnit)).find((g) => g.id === groupId);
+    const memberIds = group === undefined ? [] : await deps.repo.listGroupMemberIds(groupId);
+    if (group === undefined || memberIds.length === 0) return fail('invalid_target');
+    for (const memberId of memberIds) {
+      const member = await deps.repo.getUser(memberId);
+      if (member === undefined || !canShareWith(actor, member)) return fail('invalid_target');
+    }
+    principalId = groupId;
+    principalType = 'group';
+  } else {
+    const target = await deps.repo.getUser(input.targetUserId);
+    if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  }
   const perms = [...new Set(input.permissions)] as ContentPermission[];
   if (perms.length === 0 || perms.some((p) => !SHAREABLE.includes(p))) return fail('invalid_permissions');
   if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
   const share: ShareRecord = {
-    id: deps.newId(), resourceType: 'file', resourceId: input.fileId, principalId: target.id, permissions: perms,
+    id: deps.newId(), resourceType: 'file', resourceId: input.fileId, principalId, principalType, permissions: perms,
     expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now(),
   };
   await deps.repo.insertShare(share);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.create', resourceType: 'file', resourceId: input.fileId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.create', resourceType: 'file', resourceId: input.fileId, outcome: 'success', metadata: { to: principalId, principalType, permissions: perms.join(',') } });
   return { ok: true, value: { shareId: share.id } };
 }
 
@@ -672,15 +691,30 @@ export async function createFolderShare(deps: Deps, actorId: string, input: { fo
   if (actor === undefined) return fail('unauthorized');
   const acc = await folderAccess(deps, actor, input.folderId, 'SHARE');
   if (acc === undefined) return fail('not_found');
-  const target = await deps.repo.getUser(input.targetUserId);
-  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const groupId = input.targetUserId.startsWith('group:') ? input.targetUserId.slice(6) : null;
+  let principalId = input.targetUserId;
+  let principalType: 'user' | 'group' = 'user';
+  if (groupId !== null) {
+    const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+    const memberIds = group === undefined ? [] : await deps.repo.listGroupMemberIds(groupId);
+    if (group === undefined || memberIds.length === 0) return fail('invalid_target');
+    for (const memberId of memberIds) {
+      const member = await deps.repo.getUser(memberId);
+      if (member === undefined || !canShareWith(actor, member)) return fail('invalid_target');
+    }
+    principalId = groupId;
+    principalType = 'group';
+  } else {
+    const target = await deps.repo.getUser(input.targetUserId);
+    if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  }
   const allowed = new Set<ContentPermission>([...SHAREABLE, 'UPLOAD']);
   const perms = [...new Set(input.permissions)] as ContentPermission[];
   if (perms.length === 0 || perms.some((p) => !allowed.has(p))) return fail('invalid_permissions');
   if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
-  const share: ShareRecord = { id: deps.newId(), resourceType: 'folder', resourceId: input.folderId, principalId: target.id, permissions: perms, expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now() };
+  const share: ShareRecord = { id: deps.newId(), resourceType: 'folder', resourceId: input.folderId, principalId, principalType, permissions: perms, expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now() };
   await deps.repo.insertShare(share);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.folder.create', resourceType: 'folder', resourceId: input.folderId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.folder.create', resourceType: 'folder', resourceId: input.folderId, outcome: 'success', metadata: { to: principalId, principalType, permissions: perms.join(',') } });
   return { ok: true, value: { shareId: share.id } };
 }
 
@@ -697,6 +731,111 @@ export async function listShares(deps: Deps, actorId: string, fileId: string): P
   const acc = await fileAccess(deps, actor, fileId, 'SHARE');
   if (acc === undefined) return fail('not_found');
   return { ok: true, value: await deps.repo.listShares('file', fileId) };
+}
+
+export type PublicShareLinkView = { id: string; expiresAt: number; revokedAt: number | null; createdAt: number; passwordProtected: boolean };
+
+export async function listPublicShareLinks(deps: Deps, actorId: string, fileId: string): Promise<Result<PublicShareLinkView[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (await fileAccess(deps, actor, fileId, 'SHARE') === undefined) return fail('not_found');
+  return { ok: true, value: (await deps.repo.listPublicShareLinks(fileId)).map((link) => ({
+    id: link.id, expiresAt: link.expiresAt, revokedAt: link.revokedAt, createdAt: link.createdAt, passwordProtected: link.passwordHash !== null,
+  })) };
+}
+
+export async function createPublicShareLink(
+  deps: Deps, actorId: string, fileId: string, expiresAt: number, password: string,
+): Promise<Result<{ id: string; token: string; expiresAt: number }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const access = await fileAccess(deps, actor, fileId, 'SHARE');
+  if (access === undefined || access.file.status !== 'active' || access.file.currentVersionId === null) return fail('not_found');
+  const version = await deps.repo.getVersion(access.file.currentVersionId);
+  if (version === undefined || version.scanState !== 'clean') return fail('version_not_shareable');
+  const now = deps.now();
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 90 * 24 * 60 * 60 * 1000) return fail('invalid_expiry');
+  if (password.length > 128 || (password !== '' && password.length < 10)) return fail('invalid_share_password');
+  const token = randomBytes(32).toString('base64url');
+  const link: PublicShareLinkRecord = {
+    id: deps.newId(), fileId, versionId: version.id, tokenHash: createHash('sha256').update(token).digest('hex'),
+    passwordHash: password === '' ? null : await hashPassword(password), expiresAt, revokedAt: null, createdBy: actorId, createdAt: now,
+  };
+  await deps.repo.insertPublicShareLink(link);
+  await deps.repo.audit({ at: now, actorId, action: 'share.public.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { linkId: link.id, expiresAt, passwordProtected: link.passwordHash !== null } });
+  return { ok: true, value: { id: link.id, token, expiresAt } };
+}
+
+export async function requestFileAccess(
+  deps: Deps, actorId: string, fileId: string, permissions: string[], reason: string,
+): Promise<Result<{ requestId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const file = await deps.repo.getFile(fileId);
+  const owner = file === undefined ? undefined : await deps.repo.getUser(file.ownerId);
+  if (file === undefined || owner === undefined || file.status !== 'active' || owner.status !== 'active' || !canShareWith(owner, actor)) return fail('not_found');
+  if (await fileAccess(deps, actor, fileId, 'VIEW') !== undefined) return fail('already_has_access');
+  const cleanReason = reason.normalize('NFC').trim();
+  if (cleanReason.length < 5 || cleanReason.length > 1000) return fail('invalid_reason');
+  const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD']);
+  const requested = [...new Set(permissions)] as ContentPermission[];
+  if (requested.length === 0 || requested.some((p) => !allowed.has(p))) return fail('invalid_permissions');
+  const existing = await deps.repo.listAccessRequests([], actorId, 100);
+  if (existing.some((r) => r.fileId === fileId && r.status === 'pending')) return fail('request_already_pending');
+  const request: AccessRequestRecord = {
+    id: deps.newId(), fileId, requesterId: actorId, ownerId: owner.id, permissions: requested,
+    reason: cleanReason, status: 'pending', decidedBy: null, decidedAt: null, createdAt: deps.now(),
+  };
+  try { await deps.repo.insertAccessRequest(request); }
+  catch (error) { if (isUniqueViolation(error)) return fail('request_already_pending'); throw error; }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.access_request.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { requestId: request.id, permissions: requested.join(',') } });
+  return { ok: true, value: { requestId: request.id } };
+}
+
+export async function listFileAccessRequests(deps: Deps, actorId: string): Promise<Result<AccessRequestRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const ownerIds = actor.role === 'super_admin' ? null : actor.role === 'region_manager' ? await scopeOwnerIds(deps, actor) : [actor.id];
+  return { ok: true, value: await deps.repo.listAccessRequests(ownerIds, actorId, 100) };
+}
+
+export async function decideFileAccessRequest(
+  deps: Deps, actorId: string, requestId: string, approve: boolean,
+): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const request = await deps.repo.getAccessRequest(requestId);
+  if (request === undefined || request.status !== 'pending') return fail('not_found');
+  const access = await fileAccess(deps, actor, request.fileId, 'SHARE');
+  if (access === undefined || access.file.ownerId !== request.ownerId) return fail('not_found');
+  const requester = await deps.repo.getUser(request.requesterId);
+  if (requester === undefined || requester.status !== 'active' || !canShareWith(access.owner, requester)) return fail('invalid_target');
+  const now = deps.now();
+  const decided = await deps.repo.transaction(async () => {
+    const claimed = await deps.repo.decideAccessRequest(requestId, approve ? 'approved' : 'denied', actorId, now);
+    if (!claimed) return false;
+    if (approve) {
+      await deps.repo.insertShare({
+        id: deps.newId(), resourceType: 'file', resourceId: request.fileId, principalId: requester.id, principalType: 'user',
+        permissions: request.permissions, expiresAt: null, revokedAt: null, createdBy: actorId, createdAt: now,
+      });
+    }
+    return true;
+  });
+  if (!decided) return fail('not_found');
+  await deps.repo.audit({ at: now, actorId, action: approve ? 'share.access_request.approve' : 'share.access_request.deny', resourceType: 'file', resourceId: request.fileId, outcome: 'success', metadata: { requestId, requesterId: requester.id } });
+  return { ok: true, value: null };
+}
+
+export async function revokePublicShareLink(deps: Deps, actorId: string, linkId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const link = await deps.repo.getPublicShareLink(linkId);
+  if (link === undefined || link.revokedAt !== null) return fail('not_found');
+  if (await fileAccess(deps, actor, link.fileId, 'SHARE') === undefined) return fail('not_found');
+  await deps.repo.revokePublicShareLink(linkId, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.public.revoke', resourceType: 'file', resourceId: link.fileId, outcome: 'success', metadata: { linkId } });
+  return { ok: true, value: null };
 }
 
 export async function revokeShare(deps: Deps, actorId: string, shareId: string): Promise<Result<null>> {

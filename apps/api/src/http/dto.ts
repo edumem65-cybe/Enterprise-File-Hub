@@ -5,7 +5,7 @@ import type { Usage } from '../policy/quota.ts';
 export function userDto(u: UserRecord) {
   return {
     id: u.id, role: u.role, managedBy: u.managedBy, status: u.status, email: u.email, firstName: u.firstName, lastName: u.lastName,
-    orgUnit: u.orgUnit, quotaBytes: u.quotaBytes, maxFiles: u.maxFiles, mustChangePassword: u.mustChangePassword, locked: u.lockedUntil !== null && u.lockedUntil > Date.now(),
+    orgUnit: u.orgUnit, customRoleId: u.customRoleId ?? null, customRoleName: u.customRoleName ?? null, quotaBytes: u.quotaBytes, maxFiles: u.maxFiles, mustChangePassword: u.mustChangePassword, locked: u.lockedUntil !== null && u.lockedUntil > Date.now(),
   };
 }
 
@@ -25,4 +25,4 @@ export const versionDto = (v: VersionRecord, currentVersionId: string | null) =>
   current: v.id === currentVersionId,
 });
 
-export const shareDto = (s: ShareRecord) => ({ id: s.id, principalId: s.principalId, permissions: s.permissions, expiresAt: s.expiresAt, createdAt: s.createdAt });
+export const shareDto = (s: ShareRecord) => ({ id: s.id, principalId: s.principalId, principalType: s.principalType ?? 'user', permissions: s.permissions, expiresAt: s.expiresAt, createdAt: s.createdAt });

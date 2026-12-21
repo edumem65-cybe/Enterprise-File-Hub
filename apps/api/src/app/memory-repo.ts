@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -19,9 +19,14 @@ export class MemoryRepo implements Repo {
   scanQueue: ScanJob[] = [];
   sessions = new Map<string, SessionRecord>();
   orgUnits = new Map<string, OrgUnitRecord>();
+  groups = new Map<string, GroupRecord>();
+  customRoles = new Map<string, CustomRoleRecord>();
+  groupMembers = new Map<string, Set<string>>();
   quotaProfiles = new Map<string, QuotaProfileRecord>();
   folderDetails = new Map<string, FolderFull>();
   shareRecords = new Map<string, ShareRecord>();
+  publicShareLinks = new Map<string, PublicShareLinkRecord>();
+  accessRequests = new Map<string, AccessRequestRecord>();
   trashedAt = new Map<string, number>();
   favorites = new Map<string, number>();
   recent = new Map<string, { at: number; count: number }>();
@@ -96,7 +101,7 @@ export class MemoryRepo implements Repo {
   async folderPermissions(userId: string, folderId: string): Promise<ReadonlySet<ContentPermission>> {
     const permissions = new Set<ContentPermission>(this.folderAcl.get(`${userId}|${folderId}`) ?? []);
     for (const share of this.shareRecords.values()) {
-      if (share.resourceType === 'folder' && share.resourceId === folderId && share.principalId === userId && share.revokedAt === null && (share.expiresAt === null || share.expiresAt > Date.now())) {
+      if (share.resourceType === 'folder' && share.resourceId === folderId && ((share.principalType ?? 'user') === 'user' ? share.principalId === userId : (this.groupMembers.get(share.principalId)?.has(userId) ?? false)) && share.revokedAt === null && (share.expiresAt === null || share.expiresAt > Date.now())) {
         for (const permission of share.permissions) permissions.add(permission);
       }
     }
@@ -106,7 +111,7 @@ export class MemoryRepo implements Repo {
     const permissions = new Set<ContentPermission>(this.shares.get(`${userId}|${fileId}`) ?? []);
     const file = this.files.get(fileId);
     for (const share of this.shareRecords.values()) {
-      if (share.principalId !== userId || share.revokedAt !== null || (share.expiresAt !== null && share.expiresAt <= Date.now())) continue;
+      if (!((share.principalType ?? 'user') === 'user' ? share.principalId === userId : (this.groupMembers.get(share.principalId)?.has(userId) ?? false)) || share.revokedAt !== null || (share.expiresAt !== null && share.expiresAt <= Date.now())) continue;
       if ((share.resourceType === 'file' && share.resourceId === fileId) || (share.resourceType === 'folder' && file?.folderId === share.resourceId)) {
         for (const permission of share.permissions) permissions.add(permission);
       }
@@ -173,6 +178,8 @@ export class MemoryRepo implements Repo {
   async getSessionByTokenHash(hash:string):Promise<SessionRecord|undefined>{
     return [...this.sessions.values()].find(s=>s.tokenHash===hash&&s.revokedAt===null);
   }
+  async getSession(id:string):Promise<SessionRecord|undefined>{return this.sessions.get(id);}
+  async listSessions(userId:string):Promise<SessionRecord[]>{return [...this.sessions.values()].filter(s=>s.userId===userId).sort((a,b)=>b.createdAt-a.createdAt);}
   async touchSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,lastSeenAt:at});}
   async revokeSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,revokedAt:at});}
   async revokeUserSessions(userId:string,exceptSessionId:string|null,at:number):Promise<void>{
@@ -188,6 +195,17 @@ export class MemoryRepo implements Repo {
     }).sort((a,b)=>a.email.localeCompare(b.email)).slice(offset,offset+limit);
   }
   async listManagedUserIds(managerId:string):Promise<string[]>{return [...this.users.values()].filter(u=>u.managedBy===managerId).map(u=>u.id);}
+  async listCustomRoles(orgUnitId:string):Promise<CustomRoleRecord[]>{return [...this.customRoles.values()].filter(r=>r.orgUnitId===orgUnitId);}
+  async insertCustomRole(role:CustomRoleRecord,_createdBy:string):Promise<void>{this.customRoles.set(role.id,role);}
+  async assignCustomRole(userId:string,roleId:string|null,_assignedBy:string):Promise<void>{
+    const user=this.users.get(userId);if(!user)return;
+    const role=roleId===null?undefined:this.customRoles.get(roleId);
+    this.users.set(userId,{...user,customRoleId:role?.id??null,customRoleName:role?.name??null,customPermissions:role?.permissions??[]});
+  }
+  async listGroups(orgUnitId:string):Promise<GroupRecord[]>{return [...this.groups.values()].filter(g=>(g.orgUnitId??g.orgUnit)===orgUnitId);}
+  async insertGroup(group:GroupRecord):Promise<void>{this.groups.set(group.id,group);}
+  async listGroupMemberIds(groupId:string):Promise<string[]>{return [...(this.groupMembers.get(groupId)??new Set<string>())];}
+  async setGroupMembers(groupId:string,userIds:string[]):Promise<void>{this.groupMembers.set(groupId,new Set(userIds));}
   async listOrgUnits():Promise<OrgUnitRecord[]>{return [...this.orgUnits.values()];}
   async insertOrgUnit(o:OrgUnitRecord):Promise<void>{this.orgUnits.set(o.id,o);}
   async listQuotaProfiles():Promise<QuotaProfileRecord[]>{return [...this.quotaProfiles.values()];}
@@ -234,11 +252,11 @@ export class MemoryRepo implements Repo {
   async listRecent(userId:string,limit:number):Promise<FileListItem[]>{return [...this.recent.entries()].filter(([k])=>k.startsWith(userId+'|')).sort((a,b)=>b[1].at-a[1].at).slice(0,limit).map(([k])=>this.files.get(k.slice(userId.length+1))).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f));}
 
   async listSharedFolders(userId:string):Promise<FolderFull[]>{
-    const ids=new Set([...this.shareRecords.values()].filter(s=>s.resourceType==='folder'&&s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&(s.permissions.includes('VIEW')||s.permissions.includes('UPLOAD'))).map(s=>s.resourceId));
+    const ids=new Set([...this.shareRecords.values()].filter(s=>s.resourceType==='folder'&&((s.principalType??'user')==='user'?s.principalId===userId:(this.groupMembers.get(s.principalId)?.has(userId)??false))&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&(s.permissions.includes('VIEW')||s.permissions.includes('UPLOAD'))).map(s=>s.resourceId));
     return [...ids].map(id=>this.folderDetails.get(id)).filter((f):f is FolderFull=>!!f);
   }
   async listSharedFiles(userId:string):Promise<FileListItem[]>{
-    const grants=[...this.shareRecords.values()].filter(s=>s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));
+    const grants=[...this.shareRecords.values()].filter(s=>((s.principalType??'user')==='user'?s.principalId===userId:(this.groupMembers.get(s.principalId)?.has(userId)??false))&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));
     const ids=new Set<string>();
     for(const s of grants){if(s.resourceType==='file')ids.add(s.resourceId);else for(const f of this.files.values())if(f.folderId===s.resourceId)ids.add(f.id);}
     return [...ids].map(id=>this.files.get(id)).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f));
@@ -254,7 +272,7 @@ export class MemoryRepo implements Repo {
   }
   async getTrashItem(id:string):Promise<TrashItem|undefined>{
     const f=this.files.get(id);if(!f||f.status!=='trashed')return undefined;
-    return {fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(f.id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===id).reduce((n,v)=>n+v.sizeBytes,0n)};
+    return {fileId:f.id,name:f.name,ownerId:f.ownerId,trashedAt:this.trashedAt.get(id)??0,sizeBytes:[...this.versions.values()].filter(v=>v.fileId===id).reduce((n,v)=>n+v.sizeBytes,0n)};
   }
   async purgeFile(id:string,allowAdminOnly=false):Promise<{blobKeys:string[]}> {
     const f=this.files.get(id);if(!f)return {blobKeys:[]};
@@ -273,6 +291,19 @@ export class MemoryRepo implements Repo {
   async getShare(id:string):Promise<ShareRecord|undefined>{return this.shareRecords.get(id);}
   async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{return [...this.shareRecords.values()].filter(s=>s.resourceType===resourceType&&s.resourceId===resourceId);}
   async revokeShare(id:string,at:number):Promise<void>{const s=this.shareRecords.get(id);if(s)this.shareRecords.set(id,{...s,revokedAt:at});}
+  async insertPublicShareLink(link:PublicShareLinkRecord):Promise<void>{this.publicShareLinks.set(link.id,link);}
+  async getPublicShareLinkByTokenHash(tokenHash:string):Promise<PublicShareLinkRecord|undefined>{return [...this.publicShareLinks.values()].find(x=>x.tokenHash===tokenHash);}
+  async listPublicShareLinks(fileId:string):Promise<PublicShareLinkRecord[]>{return [...this.publicShareLinks.values()].filter(x=>x.fileId===fileId);}
+  async getPublicShareLink(id:string):Promise<PublicShareLinkRecord|undefined>{return this.publicShareLinks.get(id);}
+  async revokePublicShareLink(id:string,at:number):Promise<void>{const link=this.publicShareLinks.get(id);if(link)this.publicShareLinks.set(id,{...link,revokedAt:at});}
+  async insertAccessRequest(request:AccessRequestRecord):Promise<void>{this.accessRequests.set(request.id,request);}
+  async getAccessRequest(id:string):Promise<AccessRequestRecord|undefined>{return this.accessRequests.get(id);}
+  async listAccessRequests(ownerIds:string[]|null,requesterId:string|null,limit:number):Promise<AccessRequestRecord[]>{
+    return [...this.accessRequests.values()].filter(r=>(ownerIds===null||ownerIds.includes(r.ownerId))||(requesterId!==null&&r.requesterId===requesterId)).sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
+  }
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<boolean>{
+    const request=this.accessRequests.get(id);if(request?.status!=='pending')return false;this.accessRequests.set(id,{...request,status,decidedBy,decidedAt:at});return true;
+  }
 
   // ---- audit, quarantine and metrics
   async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{

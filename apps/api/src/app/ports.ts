@@ -10,6 +10,9 @@ export interface UserRecord extends UserRef {
   firstName: string;
   lastName: string;
   orgUnit: string;
+  orgUnitId?: string;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   quotaBytes: bigint | null;
   maxFiles: number | null;
   passwordHash: string | null;
@@ -103,6 +106,16 @@ export interface SessionRecord {
 export interface OrgUnitRecord {
   id: string;
   name: string;
+  parentId?: string | null;
+}
+
+export interface CustomRoleRecord { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: ContentPermission[]; }
+
+export interface GroupRecord {
+  id: string;
+  name: string;
+  orgUnit: string;
+  orgUnitId?: string;
 }
 
 export interface QuotaProfileRecord {
@@ -143,11 +156,37 @@ export interface TrashItem {
   purgeBlockedBy?: string[];
 }
 
+export interface AccessRequestRecord {
+  id: string;
+  fileId: string;
+  requesterId: string;
+  ownerId: string;
+  permissions: ContentPermission[];
+  reason: string;
+  status: 'pending' | 'approved' | 'denied' | 'cancelled';
+  decidedBy: string | null;
+  decidedAt: number | null;
+  createdAt: number;
+}
+
+export interface PublicShareLinkRecord {
+  id: string;
+  fileId: string;
+  versionId: string;
+  tokenHash: string;
+  passwordHash: string | null;
+  expiresAt: number;
+  revokedAt: number | null;
+  createdBy: string;
+  createdAt: number;
+}
+
 export interface ShareRecord {
   id: string;
   resourceType: 'file' | 'folder';
   resourceId: string;
-  principalId: string; // a user; groups are not used in v1
+  principalId: string;
+  principalType?: 'user' | 'group';
   permissions: ContentPermission[];
   expiresAt: number | null;
   revokedAt: number | null;
@@ -247,6 +286,8 @@ export interface Repo {
   // sessions
   createSession(s: SessionRecord): Promise<void>;
   getSessionByTokenHash(hash: string): Promise<SessionRecord | undefined>;
+  getSession(id: string): Promise<SessionRecord | undefined>;
+  listSessions(userId: string): Promise<SessionRecord[]>;
   touchSession(id: string, at: number): Promise<void>;
   revokeSession(id: string, at: number): Promise<void>;
   revokeUserSessions(userId: string, exceptSessionId: string | null, at: number): Promise<void>;
@@ -254,6 +295,13 @@ export interface Repo {
   // users, organisation, quota profiles
   listUsers(scope: UserScope, q: string | undefined, limit: number, offset: number): Promise<UserRecord[]>;
   listManagedUserIds(managerId: string): Promise<string[]>;
+  listGroups(orgUnit: string): Promise<GroupRecord[]>;
+  insertGroup(group: GroupRecord): Promise<void>;
+  listGroupMemberIds(groupId: string): Promise<string[]>;
+  setGroupMembers(groupId: string, userIds: string[]): Promise<void>;
+  listCustomRoles(orgUnitId: string): Promise<CustomRoleRecord[]>;
+  insertCustomRole(role: CustomRoleRecord, createdBy: string): Promise<void>;
+  assignCustomRole(userId: string, roleId: string | null, assignedBy: string): Promise<void>;
   listOrgUnits(): Promise<OrgUnitRecord[]>;
   insertOrgUnit(o: OrgUnitRecord): Promise<void>;
   listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
@@ -299,6 +347,15 @@ export interface Repo {
   getShare(id: string): Promise<ShareRecord | undefined>;
   listShares(resourceType: 'file' | 'folder', resourceId: string): Promise<ShareRecord[]>;
   revokeShare(id: string, at: number): Promise<void>;
+  insertPublicShareLink(link: PublicShareLinkRecord): Promise<void>;
+  getPublicShareLinkByTokenHash(tokenHash: string): Promise<PublicShareLinkRecord | undefined>;
+  listPublicShareLinks(fileId: string): Promise<PublicShareLinkRecord[]>;
+  getPublicShareLink(id: string): Promise<PublicShareLinkRecord | undefined>;
+  revokePublicShareLink(id: string, at: number): Promise<void>;
+  insertAccessRequest(request: AccessRequestRecord): Promise<void>;
+  getAccessRequest(id: string): Promise<AccessRequestRecord | undefined>;
+  listAccessRequests(ownerIds: string[] | null, requesterId: string | null, limit: number): Promise<AccessRequestRecord[]>;
+  decideAccessRequest(id: string, status: 'approved' | 'denied', decidedBy: string, at: number): Promise<boolean>;
 
   // audit, quarantine, metrics
   listAudit(actorIds: string[] | null, limit: number, beforeId: string | null): Promise<AuditRow[]>;

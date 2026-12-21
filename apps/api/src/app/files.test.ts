@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, listTrash, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { createShare } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile, listTrash, createPublicShareLink, listPublicShareLinks, revokePublicShareLink, requestFileAccess, listFileAccessRequests, decideFileAccessRequest } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -312,6 +314,70 @@ test('version purge requires MANAGE_VERSIONS rather than the broader DELETE perm
   assert.ok(result.ok, result.ok ? '' : result.code);
   assert.deepEqual(result.value.purged, [old.id]);
   assert.equal(await w.repo.getVersion(old.id), undefined);
+});
+
+test('a group share grants the selected permissions to every current group member', async () => {
+  const w = await setup();
+  const { createOrganizationGroup } = await import('./admin.ts');
+  const fileId = await makeCleanFile(w);
+  const group = await createOrganizationGroup(w.deps, w.admin, 'Project team', [w.userA2]);
+  assert.ok(group.ok);
+  if (!group.ok) return;
+  const shared = await createShare(w.deps, w.userA1, { fileId, targetUserId: `group:${group.value.groupId}`, permissions: ['VIEW', 'DOWNLOAD'], expiresAt: null });
+  assert.ok(shared.ok, shared.ok ? '' : shared.code);
+  assert.deepEqual([...await w.repo.sharePermissions(w.userA2, fileId)].sort(), ['DOWNLOAD', 'VIEW']);
+  assert.equal((await w.repo.listShares('file', fileId))[0]?.principalType, 'group');
+});
+
+test('public share links store only a token hash, expire, and can be revoked immediately', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const created = await createPublicShareLink(w.deps, w.userA1, fileId, w.clock.now + 60_000, '');
+  assert.ok(created.ok, created.ok ? '' : created.code);
+  if (!created.ok) return;
+  assert.equal(created.value.token.length >= 32, true);
+  const tokenHash = createHash('sha256').update(created.value.token).digest('hex');
+  const stored = await w.repo.getPublicShareLinkByTokenHash(tokenHash);
+  assert.ok(stored);
+  assert.notEqual(stored.tokenHash, created.value.token);
+  assert.equal(stored.passwordHash, null);
+  const listed = await listPublicShareLinks(w.deps, w.userA1, fileId);
+  assert.ok(listed.ok);
+  if (listed.ok) assert.equal(listed.value[0]?.id, created.value.id);
+  const revoked = await revokePublicShareLink(w.deps, w.userA1, created.value.id);
+  assert.deepEqual(revoked, { ok: true, value: null });
+  assert.notEqual((await w.repo.getPublicShareLink(created.value.id))?.revokedAt, null);
+});
+
+test('file access requests are scoped, auditable, and create a share only after approval', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const requested = await requestFileAccess(w.deps, w.userA2, fileId, ['VIEW', 'DOWNLOAD'], 'Need to review this document');
+  assert.ok(requested.ok, requested.ok ? '' : requested.code);
+  if (!requested.ok) return;
+  assert.deepEqual(await requestFileAccess(w.deps, w.userA2, fileId, ['VIEW'], 'Another request'), { ok: false, code: 'request_already_pending' });
+  const incoming = await listFileAccessRequests(w.deps, w.userA1);
+  assert.ok(incoming.ok);
+  if (incoming.ok) assert.equal(incoming.value[0]?.id, requested.value.requestId);
+  assert.deepEqual(await decideFileAccessRequest(w.deps, w.userA1, requested.value.requestId, true), { ok: true, value: null });
+  assert.ok((await w.repo.sharePermissions(w.userA2, fileId)).has('VIEW'));
+  assert.equal((await w.repo.getAccessRequest(requested.value.requestId))?.status, 'approved');
+  assert.ok(w.repo.auditLog.some(e => e.action === 'share.access_request.approve'));
+});
+
+test('public share passwords are hashed and short passwords are rejected', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  assert.deepEqual(await createPublicShareLink(w.deps, w.userA1, fileId, w.clock.now + 60_000, 'short'), { ok: false, code: 'invalid_share_password' });
+  const created = await createPublicShareLink(w.deps, w.userA1, fileId, w.clock.now + 60_000, 'long-enough-share-password');
+  assert.ok(created.ok);
+  if (!created.ok) return;
+  const tokenHash = createHash('sha256').update(created.value.token).digest('hex');
+  const stored = await w.repo.getPublicShareLinkByTokenHash(tokenHash);
+  assert.ok(stored?.passwordHash);
+  assert.notEqual(stored.passwordHash, 'long-enough-share-password');
+  const listed = await listPublicShareLinks(w.deps, w.userA1, fileId);
+  assert.ok(listed.ok && listed.value[0]?.passwordProtected);
 });
 
 

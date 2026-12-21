@@ -18,10 +18,12 @@ type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = { id: string; name: string; folderId: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
 type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
 type Version = { id: string; versionNo: number; sizeBytes: string; scanState: string; createdBy: string; current: boolean; createdAt?: number };
-type Share = { id: string; principalId: string; permissions: string[]; expiresAt: number | null; createdAt: number };
-type Target = { id: string; firstName: string; lastName: string; email: string };
+type Share = { id: string; principalId: string; principalType?: 'user' | 'group'; permissions: string[]; expiresAt: number | null; createdAt: number };
+type PublicShareLink = { id: string; expiresAt: number; revokedAt: number | null; createdAt: number; passwordProtected: boolean };
+type Target = { id: string; firstName: string; lastName: string; email: string; kind?: 'user' | 'group' };
 type TrashItem = { fileId: string; name: string; sizeBytes: string; trashedAt: number; ownerId: string; purgeAfter?: number; purgeEligible?: boolean; purgeBlockedBy?: string[] };
 type Audit = { id: string; action: string; actorId: string | null; resourceType: string | null; resourceId: string | null; at: number; outcome: string };
+type AccessRequest = { id: string; fileId: string; requesterId: string; ownerId: string; permissions: string[]; reason: string; status: 'pending' | 'approved' | 'denied' | 'cancelled'; decidedBy: string | null; decidedAt: number | null; createdAt: number };
 type Quarantine = { versionId: string; fileId: string; fileName: string; scanState: string; rejectReason?: string | null; createdAt?: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -64,6 +66,9 @@ export default function Home() {
   const [versionPurgeReason, setVersionPurgeReason] = useState('');
   const [versionDiff, setVersionDiff] = useState<{ leftVersionNo: number; rightVersionNo: number; diff: string; format: string } | null>(null);
   const [shares, setShares] = useState<Share[]>([]);
+  const [publicLinks, setPublicLinks] = useState<PublicShareLink[]>([]);
+  const [publicPassword, setPublicPassword] = useState('');
+  const [createdPublicUrl, setCreatedPublicUrl] = useState('');
   const [targets, setTargets] = useState<Target[]>([]);
   const [targetId, setTargetId] = useState('');
   const [sharePermissions, setSharePermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
@@ -210,11 +215,12 @@ export default function Home() {
   const openShares = async (file: FileItem) => {
     await run(async () => {
       setSelectedFile(file);
-      const [s, t] = await Promise.all([
+      const [s, t, links] = await Promise.all([
         api<Share[]>(`/api/v1/files/${file.id}/shares`),
         api<Target[]>('/api/v1/share-targets'),
+        api<PublicShareLink[]>(`/api/v1/files/${file.id}/public-links`),
       ]);
-      setShares(s); setTargets(t); setTargetId(t[0]?.id ?? ''); setModal('shares');
+      setShares(s); setTargets(t); setPublicLinks(links); setCreatedPublicUrl(''); setPublicPassword(''); setTargetId(t[0]?.id ?? ''); setModal('shares');
     });
   };
 
@@ -251,6 +257,18 @@ export default function Home() {
       }) });
       setShares(await api<Share[]>(`/api/v1/files/${selectedFile.id}/shares`));
     }, 'اشتراک ثبت شد');
+  };
+
+  const createPublicLink = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedFile) return;
+    const expiresAt = shareExpiry ? new Date(shareExpiry).getTime() : Date.now() + 7 * 24 * 60 * 60 * 1000;
+    await run(async () => {
+      const created = await api<{ id: string; token: string; expiresAt: number }>(`/api/v1/files/${selectedFile.id}/public-links`, { method: 'POST', body: json({ expiresAt, password: publicPassword }) });
+      setCreatedPublicUrl(window.location.origin + '/public-share/' + created.token);
+      setPublicPassword('');
+      setPublicLinks(await api<PublicShareLink[]>(`/api/v1/files/${selectedFile.id}/public-links`));
+    }, 'لینک عمومی امن ساخته شد');
   };
 
   const purgeSelectedVersions = () => {
@@ -298,6 +316,7 @@ export default function Home() {
       if (tab === 'recent') setRecentFiles(await api<FileItem[]>('/api/v1/recent'));
       if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
       if (tab === 'quarantine') setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
+      if (tab === 'access-requests') { /* the panel owns its request refresh lifecycle */ }
       setSection(tab);
     });
   };
@@ -398,6 +417,7 @@ export default function Home() {
   const nav = [
     { id: 'files', label: 'فایل‌های من', icon: '▤' },
     { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
+    { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗' },
     { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★' },
     { id: 'recent', label: 'فایل‌های اخیر', icon: '◷' },
     { id: 'scan', label: 'اسکن آپلودها', icon: '⛨' },
@@ -450,7 +470,7 @@ export default function Home() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">▣</span> {t("هاب فایل سازمانی")}</div>
-      <div><div className="side-label">{t('فضای کاری')}</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' || item.id === 'favorites' || item.id === 'recent' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{t(item.label)}</button>)}</nav></div>
+      <div><div className="side-label">{t('فضای کاری')}</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' || item.id === 'favorites' || item.id === 'recent' || item.id === 'access-requests' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{t(item.label)}</button>)}</nav></div>
       <div className="side-footer"><div>{t(roleNames[user.role] ?? user.role)}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
@@ -517,6 +537,7 @@ export default function Home() {
             </section>
           </div>
         </>}
+        {section === 'access-requests' && <AccessRequestsPanel actor={{ id: user.id, role: user.role }} />}
         {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>{t('فایل‌های به‌اشتراک‌گذاشته‌شده با من')}</h3><div className="muted">{t("فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.")}</div></div><button className="btn" onClick={() => void loadSection('shared')}>{t('بروزرسانی')}</button></div><div className="table-wrap">{sharedFolders.length > 0 && <div className="upload-list"><strong>{t('پوشه‌های مشترک')}</strong>{sharedFolders.map((folder) => <div className="upload-row" key={folder.id}><div className="upload-row-head"><span>{folder.name}</span><button className="btn small" onClick={() => { setSection('files'); void loadBrowse(folder.id); }}>{t('باز کردن پوشه')}</button></div></div>)}</div>}<table><thead><tr><th>{t('نام فایل')}</th><th>{t("حجم")}</th><th>{t('وضعیت')}</th><th>{t('نسخه‌ها')}</th><th>{t("عملیات")}</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanText(f.scanState)}</span></td><td>{formatNum(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>{t('دریافت')}</button><button className="btn small" onClick={() => void openVersions(f)}>{t('نسخه‌ها')}</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">{t("هنوز فایلی با شما به اشتراک گذاشته نشده است.")}</div>}</div></section>}
         {(section === 'favorites' || section === 'recent') && <section className="panel"><div className="panel-head"><h3>{section === 'favorites' ? 'فایل‌های موردعلاقه' : 'آخرین فایل‌های بازشده'}</h3><button className="btn" onClick={() => void loadSection(section)}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('نام فایل')}</th><th>{t("حجم")}</th><th>{t('وضعیت اسکن')}</th><th>{t("عملیات")}</th></tr></thead><tbody>{(section === 'favorites' ? favoriteFiles : recentFiles).map((f) => <tr key={f.id}><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td><StatusBadge state={f.scanState ?? 'unknown'} label={scanText(f.scanState ?? 'unknown')} /></td><td><div className="actions"><button className="btn small" onClick={() => void loadBrowse(f.folderId).then(() => setSection('files'))}>{t('باز کردن پوشه')}</button><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + f.id + '/favorite', { method: 'PUT', body: json({ enabled: section !== 'favorites' }) }); await loadSection(section); }, section === 'favorites' ? 'از علاقه‌مندی‌ها حذف شد' : 'به علاقه‌مندی‌ها اضافه شد')}>{section === 'favorites' ? 'حذف از علاقه‌مندی' : 'افزودن به علاقه‌مندی'}</button></div></td></tr>)}</tbody></table>{!(section === 'favorites' ? favoriteFiles : recentFiles).length && <EmptyState title={section === 'favorites' ? 'هنوز فایلی ذخیره نشده' : 'هنوز فایلی باز نشده'} description="فایل‌های انتخاب‌شده در این بخش نمایش داده می‌شوند." />}</div></section>}
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>{t('فایل‌های حذف‌شده')}</h3><div className="actions"><button className="btn" disabled={!selectedTrashIds.length} onClick={restoreSelectedTrash}>{t('بازیابی انتخاب‌شده‌ها')} ({formatNum(selectedTrashIds.length)})</button><button className="btn danger" disabled={!selectedTrashIds.length} onClick={purgeSelectedTrash}>{t('حذف دائمی انتخاب‌شده‌ها')}</button><button className="btn" onClick={() => void loadTrash()}>{t('بروزرسانی')}</button></div></div><div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label={t('انتخاب همه فایل‌های حذف‌شده')} checked={trash.length > 0 && selectedTrashIds.length === Math.min(trash.length, 100)} onChange={(e) => selectAllTrash(e.target.checked)} /></th><th>{t('نام فایل')}</th><th>{t("حجم")}</th><th>{t('تاریخ حذف')}</th><th>{t('حذف دائمی پس از')}</th><th>{t('محدودیت حذف')}</th><th>{t("عملیات")}</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td><input type="checkbox" checked={selectedTrashIds.includes(f.fileId)} aria-label={t('انتخاب') + ' ' + f.name} onChange={(e) => toggleTrashSelection(f.fileId, e.target.checked)} /></td><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td>{formatDate(f.trashedAt)}</td><td>{f.purgeAfter !== undefined ? formatDate(f.purgeAfter) : '—'}</td><td>{f.purgeBlockedBy?.length ? f.purgeBlockedBy.map(trashBlockLabel).join('، ') : t('آماده برای حذف دائمی')}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/trash/' + f.fileId + '/restore', { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>{t('بازیابی')}</button><button className="btn small danger" disabled={f.purgeEligible === false} title={f.purgeBlockedBy?.map(trashBlockLabel).join('، ')} onClick={() => purgeTrashItem(f)}>{t('حذف دائمی')}</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">{t('سطل زباله خالی است.')}</div>}</div></section>}
@@ -529,11 +550,83 @@ export default function Home() {
     {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}><Dialog title={modal === 'versions' ? `{locale === 'fa' ? 'نسخه‌های ' : 'Versions of '}${selectedFile?.name ?? ''}` : modal === 'shares' ? `{locale === 'fa' ? 'اشتراک‌گذاری ' : 'Sharing '}${selectedFile?.name ?? ''}` : modal === 'folder-shares' ? `{locale === 'fa' ? 'دسترسی پوشه ' : 'Folder access: '}${selectedFolder?.name ?? ''}` : 'تغییر گذرواژه'} onClose={() => setModal(null)}>
       <div className="modal-body">
         {modal === 'versions' && <><div className="actions" style={{ marginBottom: 12 }}><button className="btn small" disabled={!selectedVersionIds.length} onClick={downloadSelectedVersions}>{t('دریافت گروهی نسخه‌های انتخاب‌شده')} ({formatNum(selectedVersionIds.length)})</button><button className="btn small danger" disabled={!selectedVersionIds.some((id) => !versions.find((v) => v.id === id)?.current) || versionPurgeReason.trim().length < 5 || busy} onClick={purgeSelectedVersions}>{t('حذف نسخه‌های انتخاب‌شده')}</button><label className="field" style={{ minWidth: 220, flex: 1 }}>{t('دلیل حذف نسخه‌های تاریخی')}<input className="input" value={versionPurgeReason} maxLength={500} onChange={(e) => setVersionPurgeReason(e.target.value)} placeholder={t('حداقل ۵ نویسه؛ برای ثبت در گزارش حسابرسی')} /></label><span className="muted">{t('برای مقایسه دو نسخه و برای دریافت گروهی تا ۵۰ نسخه انتخاب کنید.')}</span></div><div className="table-wrap"><table><thead><tr><th>{t("انتخاب")}</th><th>{t("نسخه")}</th><th>{t("حجم")}</th><th>{t('وضعیت')}</th><th>{t("جاری")}</th><th>{t("عملیات")}</th></tr></thead><tbody>{versions.map((v) => <tr key={v.id}><td><input type="checkbox" checked={selectedVersionIds.includes(v.id)} disabled={!selectedVersionIds.includes(v.id) && selectedVersionIds.length >= 50} onChange={(e) => setSelectedVersionIds((old) => e.target.checked ? [...old, v.id] : old.filter((id) => id !== v.id))} aria-label={`انتخاب نسخه ${v.versionNo}`} /></td><td>نسخه {v.versionNo}</td><td>{formatBytes(v.sizeBytes)}</td><td>{scanText(v.scanState)}</td><td>{v.current ? 'بله' : 'خیر'}</td><td><div className="actions"><button className="btn small" disabled={v.scanState !== 'clean'} onClick={() => void downloadVersion(v.id)}>{t('دریافت')}</button>{!v.current && <button className="btn small" onClick={() => window.confirm('این نسخه به‌عنوان نسخه جدید بازیابی شود؟') && void run(async () => { await api(`/api/v1/files/${selectedFile?.id}/versions/${v.id}/restore`, { method: 'POST', body: '{}' }); setVersions(await api<Version[]>(`/api/v1/files/${selectedFile?.id}/versions`)); await loadBrowse(folderId); }, 'نسخه بازیابی شد')}>{t('بازیابی')}</button>}</div></td></tr>)}</tbody></table></div>{selectedVersionIds.length === 2 && <div className="panel" style={{ marginTop: 16, padding: 14 }}><strong>{t("مقایسه نسخه‌ها")}</strong><div className="form-grid" style={{ marginTop: 10 }}>{selectedVersionIds.map((id) => { const v = versions.find((item) => item.id === id); return v ? <div key={id}><b>نسخه {v.versionNo}</b><div className="muted">حجم: {formatBytes(v.sizeBytes)}</div><div className="muted">وضعیت: {scanText(v.scanState)}</div><div className="muted">ثبت: {formatDate(v.createdAt)}</div><div className="muted">شناسه: {v.id.slice(0, 8)}</div></div> : null; })}</div><button className="btn small" style={{ marginTop: 10 }} onClick={() => void run(async () => { const params = new URLSearchParams({ left: selectedVersionIds[0]!, right: selectedVersionIds[1]! }); setVersionDiff(await api<typeof versionDiff>(`/api/v1/files/${selectedFile?.id}/versions/compare?${params}`)); }, 'مقایسه محتوای متنی آماده شد')}>{t("مقایسه محتوای متنی")}</button><div className="muted" style={{ marginTop: 8 }}>{t("مقایسه محتوایی برای فایل‌های UTF-8 از نوع متن، CSV و JSON تا ۲۵۶ کیلوبایت برای هر نسخه پشتیبانی می‌شود.")}</div>{versionDiff && <pre className="version-diff" dir="auto">{versionDiff.diff}</pre>}</div>}{!versions.length && <div className="empty">{t("نسخه‌ای وجود ندارد.")}</div>}</>}
-        {modal === 'shares' && <><form onSubmit={createShare}><div className="form-grid"><label className="field">{t("گیرنده اشتراک")}<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">{t("انتخاب کاربر")}</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">{t("انقضا (اختیاری)")}<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>{t("مجوزها")}<div className="toolbar">{['VIEW', 'DOWNLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>{t("ایجاد اشتراک")}</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>{t("اشتراک‌های فعال")}</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === s.principalId)?.email ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/files/${selectedFile?.id}/shares`)); }, 'اشتراک لغو شد')}>{t("لغو")}</button></div>)}{!shares.length && <div className="muted">{t("اشتراک فعالی ثبت نشده است.")}</div>}</>}
-        {modal === 'folder-shares' && <><form onSubmit={createFolderShare}><div className="notice">{t("مجوزها برای تمام فایل‌های داخل این پوشه اعمال می‌شوند. مجوز بارگذاری به کاربر اجازه می‌دهد فایل جدید در این پوشه اضافه کند.")}</div><div className="form-grid"><label className="field">{t("گیرنده دسترسی")}<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">{t("انتخاب کاربر")}</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">{t("انقضا (اختیاری)")}<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>{t("مجوزها")}<div className="toolbar">{['VIEW', 'DOWNLOAD', 'UPLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>{t("ثبت دسترسی")}</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>{t("دسترسی‌های فعال")}</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === s.principalId)?.email ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/folders/${selectedFolder?.id}/shares`)); }, 'دسترسی لغو شد')}>{t("لغو")}</button></div>)}{!shares.length && <div className="muted">{t("دسترسی فعالی ثبت نشده است.")}</div>}</>}
+        {modal === 'shares' && <><form onSubmit={createShare}><div className="form-grid"><label className="field">{t("گیرنده اشتراک")}<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">{t("انتخاب کاربر")}</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.kind === 'group' ? 'گروه: ' : ''}{t.kind === 'group' ? 'گروه: ' : ''}{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">{t("انقضا (اختیاری)")}<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>{t("مجوزها")}<div className="toolbar">{['VIEW', 'DOWNLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>{t("ایجاد اشتراک")}</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>{t("اشتراک‌های فعال")}</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === (s.principalType === 'group' ? 'group:' + s.principalId : s.principalId))?.firstName ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/files/${selectedFile?.id}/shares`)); }, 'اشتراک لغو شد')}>{t("لغو")}</button></div>)}{!shares.length && <div className="muted">{t("اشتراک فعالی ثبت نشده است.")}</div>}
+          <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} />
+          <h4 style={{ fontSize: 13 }}>{t("لینک عمومی امن")}</h4>
+          <form onSubmit={createPublicLink}>
+            <div className="form-grid">
+              <label className="field">{t("انقضای لینک")}<input className="input" type="datetime-local" required value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label>
+              <label className="field">{t("رمز لینک (اختیاری؛ حداقل ۱۰ نویسه)")}<input className="input" type="password" minLength={10} maxLength={128} value={publicPassword} onChange={(e) => setPublicPassword(e.target.value)} /></label>
+            </div>
+            <div className="modal-actions"><button className="btn primary" disabled={!shareExpiry}>{t("ساخت لینک عمومی")}</button></div>
+          </form>
+          {createdPublicUrl && <div className="notice success" style={{ overflowWrap: 'anywhere' }}><div>{t("این لینک فقط یک بار نمایش داده می‌شود؛ آن را امن نگهداری کنید.")}</div><a href={createdPublicUrl} target="_blank" rel="noreferrer">{createdPublicUrl}</a><button type="button" className="btn small" onClick={() => void navigator.clipboard.writeText(createdPublicUrl)}>{t("کپی لینک")}</button></div>}
+          {publicLinks.filter((link) => link.revokedAt === null).map((link) => <div key={link.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{t(link.passwordProtected ? "محافظت‌شده با رمز" : "بدون رمز")} · {formatDate(link.expiresAt)}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/public-links/${link.id}`, { method: 'DELETE' }); setPublicLinks(await api<PublicShareLink[]>(`/api/v1/files/${selectedFile?.id}/public-links`)); }, 'لینک عمومی لغو شد')}>{t("لغو لینک")}</button></div>)}
+        </>}
+        {modal === 'folder-shares' && <><form onSubmit={createFolderShare}><div className="notice">{t("مجوزها برای تمام فایل‌های داخل این پوشه اعمال می‌شوند. مجوز بارگذاری به کاربر اجازه می‌دهد فایل جدید در این پوشه اضافه کند.")}</div><div className="form-grid"><label className="field">{t("گیرنده دسترسی")}<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">{t("انتخاب کاربر")}</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">{t("انقضا (اختیاری)")}<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>{t("مجوزها")}<div className="toolbar">{['VIEW', 'DOWNLOAD', 'UPLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>{t("ثبت دسترسی")}</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>{t("دسترسی‌های فعال")}</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === (s.principalType === 'group' ? 'group:' + s.principalId : s.principalId))?.firstName ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/folders/${selectedFolder?.id}/shares`)); }, 'دسترسی لغو شد')}>{t("لغو")}</button></div>)}{!shares.length && <div className="muted">{t("دسترسی فعالی ثبت نشده است.")}</div>}</>}
         {modal === 'password' && <form onSubmit={changePassword}><label className="field">{t("گذرواژه فعلی")}<PasswordInput name="currentPassword" required /></label><label className="field" style={{ marginTop: 12 }}>{t("گذرواژه جدید (حداقل ۱۲ نویسه)")}<PasswordInput name="newPassword" minLength={12} required /></label><div className="modal-actions"><button className="btn primary">{t("ذخیره گذرواژه جدید")}</button></div></form>}
       </div>
     </Dialog></div>}
     {issued && <IssuedPasswordDialog data={issued} onClose={() => setIssued(null)} />}
   </div>;
+}
+
+
+function AccessRequestsPanel({ actor }: { actor: { id: string; role: string } }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [fileId, setFileId] = useState('');
+  const [reason, setReason] = useState('');
+  const [permissions, setPermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState(false);
+  const [notice, setNotice] = useState('');
+  const load = async () => { setRequests(await api<AccessRequest[]>('/api/v1/access-requests')); };
+  useEffect(() => { void load().catch((e) => setError(e instanceof Error ? e.message : 'error')); }, []);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setWorking(true); setError(''); setNotice('');
+    try {
+      await api(`/api/v1/files/${encodeURIComponent(fileId.trim())}/access-requests`, { method: 'POST', body: json({ reason, permissions }) });
+      setFileId(''); setReason(''); setNotice(t("درخواست دسترسی برای بررسی ارسال شد.")); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'error'); }
+    finally { setWorking(false); }
+  };
+  const decide = async (id: string, approved: boolean) => {
+    setWorking(true); setError('');
+    try {
+      await api(`/api/v1/access-requests/${id}/decision`, { method: 'POST', body: json({ approved }) });
+      setNotice(t(approved ? "درخواست تأیید و دسترسی ایجاد شد." : "درخواست رد شد.")); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'error'); }
+    finally { setWorking(false); }
+  };
+  const fmt = (value: number) => new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  const incoming = requests.filter((r) => r.requesterId !== actor.id);
+  const outgoing = requests.filter((r) => r.requesterId === actor.id);
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><h3>{t("درخواست‌های دسترسی")}</h3><div className="muted">{t("درخواست‌ها به مالک فایل یا مدیر مجاز ارسال می‌شوند و تصمیم‌ها در گزارش حسابرسی ثبت می‌شوند.")}</div></div><button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button></div>
+      {error && <div className="notice error">{error}</div>}
+      {notice && <div className="notice success">{notice}</div>}
+      <form onSubmit={submit} style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
+        <div className="form-grid">
+          <label className="field">{t("شناسه فایل")}<input className="input" required value={fileId} onChange={(e) => setFileId(e.target.value)} placeholder="UUID" dir="ltr" /></label>
+          <label className="field">{t("دلیل درخواست")}<input className="input" required minLength={5} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        </div>
+        <div className="toolbar" style={{ margin: '10px 0' }}>{['VIEW', 'DOWNLOAD'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={(e) => setPermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div>
+        <button className="btn primary" disabled={working || !fileId.trim() || reason.trim().length < 5 || !permissions.length}>{t("ارسال درخواست")}</button>
+      </form>
+      <div style={{ padding: 16 }}>
+        <h4>{t("درخواست‌های دریافتی برای بررسی")}</h4>
+        {incoming.map((r) => <div key={r.id} style={{ borderBottom: '1px solid var(--line)', padding: '12px 0' }}>
+          <div><strong>{r.requesterId}</strong> · {r.fileId}</div><div className="muted">{r.reason} · {r.permissions.join(', ')} · {fmt(r.createdAt)}</div>
+          {r.status === 'pending' && (actor.role !== 'user' || r.ownerId === actor.id) ? <div className="actions" style={{ marginTop: 8 }}><button className="btn small primary" disabled={working} onClick={() => void decide(r.id, true)}>{t("تأیید دسترسی")}</button><button className="btn small danger" disabled={working} onClick={() => void decide(r.id, false)}>{t("رد درخواست")}</button></div> : <span className="muted">{t(r.status)}</span>}
+        </div>)}
+        {!incoming.length && <div className="muted">{t("درخواست دریافتی وجود ندارد.")}</div>}
+        <h4 style={{ marginTop: 22 }}>{t("درخواست‌های ارسال‌شده توسط من")}</h4>
+        {outgoing.map((r) => <div key={r.id} style={{ borderBottom: '1px solid var(--line)', padding: '12px 0' }}><div>{r.fileId} · {r.permissions.join(', ')}</div><div className="muted">{r.reason} · {fmt(r.createdAt)} · {t(r.status)}</div></div>)}
+        {!outgoing.length && <div className="muted">{t("درخواستی ارسال نکرده‌اید.")}</div>}
+      </div>
+    </section>
+  );
 }

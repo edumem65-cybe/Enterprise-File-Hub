@@ -138,11 +138,47 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/users/:id/disable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'disabled'), 204));
   r.add('POST', '/api/v1/users/:id/enable', A, async (ctx) => sendResult(ctx.res, await admin.setUserStatus(ctx.app.deps, me(ctx).id, ctx.params.id as string, 'active'), 204));
   r.add('POST', '/api/v1/users/:id/reset-password', A, async (ctx) => sendResult(ctx.res, await admin.resetPassword(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200));
+  r.add('POST', '/api/v1/users/:id/manager', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await admin.reassignUserManager(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.managerId) ?? ''), 204);
+  });
+  r.add('POST', '/api/v1/users/:id/revoke-sessions', A, async (ctx) =>
+    sendResult(ctx.res, await admin.revokeManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204),
+  );
+  r.add('GET', '/api/v1/users/:id/sessions', A, async (ctx) =>
+    sendResult(ctx.res, await admin.listManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) =>
+      rows.map((session) => ({ id: session.id, createdAt: session.createdAt, lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, revokedAt: session.revokedAt })),
+    ),
+  );
+  r.add('DELETE', '/api/v1/users/:id/sessions/:sessionId', A, async (ctx) =>
+    sendResult(ctx.res, await admin.revokeManagedUserSession(ctx.app.deps, me(ctx).id, ctx.params.id as string, ctx.params.sessionId as string), 204),
+  );
 
   r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
+  r.add('GET', '/api/v1/groups', A, async (ctx) => sendResult(ctx.res, await admin.listOrganizationGroups(ctx.app.deps, me(ctx).id)));
+  r.add('GET', '/api/v1/custom-roles', A, async (ctx) => sendResult(ctx.res, await admin.listCustomRoleProfiles(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/custom-roles', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [];
+    sendResult(ctx.res, await admin.createCustomRoleProfile(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.baseRole) ?? '', permissions), 201);
+  });
+  r.add('PUT', '/api/v1/users/:id/custom-role', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await admin.assignCustomRoleProfile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.roleId) ?? null), 204);
+  });
+  r.add('POST', '/api/v1/groups', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const members = Array.isArray(body.memberIds) ? body.memberIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await admin.createOrganizationGroup(ctx.app.deps, me(ctx).id, str(body.name) ?? '', members), 201);
+  });
+  r.add('PUT', '/api/v1/groups/:id/members', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const members = Array.isArray(body.memberIds) ? body.memberIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await admin.updateOrganizationGroupMembers(ctx.app.deps, me(ctx).id, ctx.params.id as string, members), 204);
+  });
   r.add('POST', '/api/v1/org-units', A, async (ctx) => {
     const body = await readJson(ctx.req);
-    sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? ''), 201);
+    sendResult(ctx.res, await admin.createOrgUnit(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.parentId) ?? null), 201);
   });
   r.add('GET', '/api/v1/quota-profiles', A, async (ctx) => sendResult(ctx.res, await admin.listQuotaProfiles(ctx.app.deps, me(ctx).id)));
   r.add('PUT', '/api/v1/quota-profiles', A, async (ctx) => {
@@ -166,7 +202,9 @@ export function registerRoutes(r: Router): void {
     } else {
       candidates = await repo.listUsers(user.role === 'super_admin' ? { kind: 'all' } : { kind: 'managed_by', managerId: user.id }, ctx.url.searchParams.get('q') ?? undefined, 100, 0);
     }
-    sendJson(ctx.res, 200, candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email })));
+    const people = candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email, kind: 'user' }));
+    const groups = (await repo.listGroups(user.orgUnitId ?? user.orgUnit)).map((g) => ({ id: `group:${g.id}`, firstName: g.name, lastName: '', email: 'گروه سازمانی', kind: 'group' }));
+    sendJson(ctx.res, 200, [...people, ...groups]);
   });
 
   // ------------------------------------------------------------ folders and files
@@ -282,6 +320,19 @@ export function registerRoutes(r: Router): void {
   });
 
   // ------------------------------------------------------------ shares
+  r.add('POST', '/api/v1/files/:id/access-requests', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : ['VIEW'];
+    sendResult(ctx.res, await files.requestFileAccess(ctx.app.deps, me(ctx).id, ctx.params.id as string, permissions, str(body.reason) ?? ''), 201);
+  });
+  r.add('GET', '/api/v1/access-requests', A, async (ctx) =>
+    sendResult(ctx.res, await files.listFileAccessRequests(ctx.app.deps, me(ctx).id)),
+  );
+  r.add('POST', '/api/v1/access-requests/:id/decision', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.decideFileAccessRequest(ctx.app.deps, me(ctx).id, ctx.params.id as string, body.approved === true), 204);
+  });
+
   r.add('GET', '/api/v1/files/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
   r.add('POST', '/api/v1/files/:id/shares', A, async (ctx) => {
     const body = await readJson(ctx.req);
@@ -298,6 +349,16 @@ export function registerRoutes(r: Router): void {
     );
   });
   r.add('DELETE', '/api/v1/shares/:id', A, async (ctx) => sendResult(ctx.res, await files.revokeShare(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+  r.add('GET', '/api/v1/files/:id/public-links', A, async (ctx) =>
+    sendResult(ctx.res, await files.listPublicShareLinks(ctx.app.deps, me(ctx).id, ctx.params.id as string)),
+  );
+  r.add('POST', '/api/v1/files/:id/public-links', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.createPublicShareLink(ctx.app.deps, me(ctx).id, ctx.params.id as string, Number(body.expiresAt), str(body.password) ?? ''), 201);
+  });
+  r.add('DELETE', '/api/v1/public-links/:id', A, async (ctx) =>
+    sendResult(ctx.res, await files.revokePublicShareLink(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204),
+  );
 
   // ------------------------------------------------------------ upload status (the tus endpoints are in tus.ts)
   r.add('GET', '/api/v1/uploads', A, async (ctx) =>

@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword, verifyPassword } from '../auth/password.ts';
 import { canManageUser, userScope } from '../policy/access-policy.ts';
 import type { Usage } from '../policy/quota.ts';
+import type { ContentPermission } from '../policy/types.ts';
 import { parseCsv } from '../users/csv.ts';
 import type { FieldError } from '../users/user-input.ts';
 import { validateNewUser } from '../users/user-input.ts';
-import type { Deps, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
+import type { Deps, CustomRoleRecord, GroupRecord, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
 import { activeActor, createUser, fail } from './use-cases.ts';
 import type { Result } from './use-cases.ts';
 
@@ -131,15 +132,17 @@ export async function listOrgUnits(deps: Deps, actorId: string): Promise<Result<
   return { ok: true, value: await deps.repo.listOrgUnits() };
 }
 
-export async function createOrgUnit(deps: Deps, actorId: string, name: string): Promise<Result<{ id: string }>> {
+export async function createOrgUnit(deps: Deps, actorId: string, name: string, parentId: string | null = null): Promise<Result<{ id: string }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
   if (actor.role !== 'super_admin') return fail('forbidden');
   const clean = name.normalize('NFC').trim();
   if (clean === '' || clean.length > 200) return fail('validation', [{ field: 'name', code: 'invalid' }]);
-  if ((await deps.repo.listOrgUnits()).some((o) => o.name === clean)) return fail('name_taken');
+  const units = await deps.repo.listOrgUnits();
+  if (units.some((o) => o.name.toLocaleLowerCase() === clean.toLocaleLowerCase() && o.parentId === parentId)) return fail('name_taken');
+  if (parentId !== null && !units.some((o) => o.id === parentId)) return fail('parent_not_found');
   const id = deps.newId();
-  await deps.repo.insertOrgUnit({ id, name: clean });
+  await deps.repo.insertOrgUnit({ id, name: clean, parentId });
   await deps.repo.audit({ at: deps.now(), actorId, action: 'org_unit.create', resourceType: 'org_unit', resourceId: id, outcome: 'success' });
   return { ok: true, value: { id } };
 }
@@ -156,5 +159,150 @@ export async function saveQuotaProfile(deps: Deps, actorId: string, p: QuotaProf
   if (actor.role !== 'super_admin') return fail('forbidden');
   if (p.name.trim() === '' || p.quotaBytes <= 0n || p.maxFiles < 1) return fail('validation', [{ field: 'profile', code: 'invalid' }]);
   await deps.repo.upsertQuotaProfile({ ...p, name: p.name.trim() });
+  return { ok: true, value: null };
+}
+
+
+/** Reassign a user to a valid direct manager. Only the super administrator may move accounts across branches. */
+export async function reassignUserManager(deps: Deps, actorId: string, targetId: string, managerId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  const manager = await deps.repo.getUser(managerId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role !== 'super_admin') return fail('forbidden');
+  if (target === undefined || target.role === 'super_admin' || target.id === actor.id) return fail('not_found');
+  if (manager === undefined || manager.status !== 'active' || manager.role === 'user' || manager.id === target.id || (manager.orgUnitId ?? manager.orgUnit) !== (target.orgUnitId ?? target.orgUnit)) return fail('invalid_manager');
+  if (target.role === 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
+  if (target.role === 'user' && manager.role !== 'region_manager' && manager.role !== 'super_admin') return fail('invalid_manager');
+  if (target.managedBy === manager.id) return { ok: true, value: null };
+  await deps.repo.updateUser({ ...target, managedBy: manager.id });
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.manager.reassign', resourceType: 'user', resourceId: target.id, outcome: 'success', metadata: { previousManagerId: target.managedBy, newManagerId: manager.id } });
+  return { ok: true, value: null };
+}
+
+export async function revokeManagedUserSessions(deps: Deps, actorId: string, targetId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  await deps.repo.revokeUserSessions(target.id, null, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.sessions.revoke_all', resourceType: 'user', resourceId: target.id, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+
+export interface GroupWithMembers extends GroupRecord { memberIds: string[]; }
+
+export async function listOrganizationGroups(deps: Deps, actorId: string): Promise<Result<GroupWithMembers[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const groups = await deps.repo.listGroups(actor.orgUnitId ?? actor.orgUnit);
+  const value: GroupWithMembers[] = [];
+  for (const group of groups) value.push({ ...group, memberIds: await deps.repo.listGroupMemberIds(group.id) });
+  return { ok: true, value };
+}
+
+export async function createOrganizationGroup(deps: Deps, actorId: string, name: string, memberIds: string[]): Promise<Result<{ groupId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  const clean = name.normalize('NFC').trim();
+  if (!clean || clean.length > 120) return fail('validation', [{ field: 'name', code: 'invalid' }]);
+  const existing = await deps.repo.listGroups(actor.orgUnit);
+  if (existing.some((g) => g.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
+  const uniqueIds = [...new Set(memberIds)];
+  for (const id of uniqueIds) {
+    const member = await deps.repo.getUser(id);
+    if (member === undefined || !canManageUser(actor, member, 'edit') || (member.orgUnitId ?? member.orgUnit) !== (actor.orgUnitId ?? actor.orgUnit)) return fail('invalid_member');
+  }
+  const group: GroupRecord = { id: deps.newId(), name: clean, orgUnit: actor.orgUnit, ...(actor.orgUnitId ? { orgUnitId: actor.orgUnitId } : {}) };
+  await deps.repo.insertGroup(group);
+  await deps.repo.setGroupMembers(group.id, uniqueIds);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'group.create', resourceType: 'group', resourceId: group.id, outcome: 'success', metadata: { name: clean, members: uniqueIds.length } });
+  return { ok: true, value: { groupId: group.id } };
+}
+
+export async function updateOrganizationGroupMembers(deps: Deps, actorId: string, groupId: string, memberIds: string[]): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+  if (group === undefined) return fail('not_found');
+  const uniqueIds = [...new Set(memberIds)];
+  for (const id of uniqueIds) {
+    const member = await deps.repo.getUser(id);
+    if (member === undefined || !canManageUser(actor, member, 'edit') || (member.orgUnitId ?? member.orgUnit) !== (actor.orgUnitId ?? actor.orgUnit)) return fail('invalid_member');
+  }
+  const before = await deps.repo.listGroupMemberIds(groupId);
+  await deps.repo.setGroupMembers(groupId, uniqueIds);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'group.members.update', resourceType: 'group', resourceId: groupId, outcome: 'success', metadata: { before: before.length, after: uniqueIds.length } });
+  return { ok: true, value: null };
+}
+
+
+export async function listManagedUserSessions(deps: Deps, actorId: string, targetId: string): Promise<Result<import('./ports.ts').SessionRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  return { ok: true, value: await deps.repo.listSessions(targetId) };
+}
+
+export async function revokeManagedUserSession(deps: Deps, actorId: string, targetId: string, sessionId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  const session = await deps.repo.getSession(sessionId);
+  if (session === undefined || session.userId !== targetId) return fail('not_found');
+  if (session.revokedAt === null) await deps.repo.revokeSession(sessionId, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.session.revoke', resourceType: 'session', resourceId: sessionId, outcome: 'success', metadata: { userId: targetId } });
+  return { ok: true, value: null };
+}
+
+
+const CUSTOMIZABLE_PERMISSIONS: ReadonlySet<string> = new Set(['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL']);
+
+export async function listCustomRoleProfiles(deps: Deps, actorId: string): Promise<Result<CustomRoleRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  return { ok: true, value: await deps.repo.listCustomRoles(actor.orgUnitId ?? actor.orgUnit) };
+}
+
+export async function createCustomRoleProfile(
+  deps: Deps, actorId: string, name: string, baseRole: string, permissions: string[],
+): Promise<Result<{ roleId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  const orgUnitId = actor.orgUnitId ?? actor.orgUnit;
+  const clean = name.normalize('NFC').trim();
+  if (!clean || clean.length > 100) return fail('validation', [{ field: 'name', code: 'invalid' }]);
+  if (baseRole !== 'user' && baseRole !== 'region_manager') return fail('invalid_base_role');
+  if (actor.role === 'region_manager' && baseRole !== 'user') return fail('forbidden');
+  const perms = [...new Set(permissions)] as ContentPermission[];
+  if (perms.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p))) return fail('invalid_permissions');
+  const existing = await deps.repo.listCustomRoles(orgUnitId);
+  if (existing.some((r) => r.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
+  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId, baseRole, permissions: perms };
+  await deps.repo.insertCustomRole(role, actorId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'role.custom.create', resourceType: 'custom_role', resourceId: role.id, outcome: 'success', metadata: { name: clean, baseRole, permissions: perms.join(',') } });
+  return { ok: true, value: { roleId: role.id } };
+}
+
+export async function assignCustomRoleProfile(deps: Deps, actorId: string, targetId: string, roleId: string | null): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.role === 'super_admin' || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  if (roleId !== null) {
+    const actorUnitId = actor.orgUnitId ?? actor.orgUnit;
+    const targetUnitId = target.orgUnitId ?? target.orgUnit;
+    const role = (await deps.repo.listCustomRoles(actorUnitId)).find((r) => r.id === roleId);
+    if (role === undefined || role.baseRole !== target.role || targetUnitId !== actorUnitId) return fail('invalid_custom_role');
+  }
+  await deps.repo.assignCustomRole(targetId, roleId, actorId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.custom_role.assign', resourceType: 'user', resourceId: targetId, outcome: 'success', metadata: { roleId } });
   return { ok: true, value: null };
 }

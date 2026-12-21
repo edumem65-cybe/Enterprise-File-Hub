@@ -24,6 +24,10 @@ import type {
   MetricsSnapshot,
   FileGovernance,
   RetentionPolicyRecord,
+  GroupRecord,
+  CustomRoleRecord,
+  PublicShareLinkRecord,
+  AccessRequestRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -45,10 +49,13 @@ const ms = (v: unknown): number | null => (v === null || v === undefined ? null 
 const str = (v: unknown): string => v as string;
 
 const USER_SELECT = `
-  SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, ou.name AS org_unit,
+  SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, u.org_unit_id, ou.name AS org_unit,
          u.quota_bytes, u.max_files, u.password_hash, u.must_change_password, u.failed_login_count,
+         cr.id AS custom_role_id, cr.name AS custom_role_name, cr.permissions AS custom_permissions,
          u.locked_until, u.account_expires_at
-    FROM users u JOIN org_units ou ON ou.id = u.org_unit_id`;
+    FROM users u JOIN org_units ou ON ou.id = u.org_unit_id
+    LEFT JOIN user_custom_roles ucr ON ucr.user_id = u.id
+    LEFT JOIN custom_roles cr ON cr.id = ucr.custom_role_id`;
 
 function toUser(r: Record<string, unknown>): UserRecord {
   return {
@@ -60,6 +67,10 @@ function toUser(r: Record<string, unknown>): UserRecord {
     firstName: str(r.first_name),
     lastName: str(r.last_name),
     orgUnit: str(r.org_unit),
+    orgUnitId: str(r.org_unit_id),
+    customRoleId: (r.custom_role_id as string | null) ?? null,
+    customRoleName: (r.custom_role_name as string | null) ?? null,
+    customPermissions: (r.custom_permissions as ContentPermission[] | null) ?? [],
     quotaBytes: r.quota_bytes === null ? null : big(r.quota_bytes),
     maxFiles: r.max_files === null ? null : Number(r.max_files),
     passwordHash: (r.password_hash as string | null) ?? null,
@@ -182,10 +193,11 @@ export class PostgresRepo implements Repo {
       `UPDATE users SET first_name = $2, last_name = $3, email = $4, status = $5, quota_bytes = $6, max_files = $7,
               password_hash = $8, must_change_password = $9, failed_login_count = $10,
               locked_until = CASE WHEN $11::bigint IS NULL THEN NULL ELSE to_timestamp($11::bigint / 1000.0) END,
-              account_expires_at = CASE WHEN $12::bigint IS NULL THEN NULL ELSE to_timestamp($12::bigint / 1000.0) END
+              account_expires_at = CASE WHEN $12::bigint IS NULL THEN NULL ELSE to_timestamp($12::bigint / 1000.0) END,
+              managed_by = $13
         WHERE id = $1`,
       [u.id, u.firstName, u.lastName, u.email, u.status, u.quotaBytes?.toString() ?? null, u.maxFiles, u.passwordHash,
-        u.mustChangePassword, u.failedLoginCount, u.lockedUntil, u.accountExpiresAt],
+        u.mustChangePassword, u.failedLoginCount, u.lockedUntil, u.accountExpiresAt, u.managedBy],
     );
   }
 
@@ -400,6 +412,16 @@ export class PostgresRepo implements Repo {
     return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
       createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
   }
+  async getSession(id:string):Promise<SessionRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM sessions WHERE id=$1',[id]);const x=r.rows[0];if(!x)return undefined;
+    return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+  }
+  async listSessions(userId:string):Promise<SessionRecord[]>{
+    const r=await this.db().query('SELECT * FROM sessions WHERE user_id=$1 ORDER BY created_at DESC',[userId]);
+    return r.rows.map(x=>({id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)}));
+  }
   async touchSession(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE sessions SET last_seen_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
   }
@@ -424,11 +446,40 @@ export class PostgresRepo implements Repo {
   async listManagedUserIds(managerId:string):Promise<string[]>{
     const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
   }
+  async listCustomRoles(orgUnitId:string):Promise<CustomRoleRecord[]>{
+    const r=await this.db().query('SELECT id,name,org_unit_id,base_role,permissions FROM custom_roles WHERE org_unit_id=$1 ORDER BY name',[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnitId:str(x.org_unit_id),baseRole:x.base_role as CustomRoleRecord['baseRole'],permissions:x.permissions as ContentPermission[]}));
+  }
+  async insertCustomRole(role:CustomRoleRecord,createdBy:string):Promise<void>{
+    await this.db().query('INSERT INTO custom_roles(id,org_unit_id,name,base_role,permissions,created_by) VALUES($1,$2,$3,$4,$5,$6)',[role.id,role.orgUnitId,role.name,role.baseRole,role.permissions,createdBy]);
+  }
+  async assignCustomRole(userId:string,roleId:string|null,assignedBy:string):Promise<void>{
+    if(roleId===null){await this.db().query('DELETE FROM user_custom_roles WHERE user_id=$1',[userId]);return;}
+    await this.db().query(`INSERT INTO user_custom_roles(user_id,custom_role_id,assigned_by) VALUES($1,$2,$3)
+      ON CONFLICT(user_id) DO UPDATE SET custom_role_id=EXCLUDED.custom_role_id,assigned_by=EXCLUDED.assigned_by,assigned_at=now()`,[userId,roleId,assignedBy]);
+  }
+  async listGroups(orgUnitId:string):Promise<GroupRecord[]>{
+    const r=await this.db().query("SELECT g.id,g.name,ou.name AS org_unit,g.org_unit_id FROM groups g JOIN org_units ou ON ou.id=g.org_unit_id WHERE g.org_unit_id=$1 AND g.source='local' ORDER BY g.name",[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnit:str(x.org_unit),orgUnitId:str(x.org_unit_id)}));
+  }
+  async insertGroup(group:GroupRecord):Promise<void>{
+    if (!group.orgUnitId) throw new Error('group organization unit id is required');
+    await this.db().query("INSERT INTO groups(id,org_unit_id,name,source) VALUES($1,$2,$3,'local')",[group.id,group.orgUnitId,group.name]);
+  }
+  async listGroupMemberIds(groupId:string):Promise<string[]>{
+    const r=await this.db().query('SELECT user_id FROM group_members WHERE group_id=$1 ORDER BY user_id',[groupId]);return r.rows.map(x=>str(x.user_id));
+  }
+  async setGroupMembers(groupId:string,userIds:string[]):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query('DELETE FROM group_members WHERE group_id=$1',[groupId]);
+      for(const id of [...new Set(userIds)]) await this.db().query('INSERT INTO group_members(group_id,user_id) VALUES($1,$2)',[groupId,id]);
+    });
+  }
   async listOrgUnits():Promise<OrgUnitRecord[]>{
-    const r=await this.db().query('SELECT id,name FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name)}));
+    const r=await this.db().query('SELECT id,name,parent_id FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name),parentId:(x.parent_id as string|null)??null}));
   }
   async insertOrgUnit(o:OrgUnitRecord):Promise<void>{
-    await this.db().query('INSERT INTO org_units(id,name,path_ids) VALUES($1,$2,$3)',[o.id,o.name,`/${o.id}/`]);
+    await this.db().query(`INSERT INTO org_units(id,parent_id,name,path_ids) VALUES($1,$2,$3,COALESCE((SELECT path_ids FROM org_units WHERE id=$2),'/') || $1::text || '/')`,[o.id,o.parentId??null,o.name]);
   }
   async listQuotaProfiles():Promise<QuotaProfileRecord[]>{
     const r=await this.db().query('SELECT name,quota_bytes,max_files FROM quota_profiles ORDER BY name');
@@ -517,7 +568,7 @@ export class PostgresRepo implements Repo {
   async listSharedFolders(userId:string):Promise<FolderFull[]>{
     const r=await this.db().query(`SELECT DISTINCT f.id,f.parent_id,f.owner_id,f.name,f.path_ids
       FROM shares s JOIN folders f ON f.id=s.resource_id AND f.deleted_at IS NULL
-      WHERE s.resource_type='folder' AND s.principal_type='user' AND s.principal_id=$1
+      WHERE s.resource_type='folder' AND ((s.principal_type='user' AND s.principal_id=$1) OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1)))
         AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now())
         AND (s.permissions @> ARRAY['VIEW']::text[] OR s.permissions @> ARRAY['UPLOAD']::text[])
       ORDER BY lower(f.name)`,[userId]);
@@ -528,7 +579,7 @@ export class PostgresRepo implements Repo {
       (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
       FROM shares s JOIN files f ON f.status='active' AND ((s.resource_type='file' AND s.resource_id=f.id) OR (s.resource_type='folder' AND s.resource_id=f.folder_id))
       LEFT JOIN file_versions v ON v.id=f.current_version_id
-      WHERE s.principal_type='user' AND s.principal_id=$1 AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.permissions @> ARRAY['VIEW']::text[]
+      WHERE ((s.principal_type='user' AND s.principal_id=$1) OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1))) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.permissions @> ARRAY['VIEW']::text[]
       ORDER BY f.updated_at DESC`,[userId]);
     return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
@@ -596,22 +647,68 @@ export class PostgresRepo implements Repo {
   // ---- shares
   async insertShare(s:ShareRecord):Promise<void>{
     await this.db().query(`INSERT INTO shares(id,resource_type,resource_id,principal_type,principal_id,permissions,expires_at,revoked_at,created_by,created_at)
-      VALUES($1,$2,$3,'user',$4,$5,CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6::bigint/1000.0) END,
-      CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,$8,to_timestamp($9::bigint/1000.0))`,
-      [s.id,s.resourceType,s.resourceId,s.principalId,s.permissions,s.expiresAt,s.revokedAt,s.createdBy,s.createdAt]);
+      VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,
+      CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END,$9,to_timestamp($10::bigint/1000.0))`,
+      [s.id,s.resourceType,s.resourceId,s.principalType??'user',s.principalId,s.permissions,s.expiresAt,s.revokedAt,s.createdBy,s.createdAt]);
   }
   async getShare(id:string):Promise<ShareRecord|undefined>{
-    const r=await this.db().query(`SELECT * FROM shares WHERE id=$1 AND principal_type='user'`,[id]);const x=r.rows[0];if(!x)return undefined;
-    return {id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+    const r=await this.db().query(`SELECT * FROM shares WHERE id=$1`,[id]);const x=r.rows[0];if(!x)return undefined;
+    return {id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),principalType:x.principal_type as ShareRecord['principalType'],
       permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number};
   }
   async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{
-    const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 AND principal_type='user' ORDER BY created_at DESC`,[resourceType,resourceId]);
-    return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+    const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 ORDER BY created_at DESC`,[resourceType,resourceId]);
+    return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),principalType:x.principal_type as ShareRecord['principalType'],
       permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number}));
   }
   async revokeShare(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE shares SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+
+  async insertPublicShareLink(link:PublicShareLinkRecord):Promise<void>{
+    await this.db().query(`INSERT INTO public_share_links(id,file_id,version_id,token_hash,password_hash,expires_at,revoked_at,created_by,created_at)
+      VALUES($1,$2,$3,$4,$5,to_timestamp($6::bigint/1000.0),CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,$8,to_timestamp($9::bigint/1000.0))`,
+      [link.id,link.fileId,link.versionId,link.tokenHash,link.passwordHash,link.expiresAt,link.revokedAt,link.createdBy,link.createdAt]);
+  }
+  private toPublicShareLink(x:Record<string,unknown>):PublicShareLinkRecord{
+    return {id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),tokenHash:str(x.token_hash).trim(),passwordHash:(x.password_hash as string|null)??null,
+      expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number};
+  }
+  async getPublicShareLinkByTokenHash(tokenHash:string):Promise<PublicShareLinkRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE token_hash=$1',[tokenHash]);return r.rows[0]?this.toPublicShareLink(r.rows[0]):undefined;
+  }
+  async listPublicShareLinks(fileId:string):Promise<PublicShareLinkRecord[]>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE file_id=$1 ORDER BY created_at DESC',[fileId]);return r.rows.map(x=>this.toPublicShareLink(x));
+  }
+  async getPublicShareLink(id:string):Promise<PublicShareLinkRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE id=$1',[id]);return r.rows[0]?this.toPublicShareLink(r.rows[0]):undefined;
+  }
+  async revokePublicShareLink(id:string,at:number):Promise<void>{
+    await this.db().query('UPDATE public_share_links SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+
+  private toAccessRequest(x:Record<string,unknown>):AccessRequestRecord{
+    return {id:str(x.id),fileId:str(x.file_id),requesterId:str(x.requester_id),ownerId:str(x.owner_id),permissions:x.permissions as ContentPermission[],
+      reason:str(x.reason),status:x.status as AccessRequestRecord['status'],decidedBy:(x.decided_by as string|null)??null,
+      decidedAt:ms(x.decided_at),createdAt:ms(x.created_at) as number};
+  }
+  async insertAccessRequest(request:AccessRequestRecord):Promise<void>{
+    await this.db().query(`INSERT INTO access_requests(id,file_id,requester_id,owner_id,permissions,reason,status,decided_by,decided_at,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9::bigint IS NULL THEN NULL ELSE to_timestamp($9::bigint/1000.0) END,to_timestamp($10::bigint/1000.0))`,
+      [request.id,request.fileId,request.requesterId,request.ownerId,request.permissions,request.reason,request.status,request.decidedBy,request.decidedAt,request.createdAt]);
+  }
+  async getAccessRequest(id:string):Promise<AccessRequestRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM access_requests WHERE id=$1',[id]);return r.rows[0]?this.toAccessRequest(r.rows[0]):undefined;
+  }
+  async listAccessRequests(ownerIds:string[]|null,requesterId:string|null,limit:number):Promise<AccessRequestRecord[]>{
+    const r=await this.db().query(`SELECT * FROM access_requests
+      WHERE ($1::uuid[] IS NOT NULL AND owner_id=ANY($1::uuid[])) OR ($2::uuid IS NOT NULL AND requester_id=$2)
+      ORDER BY created_at DESC LIMIT $3`,[ownerIds,requesterId,limit]);
+    return r.rows.map(x=>this.toAccessRequest(x));
+  }
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<boolean>{
+    const r=await this.db().query(`UPDATE access_requests SET status=$2,decided_by=$3,decided_at=to_timestamp($4::bigint/1000.0)
+      WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);return (r.rowCount ?? 0) > 0;
   }
 
   // ---- audit, quarantine and metrics

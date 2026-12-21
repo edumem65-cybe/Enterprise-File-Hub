@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { verifyPassword } from '../auth/password.ts';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { readFile, stat } from 'node:fs/promises';
@@ -11,7 +13,7 @@ let officePreviewInFlight = 0;
 import type { UserRecord } from '../app/ports.ts';
 import type { Ctx } from './context.ts';
 import type { Router } from './router.ts';
-import { sendError, sendJson } from './util.ts';
+import { clientIp, sendError, sendJson } from './util.ts';
 
 // Single byte range: "bytes=a-b", "bytes=a-" or "bytes=-n". Anything else is answered with the whole file.
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | 'invalid' | null {
@@ -34,6 +36,68 @@ export function parseRange(header: string | undefined, size: number): { start: n
 }
 
 export function registerDownload(r: Router): void {
+  // Unauthenticated, unguessable public link. Password-protected links use HTTP Basic auth so the
+  // password is sent in an Authorization header (never in the URL or server logs).
+  r.add('GET', '/public-share/:token', { auth: false, csrf: false }, async (ctx: Ctx) => {
+    const { app, res, req } = ctx;
+    const token = ctx.params.token as string;
+    if (token.length < 32 || token.length > 128) return sendError(res, 404, 'not_found');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const link = await app.deps.repo.getPublicShareLinkByTokenHash(tokenHash);
+    const now = app.deps.now();
+    if (link === undefined || link.revokedAt !== null || now >= link.expiresAt) return sendError(res, 404, 'not_found');
+    if (link.passwordHash !== null) {
+      if (!app.loginLimiter.allow(`public-share:${clientIp(req, app.config.trustProxy)}`, now)) return sendError(res, 429, 'too_many_attempts');
+      const header = req.headers.authorization ?? '';
+      if (!header.startsWith('Basic ')) {
+        res.writeHead(401, { 'WWW-Authenticate': `Basic realm="Secure file share ${link.id}", charset="UTF-8"`, 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
+      let password = '';
+      try {
+        const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+        const separator = decoded.indexOf(':');
+        if (separator < 0) throw new Error('invalid basic auth');
+        password = decoded.slice(separator + 1);
+      } catch {
+        return sendError(res, 401, 'share_password_required');
+      }
+      if (!(await verifyPassword(password, link.passwordHash))) {
+        res.writeHead(401, { 'WWW-Authenticate': `Basic realm="Secure file share ${link.id}", charset="UTF-8"`, 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
+    }
+    const version = await app.deps.repo.getVersion(link.versionId);
+    const file = await app.deps.repo.getFile(link.fileId);
+    if (version === undefined || file === undefined || version.fileId !== file.id || version.scanState !== 'clean' || file.status !== 'active') return sendError(res, 404, 'not_found');
+    const path = app.storage.pathFor('blobs', version.blobKey);
+    let size: number;
+    try { size = (await stat(path)).size; }
+    catch { app.log(`public share: blob missing for version ${version.id}`); return sendError(res, 500, 'storage_unavailable'); }
+    await app.deps.repo.audit({ at: now, actorId: null, action: 'share.public.download', resourceType: 'file', resourceId: file.id, outcome: 'success', metadata: { linkId: link.id, versionId: version.id } });
+    const headers: Record<string, string> = {
+      ...DOWNLOAD_SECURITY_HEADERS, 'Content-Type': 'application/octet-stream',
+      'Content-Disposition': attachmentHeader(file.name), 'Accept-Ranges': 'bytes',
+      ETag: `"${version.sha256}"`, 'Cache-Control': 'private, no-store',
+    };
+    if (app.config.xAccelPrefix !== null) {
+      const key = version.blobKey;
+      res.writeHead(200, { ...headers, 'X-Accel-Redirect': `${app.config.xAccelPrefix}/${key.slice(0, 2)}/${key.slice(2, 4)}/${key}` });
+      return void res.end();
+    }
+    const range = parseRange(req.headers.range, size);
+    if (range === 'invalid') {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+      return void res.end();
+    }
+    if (range === null) {
+      res.writeHead(200, { ...headers, 'Content-Length': String(size) });
+      createReadStream(path).pipe(res);
+    } else {
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) });
+      createReadStream(path, { start: range.start, end: range.end }).pipe(res);
+    }
+  });
   r.add('GET', '/api/v1/files/:id/versions/compare', { auth: true }, async (ctx: Ctx) => {
     const pair = await authorizedVersionPair(ctx.app.deps, (ctx.user as UserRecord).id, ctx.params.id as string, ctx.url.searchParams.get('left') ?? '', ctx.url.searchParams.get('right') ?? '');
     if (!pair.ok) return sendError(ctx.res, pair.code === 'unauthorized' ? 401 : pair.code === 'comparison_too_large' ? 413 : pair.code === 'comparison_not_supported' ? 415 : 404, pair.code);
