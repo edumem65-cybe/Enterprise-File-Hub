@@ -118,3 +118,44 @@ test('user can download selected historical versions as one ZIP', async ({ page 
   ]);
   expect(download.suggestedFilename()).toBe('file-versions.zip');
 });
+
+
+test('user can remove eligible historical versions while retaining the current version', async ({ page }) => {
+  let meReads = 0;
+  let versionReads = 0;
+  await page.route('**/api/v1/auth/me', (route) => {
+    meReads++;
+    if (meReads === 1) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) });
+    return route.fulfill(json({ user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false }, usage: { usedBytes: '10', reservedBytes: '0', fileCount: 1, reservedFiles: 0 }, csrfToken: 'test-csrf-token' }));
+  });
+  await page.route('**/api/v1/auth/login', (route) => route.fulfill(json({ user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false }, usage: { usedBytes: '18', reservedBytes: '0', fileCount: 1, reservedFiles: 0 }, csrfToken: 'test-csrf-token' })));
+  await page.route('**/api/v1/folders', (route) => route.fulfill(json({ folder: null, breadcrumb: [], folders: [], files: [{ id: 'file-1', name: 'report.pdf', folderId: 'root', sizeBytes: '10', scanState: 'clean', versionCount: 2, currentVersionId: 'version-2', updatedAt: 1_700_000_000_000 }] })));
+  await page.route('**/api/v1/files/file-1/versions', (route) => {
+    versionReads++;
+    return route.fulfill(json(versionReads === 1 ? [
+      { id: 'version-1', versionNo: 1, sizeBytes: '8', scanState: 'clean', createdBy: 'user-1', current: false, createdAt: 1_699_000_000_000 },
+      { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
+    ] : [
+      { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
+    ]));
+  });
+  await page.route('**/api/v1/files/file-1/versions/purge-batch', async (route) => {
+    const body = route.request().postDataJSON() as { versionIds: string[]; reason: string };
+    expect(body.versionIds).toEqual(['version-1']);
+    expect(body.reason).toBe('approved old version cleanup');
+    await route.fulfill(json({ purged: ['version-1'], failed: [] }));
+  });
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'prompt') await dialog.accept('approved old version cleanup');
+    else await dialog.accept();
+  });
+  await page.goto('/');
+  await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
+  await page.getByLabel('گذرواژه').fill('a-strong-test-password');
+  await page.getByRole('button', { name: 'ورود امن' }).click();
+  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه 1' }).check();
+  await page.getByRole('button', { name: 'حذف نسخه‌های انتخاب‌شده' }).click();
+  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 1' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 2' })).toBeVisible();
+});
