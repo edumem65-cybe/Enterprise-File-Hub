@@ -1,0 +1,10 @@
+FROM apache/tika:3.2.3.0-full
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr-fas \
+    && tesseract --list-langs | grep -qx fas \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY infra/tika-config.xml /etc/tika-config.xml
+USER 35002
