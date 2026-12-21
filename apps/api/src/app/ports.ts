@@ -276,6 +276,8 @@ export interface DocumentTagRecord { id: string; orgUnitId: string | null; name:
 export interface DocumentReviewRecord { id: string; fileId: string; versionId: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; currentStep: number; submittedAt: number; completedAt: number | null; dueAt: number | null; }
 export interface DocumentReviewStepRecord { id: string; reviewId: string; stepNo: number; reviewerId: string; decision: 'pending' | 'approved' | 'rejected' | 'skipped'; comment: string | null; decidedAt: number | null; }
 export interface DocumentWorkflowEventRecord { id: string; reviewId: string; actorId: string | null; action: 'submitted' | 'approved' | 'rejected' | 'commented' | 'cancelled' | 'reassigned'; fromStatus: string | null; toStatus: string | null; comment: string | null; occurredAt: number; }\nexport interface DocumentCommentRecord { id: string; fileId: string; reviewId: string | null; authorId: string; body: string; createdAt: number; }
+export interface DocumentSearchResult { file: FileListItem; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[]; }
+export interface SavedSearchRecord { id: string; ownerId: string; name: string; querySpec: Record<string, unknown>; isShared: boolean; createdAt: number; updatedAt: number; }
 
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
@@ -359,6 +361,9 @@ export interface Repo {
   decideDocumentReviewStep(reviewId: string, reviewerId: string, decision: 'approved' | 'rejected', comment: string | null, at: number): Promise<boolean>;
   appendDocumentWorkflowEvent(event: DocumentWorkflowEventRecord): Promise<void>;
   listDocumentExpiry(before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
+  searchDocuments(ownerIds: string[] | null, query: string, filters: { typeId?: string; status?: string; tagId?: string; ownerId?: string; orgUnitId?: string; from?: number; to?: number }, limit: number): Promise<DocumentSearchResult[]>;
+  saveSearch(search: SavedSearchRecord): Promise<void>;
+  listSavedSearches(ownerId: string): Promise<SavedSearchRecord[]>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
