@@ -9,7 +9,7 @@ type Tag = { id: string; name: string; color: string };
 type UserChoice = { id: string; email: string; firstName: string; lastName: string; role: string };
 type Definition = { id: string; fieldKey: string; label: string; valueType: string; isRequired: boolean; options: string[] };
 type Review = { review: { id: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
-type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
+type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };\ntype SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };\ntype SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
 
 export function DocumentManagementPanel({ files, canManage }: { files: FileChoice[]; canManage: boolean }) {
   const [types, setTypes] = useState<DocType[]>([]);
@@ -21,7 +21,7 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);
+  const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);\n  const [query, setQuery] = useState('');\n  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);\n  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   };
   useEffect(() => {
     void Promise.all([loadCatalog(), canManage ? api<UserChoice[]>('/api/v1/users?limit=100').then(setUsers) : Promise.resolve(),
-      canManage ? api<{fileId:string;name:string;validUntil:number}[]>('/api/v1/document-expiry?days=90').then(setExpiry) : Promise.resolve()])
+      canManage ? api<{fileId:string;name:string;validUntil:number}[]>('/api/v1/document-expiry?days=90').then(setExpiry) : Promise.resolve(), api<SavedSearch[]>('/api/v1/saved-searches').then(setSavedSearches)])
       .catch(e=>setError(e instanceof Error?e.message:'خطا در دریافت اطلاعات'));
   }, [canManage]);
   useEffect(() => { if (selectedFile) void loadFile(selectedFile).catch(e=>setError(e instanceof Error?e.message:'خطا')); }, [selectedFile]);
@@ -97,6 +97,17 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
   const currentType = useMemo(()=>types.find(t=>t.id===selectedType),[types,selectedType]);
+  const runSearch = async (q=query) => {
+    if(q.trim().length<2){setError('برای جست‌وجو حداقل دو نویسه وارد کنید.');return;}
+    try{const params=new URLSearchParams({q:q.trim(),limit:'50'});if(selectedType)params.set('typeId',selectedType);setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
+    catch(e){setError(e instanceof Error?e.message:'جست‌وجو ناموفق بود');}
+  };
+  const saveCurrentSearch = async () => {
+    const name=window.prompt('نام جست‌وجوی ذخیره‌شده:');if(!name?.trim()||query.trim().length<2)return;
+    try{await api('/api/v1/saved-searches',{method:'POST',body:JSON.stringify({name,querySpec:{q:query.trim(),...(selectedType?{typeId:selectedType}:{})},isShared:canManage})});setSavedSearches(await api<SavedSearch[]>('/api/v1/saved-searches'));setNotice('جست‌وجو ذخیره شد.');}
+    catch(e){setError(e instanceof Error?e.message:'ذخیره جست‌وجو ناموفق بود');}
+  };
+  const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSelectedType(String(s.querySpec.typeId??''));void runSearch(q);};
 
   return <section className="panel">
     <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
@@ -106,6 +117,17 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
       <form onSubmit={createTag} className="panel" style={{padding:12,margin:0}}><strong>تعریف برچسب</strong><label className="field">نام برچسب<input className="input" value={tagName} onChange={e=>setTagName(e.target.value)} required /></label><button className="btn" disabled={busy}>افزودن برچسب</button></form>
     </div>}
     <div style={{padding:16}}>
+      <div className="panel" style={{padding:12,marginBottom:14}}>
+        <strong>جست‌وجوی پیشرفته اسناد</strong>
+        <div className="toolbar" style={{marginTop:10}}>
+          <input className="input" placeholder="عبارت داخل نام، متادیتا یا متن استخراج‌شده…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&void runSearch()} />
+          <button className="btn primary" onClick={()=>void runSearch()}>جست‌وجو</button>
+          <button className="btn" onClick={()=>void saveCurrentSearch()}>ذخیره جست‌وجو</button>
+        </div>
+        {savedSearches.length>0&&<div className="toolbar" style={{marginTop:10}}>{savedSearches.map(s=><button key={s.id} className="btn small" onClick={()=>applySavedSearch(s)}>{s.name}{s.isShared?' · مشترک':''}</button>)}</div>}
+        {searchResults.map(r=><div key={r.file.id} className="upload-row"><div><strong>{r.file.name}</strong><div className="muted">{r.documentTypeName??'بدون نوع'} · {r.documentNumber??'بدون شماره'} · {r.documentStatus}</div>{r.snippet&&<div className="muted">{r.snippet}</div>}<div className="muted">{r.tagNames.join('، ')}</div></div><button className="btn small" onClick={()=>setSelectedFile(r.file.id)}>مدیریت سند</button></div>)}
+        {searchResults.length===0&&query.trim().length>=2&&<div className="muted">نتیجه‌ای برای عبارت جست‌وجو پیدا نشد یا متن سند هنوز نمایه نشده است.</div>}
+      </div>
       <label className="field">انتخاب فایل از پوشه جاری<select className="input" value={selectedFile} onChange={e=>setSelectedFile(e.target.value)}><option value="">انتخاب سند</option>{files.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
       {details&&<div className="panel" style={{padding:14,marginTop:14}}>
         <div className="form-grid">
