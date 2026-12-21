@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
