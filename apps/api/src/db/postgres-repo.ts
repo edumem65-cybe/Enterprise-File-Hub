@@ -443,10 +443,10 @@ export class PostgresRepo implements Repo {
     });
   }
   async listOrgUnits():Promise<OrgUnitRecord[]>{
-    const r=await this.db().query('SELECT id,name FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name)}));
+    const r=await this.db().query('SELECT id,name FROM org_units WHERE status=\'active\' ORDER BY name');return r.rows.map(x=>({id:str(x.id),name:str(x.name),parentId:(x.parent_id as string|null)??null}));
   }
   async insertOrgUnit(o:OrgUnitRecord):Promise<void>{
-    await this.db().query('INSERT INTO org_units(id,name,path_ids) VALUES($1,$2,$3)',[o.id,o.name,`/${o.id}/`]);
+    await this.db().query(`INSERT INTO org_units(id,parent_id,name,path_ids) VALUES($1,$2,$3,COALESCE((SELECT path_ids FROM org_units WHERE id=$2),'/') || $1::text || '/')`,[o.id,o.parentId??null,o.name]);
   }
   async listQuotaProfiles():Promise<QuotaProfileRecord[]>{
     const r=await this.db().query('SELECT name,quota_bytes,max_files FROM quota_profiles ORDER BY name');
