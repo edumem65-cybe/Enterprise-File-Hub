@@ -73,6 +73,7 @@ test('custom permission profiles are scoped to the organization and enforced by 
   assert.deepEqual(user?.customPermissions, ['VIEW', 'MANAGE_VERSIONS']);
   assert.equal(user?.customRoleName, 'Records reviewer');
   assert.deepEqual(decideContentAccess({ actor: user!, owner: { id: w.userA1, managedBy: w.regionA }, permission: 'MANAGE_VERSIONS' }), { allowed: true, via: 'custom_role', audit: true });
+  assert.deepEqual(decideContentAccess({ actor: user!, owner: { id: w.userB1, managedBy: w.regionB }, permission: 'MANAGE_VERSIONS' }), { allowed: false, reason: 'no_grant' });
   const invalid = await createCustomRoleProfile(w.deps, w.regionA, 'Manager override', 'region_manager', ['SHARE']);
   assert.deepEqual(invalid, { ok: false, code: 'forbidden' });
 });
