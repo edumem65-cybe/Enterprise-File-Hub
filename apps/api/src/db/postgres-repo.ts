@@ -897,14 +897,14 @@ export class PostgresRepo implements Repo {
       tagNames:(x.tag_names as string[])??[]}));
   }
   async saveSearch(s:SavedSearchRecord):Promise<void>{
-    await this.db().query(`INSERT INTO saved_searches(id,owner_id,name,query_spec,is_shared,created_at,updated_at)
-      VALUES($1,$2,$3,$4::jsonb,$5,to_timestamp($6::bigint/1000.0),to_timestamp($7::bigint/1000.0))
-      ON CONFLICT(owner_id,name) DO UPDATE SET query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
-      [s.id,s.ownerId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
+    await this.db().query(`INSERT INTO saved_searches(id,owner_id,org_unit_id,name,query_spec,is_shared,created_at,updated_at)
+      VALUES($1,$2,$3,$4,$5::jsonb,$6,to_timestamp($7::bigint/1000.0),to_timestamp($8::bigint/1000.0))
+      ON CONFLICT(owner_id,name) DO UPDATE SET org_unit_id=EXCLUDED.org_unit_id,query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
+      [s.id,s.ownerId,s.orgUnitId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
   }
-  async listSavedSearches(ownerId:string):Promise<SavedSearchRecord[]>{
-    const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR is_shared=true ORDER BY updated_at DESC',[ownerId]);
-    return r.rows.map(x=>({id:str(x.id),ownerId:str(x.owner_id),name:str(x.name),querySpec:(x.query_spec as Record<string,unknown>)??{},isShared:Boolean(x.is_shared),createdAt:ms(x.created_at) as number,updatedAt:ms(x.updated_at) as number}));
+  async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
+    const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR (is_shared=true AND org_unit_id=$2) ORDER BY updated_at DESC',[ownerId,orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),ownerId:str(x.owner_id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),querySpec:(x.query_spec as Record<string,unknown>)??{},isShared:Boolean(x.is_shared),createdAt:ms(x.created_at) as number,updatedAt:ms(x.updated_at) as number}));
   }
   async listDocumentExpiry(before:number,after:number,limit:number){
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
