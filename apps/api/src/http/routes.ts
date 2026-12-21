@@ -318,6 +318,16 @@ export function registerRoutes(r: Router): void {
     );
   });
   r.add('DELETE', '/api/v1/shares/:id', A, async (ctx) => sendResult(ctx.res, await files.revokeShare(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+  r.add('GET', '/api/v1/files/:id/public-links', A, async (ctx) =>
+    sendResult(ctx.res, await files.listPublicShareLinks(ctx.app.deps, me(ctx).id, ctx.params.id as string)),
+  );
+  r.add('POST', '/api/v1/files/:id/public-links', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.createPublicShareLink(ctx.app.deps, me(ctx).id, ctx.params.id as string, Number(body.expiresAt), str(body.password) ?? ''), 201);
+  });
+  r.add('DELETE', '/api/v1/public-links/:id', A, async (ctx) =>
+    sendResult(ctx.res, await files.revokePublicShareLink(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204),
+  );
 
   // ------------------------------------------------------------ upload status (the tus endpoints are in tus.ts)
   r.add('GET', '/api/v1/uploads', A, async (ctx) =>
