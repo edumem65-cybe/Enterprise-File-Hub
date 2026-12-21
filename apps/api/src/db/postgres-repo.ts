@@ -619,7 +619,7 @@ export class PostgresRepo implements Repo {
   }
   async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{
     const r=await this.db().query(`SELECT * FROM shares WHERE resource_type=$1 AND resource_id=$2 ORDER BY created_at DESC`,[resourceType,resourceId]);
-    return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),
+    return r.rows.map(x=>({id:str(x.id),resourceType:x.resource_type as ShareRecord['resourceType'],resourceId:str(x.resource_id),principalId:str(x.principal_id),principalType:x.principal_type as ShareRecord['principalType'],
       permissions:x.permissions as ContentPermission[],expiresAt:ms(x.expires_at),revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number}));
   }
   async revokeShare(id:string,at:number):Promise<void>{
