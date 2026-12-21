@@ -92,7 +92,13 @@ export class MemoryRepo implements Repo {
     return this.folders.get(id);
   }
   async folderPermissions(userId: string, folderId: string): Promise<ReadonlySet<ContentPermission>> {
-    return this.folderAcl.get(`${userId}|${folderId}`) ?? new Set();
+    const permissions = new Set<ContentPermission>(this.folderAcl.get(`${userId}|${folderId}`) ?? []);
+    for (const share of this.shareRecords.values()) {
+      if (share.resourceType === 'folder' && share.resourceId === folderId && share.principalId === userId && share.revokedAt === null && (share.expiresAt === null || share.expiresAt > Date.now())) {
+        for (const permission of share.permissions) permissions.add(permission);
+      }
+    }
+    return permissions;
   }
   async sharePermissions(userId: string, fileId: string): Promise<ReadonlySet<ContentPermission>> {
     const permissions = new Set<ContentPermission>(this.shares.get(`${userId}|${fileId}`) ?? []);

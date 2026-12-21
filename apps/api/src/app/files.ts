@@ -347,6 +347,30 @@ export async function createShare(
   return { ok: true, value: { shareId: share.id } };
 }
 
+export async function createFolderShare(deps: Deps, actorId: string, input: { folderId: string; targetUserId: string; permissions: string[]; expiresAt: number | null }): Promise<Result<{ shareId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await folderAccess(deps, actor, input.folderId, 'SHARE');
+  if (acc === undefined) return fail('not_found');
+  const target = await deps.repo.getUser(input.targetUserId);
+  if (target === undefined || !canShareWith(actor, target)) return fail('invalid_target');
+  const allowed = new Set<ContentPermission>([...SHAREABLE, 'UPLOAD']);
+  const perms = [...new Set(input.permissions)] as ContentPermission[];
+  if (perms.length === 0 || perms.some((p) => !allowed.has(p))) return fail('invalid_permissions');
+  if (input.expiresAt !== null && input.expiresAt <= deps.now()) return fail('invalid_expiry');
+  const share: ShareRecord = { id: deps.newId(), resourceType: 'folder', resourceId: input.folderId, principalId: target.id, permissions: perms, expiresAt: input.expiresAt, revokedAt: null, createdBy: actorId, createdAt: deps.now() };
+  await deps.repo.insertShare(share);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.folder.create', resourceType: 'folder', resourceId: input.folderId, outcome: 'success', metadata: { to: target.id, permissions: perms.join(',') } });
+  return { ok: true, value: { shareId: share.id } };
+}
+
+export async function listFolderShares(deps: Deps, actorId: string, folderId: string): Promise<Result<ShareRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (await folderAccess(deps, actor, folderId, 'SHARE') === undefined) return fail('not_found');
+  return { ok: true, value: await deps.repo.listShares('folder', folderId) };
+}
+
 export async function listShares(deps: Deps, actorId: string, fileId: string): Promise<Result<ShareRecord[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
@@ -360,8 +384,10 @@ export async function revokeShare(deps: Deps, actorId: string, shareId: string):
   if (actor === undefined) return fail('unauthorized');
   const share = await deps.repo.getShare(shareId);
   if (share === undefined || share.revokedAt !== null) return fail('not_found');
-  const acc = await fileAccess(deps, actor, share.resourceId, 'SHARE');
-  if (acc === undefined) return fail('not_found');
+  const allowed = share.resourceType === 'folder'
+    ? await folderAccess(deps, actor, share.resourceId, 'SHARE') !== undefined
+    : await fileAccess(deps, actor, share.resourceId, 'SHARE') !== undefined;
+  if (!allowed) return fail('not_found');
   await deps.repo.revokeShare(shareId, deps.now()); // takes effect immediately: shares are read on every access
   await deps.repo.audit({ at: deps.now(), actorId, action: 'share.revoke', resourceType: 'file', resourceId: share.resourceId, outcome: 'success' });
   return { ok: true, value: null };

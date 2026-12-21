@@ -231,6 +231,13 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
   });
 
+  r.add('GET', '/api/v1/folders/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listFolderShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
+  r.add('POST', '/api/v1/folders/:id/shares', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const expires = body.expiresAt === null || body.expiresAt === undefined ? null : Number(body.expiresAt);
+    sendResult(ctx.res, await files.createFolderShare(ctx.app.deps, me(ctx).id, { folderId: ctx.params.id as string, targetUserId: str(body.targetUserId) ?? '', permissions: Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [], expiresAt: expires !== null && Number.isFinite(expires) ? expires : null }), 201);
+  });
+
   // ------------------------------------------------------------ shares
   r.add('GET', '/api/v1/files/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
   r.add('POST', '/api/v1/files/:id/shares', A, async (ctx) => {

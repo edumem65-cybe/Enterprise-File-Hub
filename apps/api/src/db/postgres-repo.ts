@@ -288,7 +288,17 @@ export class PostgresRepo implements Repo {
             OR (a.principal_type = 'group' AND a.principal_id IN (SELECT group_id FROM group_members WHERE user_id = $1)))`,
       [userId, folderId],
     );
-    return new Set(r.rows.map((x) => x.permission as ContentPermission));
+    const permissions = new Set(r.rows.map((x) => x.permission as ContentPermission));
+    const shared = await this.db().query(
+      `SELECT DISTINCT unnest(s.permissions) AS permission FROM shares s
+        WHERE s.resource_type='folder' AND s.resource_id=$2 AND s.revoked_at IS NULL
+          AND (s.expires_at IS NULL OR s.expires_at>now())
+          AND ((s.principal_type='user' AND s.principal_id=$1)
+            OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1)))`,
+      [userId, folderId],
+    );
+    for (const row of shared.rows) permissions.add(row.permission as ContentPermission);
+    return permissions;
   }
 
   // Active (not revoked, not expired) shares on the file or directly on its folder, to the user or one of their groups.
