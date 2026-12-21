@@ -217,6 +217,38 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       assert.equal((await loginLocal(repo, user.email, 'the-right-password', now + 1000)).ok, false);
       assert.equal((await loginLocal(repo, user.email, 'the-right-password', now + 16 * 60_000)).ok, true);
     });
+
+    await t.test('password reset tokens, session metadata and custom-role denies persist', async () => {
+      const now = Date.now();
+      const sessionId = randomUUID();
+      await repo.createSession({
+        id: sessionId, userId: userA1.id, tokenHash: 'd'.repeat(64), csrfSecret: 'csrf-test',
+        createdAt: now, lastSeenAt: now, expiresAt: now + 60_000, revokedAt: null,
+        ipAddress: '192.0.2.10', userAgent: 'IntegrationTest/1.0', deviceLabel: 'Test device',
+      });
+      const session = (await repo.listSessions(userA1.id)).find((x) => x.id === sessionId);
+      assert.equal(session?.ipAddress, '192.0.2.10');
+      assert.equal(session?.userAgent, 'IntegrationTest/1.0');
+      assert.equal(session?.deviceLabel, 'Test device');
+
+      const resetHash = 'e'.repeat(64);
+      await repo.insertPasswordResetToken({
+        id: randomUUID(), userId: userA1.id, tokenHash: resetHash, expiresAt: now + 60_000,
+        consumedAt: null, requestedIp: '192.0.2.11', createdAt: now,
+      });
+      assert.equal((await repo.getPasswordResetToken(resetHash, now))?.userId, userA1.id);
+      assert.equal(await repo.consumePasswordResetToken(resetHash, now + 1), userA1.id);
+      assert.equal(await repo.consumePasswordResetToken(resetHash, now + 2), undefined);
+
+      const roleId = randomUUID();
+      await repo.insertCustomRole({
+        id: roleId, name: 'Restricted viewer', orgUnitId: orgId, baseRole: 'user',
+        permissions: ['VIEW'], denyPermissions: ['DOWNLOAD'],
+      }, admin1.id);
+      await repo.assignCustomRole(userA1.id, roleId, admin1.id);
+      const assigned = await repo.getUser(userA1.id);
+      assert.deepEqual(assigned?.customDenyPermissions, ['DOWNLOAD']);
+    });
   } finally {
     await pool.end();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
