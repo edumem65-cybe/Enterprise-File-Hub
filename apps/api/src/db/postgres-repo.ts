@@ -34,6 +34,7 @@ import type {
   DocumentReviewRecord,
   DocumentReviewStepRecord,
   DocumentWorkflowEventRecord,
+  DocumentCommentRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -778,6 +779,33 @@ export class PostgresRepo implements Repo {
       document_metadata=$6::jsonb,updated_at=now() WHERE id=$1 AND status='active'`,
       [fileId,typeId,number,status,validUntil,JSON.stringify(metadata)]);
     if(r.rowCount!==1)throw new Error('file not found');
+  }
+  async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
+    return this.transaction(async()=>{
+      const n=await this.db().query("UPDATE document_types SET numbering_next=numbering_next+1,updated_at=now() WHERE id=$1 AND is_active=true RETURNING numbering_next-1 AS allocated,numbering_prefix,numbering_width",[typeId]);
+      const row=n.rows[0];if(!row)throw new Error('document type not found');
+      const number=str(row.numbering_prefix)+String(row.allocated).padStart(Number(row.numbering_width),'0');
+      const f=await this.db().query("UPDATE files SET document_type_id=$2,document_number=$3,updated_at=now() WHERE id=$1 AND status='active' RETURNING id",[fileId,typeId,number]);
+      if(!f.rowCount)throw new Error('file not found');
+      return number;
+    });
+  }
+  async attachFileDocumentTags(fileId:string,tagIds:string[],actorId:string):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query('DELETE FROM file_document_tags WHERE file_id=$1',[fileId]);
+      for(const id of [...new Set(tagIds)])await this.db().query('INSERT INTO file_document_tags(file_id,tag_id,created_by) VALUES($1,$2,$3)',[fileId,id,actorId]);
+    });
+  }
+  async listFileDocumentTags(fileId:string):Promise<DocumentTagRecord[]>{
+    const r=await this.db().query('SELECT t.* FROM document_tags t JOIN file_document_tags ft ON ft.tag_id=t.id WHERE ft.file_id=$1 ORDER BY t.normalized_name',[fileId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
+  }
+  async addDocumentComment(d:DocumentCommentRecord):Promise<void>{
+    await this.db().query("INSERT INTO document_comments(id,file_id,review_id,author_id,body,created_at) VALUES($1,$2,$3,$4,$5,to_timestamp($6::bigint/1000.0))",[d.id,d.fileId,d.reviewId,d.authorId,d.body,d.createdAt]);
+  }
+  async listDocumentComments(fileId:string):Promise<DocumentCommentRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_comments WHERE file_id=$1 ORDER BY created_at,id',[fileId]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),reviewId:(x.review_id as string|null)??null,authorId:str(x.author_id),body:str(x.body),createdAt:ms(x.created_at) as number}));
   }
   async listFileDocumentDetails(fileId:string){
     const r=await this.db().query('SELECT document_type_id,document_number,document_status,valid_until,archived_at,document_metadata FROM files WHERE id=$1',[fileId]);
