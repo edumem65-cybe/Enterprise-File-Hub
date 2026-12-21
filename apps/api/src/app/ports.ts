@@ -372,7 +372,7 @@ export interface Repo {
   reassignDocumentReviewStep(reviewId: string, stepNo: number, reviewerId: string, comment: string | null): Promise<boolean>;
   decideDocumentReviewStep(reviewId: string, reviewerId: string, decision: 'approved' | 'rejected', comment: string | null, at: number): Promise<boolean>;
   appendDocumentWorkflowEvent(event: DocumentWorkflowEventRecord): Promise<void>;
-  listDocumentExpiry(before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
+  listDocumentExpiry(ownerIds: string[] | null, before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
   searchDocuments(ownerIds: string[] | null, query: string, filters: { typeId?: string; status?: string; tagId?: string; ownerId?: string; orgUnitId?: string; from?: number; to?: number }, limit: number): Promise<DocumentSearchResult[]>;
   saveSearch(search: SavedSearchRecord): Promise<void>;
   listSavedSearches(ownerId: string, orgUnitId: string | null): Promise<SavedSearchRecord[]>;
