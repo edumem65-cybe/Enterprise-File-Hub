@@ -236,6 +236,11 @@ export function registerRoutes(r: Router): void {
     const file = await ctx.app.deps.repo.getFile(fileId);
     sendResult(ctx.res, await files.listVersions(ctx.app.deps, me(ctx).id, fileId), 200, (rows) => rows.map((v) => versionDto(v, file?.currentVersionId ?? null)));
   });
+  r.add('POST', '/api/v1/files/:id/versions/purge-batch', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const ids = Array.isArray(body.versionIds) ? body.versionIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await files.purgeVersionBatch(ctx.app.deps, me(ctx).id, ctx.params.id as string, ids, str(body.reason) ?? ''));
+  });
   r.add('POST', '/api/v1/files/:id/versions/:versionId/restore', A, async (ctx) =>
     sendResult(ctx.res, await files.restoreVersion(ctx.app.deps, me(ctx).id, ctx.params.id as string, ctx.params.versionId as string), 201),
   );
