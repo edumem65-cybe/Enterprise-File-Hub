@@ -156,6 +156,16 @@ export function registerRoutes(r: Router): void {
 
   r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
   r.add('GET', '/api/v1/groups', A, async (ctx) => sendResult(ctx.res, await admin.listOrganizationGroups(ctx.app.deps, me(ctx).id)));
+  r.add('GET', '/api/v1/custom-roles', A, async (ctx) => sendResult(ctx.res, await admin.listCustomRoleProfiles(ctx.app.deps, me(ctx).id)));
+  r.add('POST', '/api/v1/custom-roles', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [];
+    sendResult(ctx.res, await admin.createCustomRoleProfile(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.baseRole) ?? '', permissions), 201);
+  });
+  r.add('PUT', '/api/v1/users/:id/custom-role', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await admin.assignCustomRoleProfile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.roleId) ?? null), 204);
+  });
   r.add('POST', '/api/v1/groups', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const members = Array.isArray(body.memberIds) ? body.memberIds.filter((id): id is string => typeof id === 'string') : [];
