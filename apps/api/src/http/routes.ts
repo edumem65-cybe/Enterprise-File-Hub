@@ -653,6 +653,7 @@ export function registerRoutes(r: Router): void {
     }
     const current=await ctx.app.deps.repo.listFileDocumentDetails(access.file.id);
     const defaultValidity=type?.defaultValidityDays?ctx.app.deps.now()+type.defaultValidityDays*86_400_000:null;
+    if(current?.documentNumber&&typeId!==current.documentTypeId)return sendError(ctx.res,409,'document_type_locked_after_numbering');
     const validUntil=body.validUntil===null?null:body.validUntil===undefined?(current?.validUntil??(typeId!==current?.documentTypeId?defaultValidity:null)):Date.parse(String(body.validUntil));
     if(validUntil!==null&&(!Number.isFinite(validUntil)||validUntil<=ctx.app.deps.now()))return sendError(ctx.res,400,'invalid_valid_until');
     const status=body.documentStatus===undefined?(current?.documentStatus??'draft'):(str(body.documentStatus)??'');
