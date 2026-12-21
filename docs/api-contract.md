@@ -59,7 +59,7 @@
 |---|---|---|
 | `GET/POST /document-types` | فهرست و تعریف انواع سند، شماره‌گذاری و اعتبار پیش‌فرض | واردشده / مدیر |
 | `GET/PUT /document-types/:id/metadata-definitions` | تعریف فیلدهای typed و گزینه‌های متادیتا | مدیر در واحد مجاز |
-| `GET/POST /document-tags` | فهرست و تعریف برچسب سازمانی | واردشده / مدیر |
+| `GET/POST /document-tags`، `PUT /document-tags/:id` | فهرست، تعریف و ویرایش برچسب سازمانی بدون از دست‌رفتن اتصال اسناد | واردشده / مدیر |
 | `GET/PUT /files/:id/document` | مشاهده/ویرایش وضعیت چرخه عمر، متادیتا، تاریخ اعتبار و پیشنهاد AI برای مدیر | VIEW / EDIT_METADATA |
 | `POST /files/:id/document/ai-suggestion/apply` | پذیرش صریح پیشنهاد دسته‌بندی AI؛ تغییر خودکار انجام نمی‌شود | EDIT_METADATA |
 | `POST /files/:id/document/number` | تخصیص اتمیک شماره سند از sequence نوع سند | EDIT_METADATA |
