@@ -567,7 +567,8 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
     } catch (e) { setError(msg(e)); }
     finally { setWorking(false); }
   };
-  const toggle = (permission: string) => setPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]);
+  const toggle = (permission: string) => { setPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]); setDenyPermissions((old) => old.filter((p) => p !== permission)); };
+  const toggleDeny = (permission: string) => { setDenyPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]); setPermissions((old) => old.filter((p) => p !== permission)); };
   return (
     <Modal title={t("نقش‌ها و مجوزهای سفارشی")} onClose={onClose}>
       <div className="notice">{t("مجوزهای افزایشی به نقش پایه اضافه می‌شوند؛ مجوزهای منع‌کننده بر مجوزهای مدیریتی، اشتراک و ACL مقدم‌اند. مالک فایل و مدیر ارشد مستثنا هستند.")}</div>
@@ -576,14 +577,14 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
         <h4>{t("تعریف پروفایل جدید")}</h4>
         <label className="field">{t("نام نقش")}<input className="input" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option>{allowManagerRole && <option value="region_manager">{t("مدیر منطقه")}</option>}</select></label>
-        <div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div>
+        <h5>{t("مجوزهای افزایشی")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div><h5>{t("مجوزهای منع‌کننده")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={denyPermissions.includes(p)} onChange={() => toggleDeny(p)} /> {p}</label>)}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !name.trim()}>{t("ایجاد پروفایل")}</button></div>
       </form>
       <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} />
       <form onSubmit={assign}>
         <h4>{t("اختصاص نقش به کاربر")}</h4>
         <label className="field">{t("کاربر")}<select className="input" value={targetId} onChange={(e) => { setTargetId(e.target.value); setRoleId(''); }} required>{users.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName} — {roleNames[u.role]}</option>)}</select></label>
-        <label className="field">{t("پروفایل نقش")}<select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">{t("بدون نقش سفارشی")}</option>{compatible.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.permissions.join(', ')}</option>)}</select></label>
+        <label className="field">{t("پروفایل نقش")}<select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">{t("بدون نقش سفارشی")}</option>{compatible.map((r) => <option key={r.id} value={r.id}>{r.name} · +{r.permissions.join(', ')} · −{(r.denyPermissions ?? []).join(', ')}</option>)}</select></label>
         <div className="muted">{t("نقش‌های سفارشی فقط به کاربران با نقش پایه سازگار و در همان واحد سازمانی اختصاص داده می‌شوند.")}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !targetId}>{t("ذخیره تخصیص")}</button><button type="button" className="btn" onClick={onClose}>{t("بستن")}</button></div>
       </form>
