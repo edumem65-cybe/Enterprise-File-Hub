@@ -108,3 +108,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Convert a real DOCX through the isolated renderer
         run: bash .github/scripts/office-renderer-smoke.sh
+
+  tika-image-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the private Tika OCR image
+        run: docker build -f Dockerfile.tika -t filehub-tika:ci .
+      - name: Verify English and Persian OCR languages
+        run: docker run --rm --entrypoint sh filehub-tika:ci -c "tesseract --list-langs | grep -qx eng && tesseract --list-langs | grep -qx fas"
