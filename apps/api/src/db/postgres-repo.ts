@@ -50,8 +50,11 @@ const str = (v: unknown): string => v as string;
 const USER_SELECT = `
   SELECT u.id, u.role, u.managed_by, u.status, u.email, u.first_name, u.last_name, u.org_unit_id, ou.name AS org_unit,
          u.quota_bytes, u.max_files, u.password_hash, u.must_change_password, u.failed_login_count,
+         cr.id AS custom_role_id, cr.name AS custom_role_name, cr.permissions AS custom_permissions,
          u.locked_until, u.account_expires_at
-    FROM users u JOIN org_units ou ON ou.id = u.org_unit_id`;
+    FROM users u JOIN org_units ou ON ou.id = u.org_unit_id
+    LEFT JOIN user_custom_roles ucr ON ucr.user_id = u.id
+    LEFT JOIN custom_roles cr ON cr.id = ucr.custom_role_id`;
 
 function toUser(r: Record<string, unknown>): UserRecord {
   return {
@@ -64,6 +67,9 @@ function toUser(r: Record<string, unknown>): UserRecord {
     lastName: str(r.last_name),
     orgUnit: str(r.org_unit),
     orgUnitId: str(r.org_unit_id),
+    customRoleId: (r.custom_role_id as string | null) ?? null,
+    customRoleName: (r.custom_role_name as string | null) ?? null,
+    customPermissions: (r.custom_permissions as ContentPermission[] | null) ?? [],
     quotaBytes: r.quota_bytes === null ? null : big(r.quota_bytes),
     maxFiles: r.max_files === null ? null : Number(r.max_files),
     passwordHash: (r.password_hash as string | null) ?? null,
@@ -438,6 +444,18 @@ export class PostgresRepo implements Repo {
   }
   async listManagedUserIds(managerId:string):Promise<string[]>{
     const r=await this.db().query('SELECT id FROM users WHERE managed_by=$1 ORDER BY id',[managerId]);return r.rows.map(x=>str(x.id));
+  }
+  async listCustomRoles(orgUnitId:string):Promise<CustomRoleRecord[]>{
+    const r=await this.db().query('SELECT id,name,org_unit_id,base_role,permissions FROM custom_roles WHERE org_unit_id=$1 ORDER BY name',[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.name),orgUnitId:str(x.org_unit_id),baseRole:x.base_role as CustomRoleRecord['baseRole'],permissions:x.permissions as ContentPermission[]}));
+  }
+  async insertCustomRole(role:CustomRoleRecord,createdBy:string):Promise<void>{
+    await this.db().query('INSERT INTO custom_roles(id,org_unit_id,name,base_role,permissions,created_by) VALUES($1,$2,$3,$4,$5,$6)',[role.id,role.orgUnitId,role.name,role.baseRole,role.permissions,createdBy]);
+  }
+  async assignCustomRole(userId:string,roleId:string|null,assignedBy:string):Promise<void>{
+    if(roleId===null){await this.db().query('DELETE FROM user_custom_roles WHERE user_id=$1',[userId]);return;}
+    await this.db().query(`INSERT INTO user_custom_roles(user_id,custom_role_id,assigned_by) VALUES($1,$2,$3)
+      ON CONFLICT(user_id) DO UPDATE SET custom_role_id=EXCLUDED.custom_role_id,assigned_by=EXCLUDED.assigned_by,assigned_at=now()`,[userId,roleId,assignedBy]);
   }
   async listGroups(orgUnitId:string):Promise<GroupRecord[]>{
     const r=await this.db().query("SELECT g.id,g.name,ou.name AS org_unit,g.org_unit_id FROM groups g JOIN org_units ou ON ou.id=g.org_unit_id WHERE g.org_unit_id=$1 AND g.source='local' ORDER BY g.name",[orgUnitId]);
