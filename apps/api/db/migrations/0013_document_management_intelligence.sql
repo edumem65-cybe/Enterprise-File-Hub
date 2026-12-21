@@ -220,3 +220,30 @@ CREATE TABLE document_expiry_reminders (
 );
 CREATE INDEX document_expiry_reminders_queue_idx ON document_expiry_reminders(available_at,id)
   WHERE status IN ('queued','processing');
+
+
+-- A review is pinned to the exact immutable version submitted. A new current version cancels stale reviews.
+CREATE FUNCTION cancel_stale_document_reviews_on_version_change() RETURNS trigger AS $$
+DECLARE stale_review record;
+BEGIN
+  IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id THEN
+    FOR stale_review IN
+      SELECT id FROM document_reviews
+      WHERE file_id=NEW.id AND status='pending' AND version_id IS DISTINCT FROM NEW.current_version_id
+      FOR UPDATE
+    LOOP
+      UPDATE document_reviews SET status='cancelled',completed_at=now() WHERE id=stale_review.id;
+      UPDATE document_review_steps SET decision='skipped' WHERE review_id=stale_review.id AND decision='pending';
+      INSERT INTO document_workflow_events(review_id,actor_id,action,from_status,to_status,comment,occurred_at)
+      VALUES(stale_review.id,NULL,'cancelled','pending','cancelled','A newer file version superseded the version under review.',now());
+    END LOOP;
+  END IF;
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER files_cancel_stale_document_reviews
+  AFTER UPDATE OF current_version_id ON files
+  FOR EACH ROW
+  WHEN (OLD.current_version_id IS DISTINCT FROM NEW.current_version_id)
+  EXECUTE FUNCTION cancel_stale_document_reviews_on_version_change();
