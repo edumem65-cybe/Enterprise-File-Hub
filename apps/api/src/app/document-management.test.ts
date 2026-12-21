@@ -70,7 +70,7 @@ test('saved searches are shared only within their organization', async () => {
 test('expiry reminders are deduplicated and claimed with retry metadata', async () => {
   const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));
   await repo.insertFile(makeFile('file-a','owner','version-a'));
-  const now=1_700_000_000_000;const validUntil=now+7*86_400_000+1_000;
+  const now=1_700_000_000_000;const validUntil=now+6*86_400_000+1_000;
   await repo.setFileDocumentDetails('file-a',null,null,'approved',validUntil,{});
   await repo.enqueueDocumentExpiryReminders(now);await repo.enqueueDocumentExpiryReminders(now);
   const claimed=await repo.claimDocumentExpiryReminders(10,now,60_000);
