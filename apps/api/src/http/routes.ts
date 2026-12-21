@@ -239,6 +239,11 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/files/:id/versions/:versionId/restore', A, async (ctx) =>
     sendResult(ctx.res, await files.restoreVersion(ctx.app.deps, me(ctx).id, ctx.params.id as string, ctx.params.versionId as string), 201),
   );
+  r.add('POST', '/api/v1/files/:id/versions/purge-batch', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const ids = Array.isArray(body.versionIds) ? body.versionIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await files.purgeVersionBatch(ctx.app.deps, me(ctx).id, ctx.params.id as string, ids, str(body.reason) ?? ''));
+  });
   r.add('POST', '/api/v1/versions/:versionId/download-url', A, async (ctx) => {
     const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
     sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
