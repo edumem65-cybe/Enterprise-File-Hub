@@ -29,6 +29,11 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [aiSuggestion,setAiSuggestion]=useState<AISuggestion|null>(null);
   const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);
   const [query, setQuery] = useState('');
+  const [searchStatus, setSearchStatus] = useState('');
+  const [searchTag, setSearchTag] = useState('');
+  const [searchOwner, setSearchOwner] = useState('');
+  const [searchFrom, setSearchFrom] = useState('');
+  const [searchTo, setSearchTo] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [error, setError] = useState('');
@@ -112,15 +117,15 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   };
   const runSearch = async (q=query) => {
     if(q.trim().length<2){setError('برای جست‌وجو حداقل دو نویسه وارد کنید.');return;}
-    try{const params=new URLSearchParams({q:q.trim(),limit:'50'});if(selectedType)params.set('typeId',selectedType);setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
+    try{const params=new URLSearchParams({q:q.trim(),limit:'50'});if(selectedType)params.set('typeId',selectedType);if(searchStatus)params.set('status',searchStatus);if(searchTag)params.set('tagId',searchTag);if(searchOwner)params.set('ownerId',searchOwner);if(searchFrom)params.set('from',new Date(searchFrom+'T00:00:00').toISOString());if(searchTo)params.set('to',new Date(searchTo+'T23:59:59').toISOString());setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
     catch(e){setError(e instanceof Error?e.message:'جست‌وجو ناموفق بود');}
   };
   const saveCurrentSearch = async () => {
     const name=window.prompt('نام جست‌وجوی ذخیره‌شده:');if(!name?.trim()||query.trim().length<2)return;
-    try{await api('/api/v1/saved-searches',{method:'POST',body:JSON.stringify({name,querySpec:{q:query.trim(),...(selectedType?{typeId:selectedType}:{})},isShared:canManage})});setSavedSearches(await api<SavedSearch[]>('/api/v1/saved-searches'));setNotice('جست‌وجو ذخیره شد.');}
+    try{await api('/api/v1/saved-searches',{method:'POST',body:JSON.stringify({name,querySpec:{q:query.trim(),...(selectedType?{typeId:selectedType}:{}),...(searchStatus?{status:searchStatus}:{}),...(searchTag?{tagId:searchTag}:{}),...(searchOwner?{ownerId:searchOwner}:{}),...(searchFrom?{from:searchFrom}:{}),...(searchTo?{to:searchTo}:{})},isShared:canManage})});setSavedSearches(await api<SavedSearch[]>('/api/v1/saved-searches'));setNotice('جست‌وجو ذخیره شد.');}
     catch(e){setError(e instanceof Error?e.message:'ذخیره جست‌وجو ناموفق بود');}
   };
-  const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSelectedType(String(s.querySpec.typeId??''));void runSearch(q);};
+  const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSelectedType(String(s.querySpec.typeId??''));setSearchStatus(String(s.querySpec.status??''));setSearchTag(String(s.querySpec.tagId??''));setSearchOwner(String(s.querySpec.ownerId??''));setSearchFrom(String(s.querySpec.from??''));setSearchTo(String(s.querySpec.to??''));void runSearch(q);};
 
   return <section className="panel">
     <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
@@ -141,6 +146,13 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
           <input className="input" placeholder="عبارت داخل نام، متادیتا یا متن استخراج‌شده…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&void runSearch()} />
           <button className="btn primary" onClick={()=>void runSearch()}>جست‌وجو</button>
           <button className="btn" onClick={()=>void saveCurrentSearch()}>ذخیره جست‌وجو</button>
+        </div>
+        <div className="toolbar" style={{marginTop:10}}>
+          <select className="input" value={searchStatus} onChange={e=>setSearchStatus(e.target.value)}><option value="">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="in_review">در حال بررسی</option><option value="approved">تأییدشده</option><option value="rejected">ردشده</option><option value="expired">منقضی</option><option value="archived">بایگانی</option></select>
+          <select className="input" value={searchTag} onChange={e=>setSearchTag(e.target.value)}><option value="">همه برچسب‌ها</option>{tags.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          {canManage&&<select className="input" value={searchOwner} onChange={e=>setSearchOwner(e.target.value)}><option value="">همه مالکان مجاز</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select>}
+          <label className="field">از تاریخ<input className="input" type="date" value={searchFrom} onChange={e=>setSearchFrom(e.target.value)} /></label>
+          <label className="field">تا تاریخ<input className="input" type="date" value={searchTo} onChange={e=>setSearchTo(e.target.value)} /></label>
         </div>
         {savedSearches.length>0&&<div className="toolbar" style={{marginTop:10}}>{savedSearches.map(s=><button key={s.id} className="btn small" onClick={()=>applySavedSearch(s)}>{s.name}{s.isShared?' · مشترک':''}</button>)}</div>}
         {searchResults.map(r=><div key={r.file.id} className="upload-row"><div><strong>{r.file.name}</strong><div className="muted">{r.documentTypeName??'بدون نوع'} · {r.documentNumber??'بدون شماره'} · {r.documentStatus}</div>{r.snippet&&<div className="muted">{r.snippet}</div>}<div className="muted">{r.tagNames.join('، ')}</div></div><button className="btn small" onClick={()=>setSelectedFile(r.file.id)}>مدیریت سند</button></div>)}
