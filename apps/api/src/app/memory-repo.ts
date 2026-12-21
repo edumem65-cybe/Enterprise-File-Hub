@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord, DocumentReportRecord, DocumentAISuggestionRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -33,6 +33,20 @@ export class MemoryRepo implements Repo {
   recent = new Map<string, { at: number; count: number }>();
   governance = new Map<string, FileGovernance>();
   retentionPolicies = new Map<string, RetentionPolicyRecord>();
+  documentTypes = new Map<string, DocumentTypeRecord>();
+  documentMetadataDefinitions = new Map<string, DocumentMetadataDefinitionRecord>();
+  documentTags = new Map<string, DocumentTagRecord>();
+  fileDocumentDetails = new Map<string, { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> }>();
+  documentReviews = new Map<string, DocumentReviewRecord>();
+  documentReviewSteps = new Map<string, DocumentReviewStepRecord>();
+  documentWorkflowEvents: DocumentWorkflowEventRecord[] = [];
+  documentComments = new Map<string, DocumentCommentRecord>();
+  fileTagIds = new Map<string, Set<string>>();
+  savedSearches = new Map<string, SavedSearchRecord>();
+  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
+  documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
+  documentExpiryReminders = new Map<string,{fileId:string;validUntil:number;leadDays:number;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'sent'|'failed'}>();
+  documentAISuggestions = new Map<string,DocumentAISuggestionRecord>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -127,7 +141,18 @@ export class MemoryRepo implements Repo {
     return this.files.get(id);
   }
   async updateFile(f: FileRecord): Promise<void> {
+    const previous=this.files.get(f.id);
     this.files.set(f.id, f);
+    if(previous&&previous.currentVersionId!==f.currentVersionId){
+      const details=this.fileDocumentDetails.get(f.id);
+      if(details&&['approved','rejected','in_review'].includes(details.documentStatus))this.fileDocumentDetails.set(f.id,{...details,documentStatus:'draft'});
+      for(const [id,review] of this.documentReviews){
+        if(review.fileId!==f.id||review.status!=='pending'||review.versionId===f.currentVersionId)continue;
+        this.documentReviews.set(id,{...review,status:'cancelled',completedAt:Date.now()});
+        for(const [stepId,step] of this.documentReviewSteps)if(step.reviewId===id&&step.decision==='pending')this.documentReviewSteps.set(stepId,{...step,decision:'skipped'});
+        this.documentWorkflowEvents.push({id:'evt-'+Date.now()+'-'+id,reviewId:id,actorId:null,action:'cancelled',fromStatus:'pending',toStatus:'cancelled',comment:'A newer file version superseded the version under review.',occurredAt:Date.now()});
+      }
+    }
   }
   async insertVersion(v: VersionRecord): Promise<void> {
     this.versions.set(v.id, v);
@@ -399,6 +424,213 @@ export class MemoryRepo implements Repo {
 
   async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
     const v=this.versions.get(id);if(!v)throw new Error('version not found');this.versions.set(id,{...v,immutableUntil:until});
+  }
+
+  async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
+    return [...this.documentTypes.values()].filter(x=>x.isActive&&(orgUnitId===null||x.orgUnitId===null||x.orgUnitId===orgUnitId)).sort((a,b)=>a.name.localeCompare(b.name));
+  }
+  async saveDocumentType(t:DocumentTypeRecord):Promise<void>{
+    const existing=[...this.documentTypes.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.code===t.code);
+    this.documentTypes.set(existing?.id??t.id,{...t,id:existing?.id??t.id});
+  }
+  async listDocumentMetadataDefinitions(typeId:string):Promise<DocumentMetadataDefinitionRecord[]>{
+    return [...this.documentMetadataDefinitions.values()].filter(x=>x.documentTypeId===typeId).sort((a,b)=>a.sortOrder-b.sortOrder);
+  }
+  async saveDocumentMetadataDefinition(d:DocumentMetadataDefinitionRecord):Promise<void>{
+    const existing=[...this.documentMetadataDefinitions.values()].find(x=>x.documentTypeId===d.documentTypeId&&x.fieldKey===d.fieldKey);
+    this.documentMetadataDefinitions.set(existing?.id??d.id,{...d,id:existing?.id??d.id});
+  }
+  async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
+    return [...this.documentTags.values()].filter(x=>orgUnitId===null||x.orgUnitId===null||x.orgUnitId===orgUnitId).sort((a,b)=>a.normalizedName.localeCompare(b.normalizedName));
+  }
+  async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
+    const byId=this.documentTags.get(t.id);const existing=byId??[...this.documentTags.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.normalizedName===t.normalizedName);
+    this.documentTags.set(existing?.id??t.id,{...t,id:existing?.id??t.id});
+  }
+  async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
+    if(!this.files.has(fileId))throw new Error('file not found');
+    const previous=this.fileDocumentDetails.get(fileId);this.fileDocumentDetails.set(fileId,{documentTypeId:typeId,documentNumber:number,documentStatus:status,validUntil,archivedAt:status==='archived'?(previous?.archivedAt??Date.now()):null,metadata:{...metadata}});
+  }
+  async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
+    const t=this.documentTypes.get(typeId);if(!t||!t.isActive)throw new Error('document type not found');
+    const f=this.files.get(fileId);if(!f||f.status!=='active')throw new Error('file not found');
+    const existing=this.fileDocumentDetails.get(fileId);if(existing?.documentNumber)throw new Error('document number already assigned');
+    const number=t.numberingPrefix+String(t.numberingNext).padStart(t.numberingWidth,'0');
+    this.documentTypes.set(typeId,{...t,numberingNext:t.numberingNext+1});
+    const old=this.fileDocumentDetails.get(fileId)??{documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,archivedAt:null,metadata:{}};
+    this.fileDocumentDetails.set(fileId,{...old,documentTypeId:typeId,documentNumber:number});
+    return number;
+  }
+  async attachFileDocumentTags(fileId:string,tagIds:string[],actorId:string):Promise<void>{
+    const selected=new Set(tagIds);for(const id of selected)if(!this.documentTags.has(id))throw new Error('tag not found');
+    this.fileTagIds.set(fileId,selected);
+  }
+  async listFileDocumentTags(fileId:string):Promise<DocumentTagRecord[]>{
+    return [...(this.fileTagIds.get(fileId)??[])].map(id=>this.documentTags.get(id)).filter((x):x is DocumentTagRecord=>Boolean(x));
+  }
+  async addDocumentComment(d:DocumentCommentRecord):Promise<void>{this.documentComments.set(d.id,d);}
+  async listDocumentComments(fileId:string):Promise<DocumentCommentRecord[]>{return [...this.documentComments.values()].filter(x=>x.fileId===fileId).sort((a,b)=>a.createdAt-b.createdAt);}
+  async listFileDocumentDetails(fileId:string){
+    return this.fileDocumentDetails.get(fileId);
+  }
+  async insertDocumentReview(review:DocumentReviewRecord,steps:DocumentReviewStepRecord[]):Promise<void>{
+    if([...this.documentReviews.values()].some(x=>x.fileId===review.fileId&&x.status==='pending'))throw Object.assign(new Error('review already pending'),{code:'23505'});
+    this.documentReviews.set(review.id,review);for(const s of steps)this.documentReviewSteps.set(s.id,s);
+  }
+  async getDocumentReview(id:string):Promise<DocumentReviewRecord|undefined>{return this.documentReviews.get(id);}
+  async listDocumentReviews(fileId:string,reviewerId:string|null){
+    return [...this.documentReviews.values()].filter(r=>r.fileId===fileId&&(!reviewerId||[...this.documentReviewSteps.values()].some(s=>s.reviewId===r.id&&s.reviewerId===reviewerId)))
+      .sort((a,b)=>a.submittedAt-b.submittedAt).map(review=>({review,steps:[...this.documentReviewSteps.values()].filter(s=>s.reviewId===review.id).sort((a,b)=>a.stepNo-b.stepNo),
+        events:this.documentWorkflowEvents.filter(e=>e.reviewId===review.id).sort((a,b)=>a.occurredAt-b.occurredAt)}));
+  }
+  async listAssignedDocumentReviews(reviewerId:string){
+    return [...this.documentReviews.values()].filter(r=>r.status==='pending'&&[...this.documentReviewSteps.values()].some(s=>s.reviewId===r.id&&s.reviewerId===reviewerId&&s.stepNo===r.currentStep&&s.decision==='pending'))
+      .sort((a,b)=>(a.dueAt??Number.MAX_SAFE_INTEGER)-(b.dueAt??Number.MAX_SAFE_INTEGER)).map(review=>({review,fileName:this.files.get(review.fileId)?.name??'',
+        steps:[...this.documentReviewSteps.values()].filter(s=>s.reviewId===review.id).sort((a,b)=>a.stepNo-b.stepNo),events:this.documentWorkflowEvents.filter(e=>e.reviewId===review.id).sort((a,b)=>a.occurredAt-b.occurredAt)}));
+  }
+  async reassignDocumentReviewStep(reviewId:string,stepNo:number,reviewerId:string,comment:string|null):Promise<boolean>{
+    const review=this.documentReviews.get(reviewId);if(!review||review.status!=='pending'||review.currentStep!==stepNo)return false;
+    const step=[...this.documentReviewSteps.values()].find(s=>s.reviewId===reviewId&&s.stepNo===stepNo&&s.decision==='pending');if(!step)return false;
+    if([...this.documentReviewSteps.values()].some(s=>s.reviewId===reviewId&&s.stepNo===stepNo&&s.reviewerId===reviewerId&&s.id!==step.id))return false;
+    this.documentReviewSteps.set(step.id,{...step,reviewerId,comment,decision:'pending',decidedAt:null});return true;
+  }
+  async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
+    const review=this.documentReviews.get(reviewId);if(!review||review.status!=='pending')return false;
+    const current=[...this.documentReviewSteps.values()].find(s=>s.reviewId===reviewId&&s.reviewerId===reviewerId&&s.stepNo===review.currentStep&&s.decision==='pending');
+    if(!current)return false;
+    this.documentReviewSteps.set(current.id,{...current,decision,comment,decidedAt:at});
+    if(decision==='rejected'){
+      this.documentReviews.set(reviewId,{...review,status:'rejected',completedAt:at});
+      const detail=this.fileDocumentDetails.get(review.fileId);if(detail)this.fileDocumentDetails.set(review.fileId,{...detail,documentStatus:'rejected'});
+      for(const s of this.documentReviewSteps.values())if(s.reviewId===reviewId&&s.decision==='pending')this.documentReviewSteps.set(s.id,{...s,decision:'skipped'});
+    }else{
+      const pending=[...this.documentReviewSteps.values()].some(s=>s.reviewId===reviewId&&s.stepNo===review.currentStep&&s.decision==='pending');
+      if(!pending){
+        const next=[...this.documentReviewSteps.values()].filter(s=>s.reviewId===reviewId&&s.stepNo>review.currentStep).reduce<number|null>((n,s)=>n===null||s.stepNo<n?s.stepNo:n,null);
+        if(next===null){
+          this.documentReviews.set(reviewId,{...review,status:'approved',completedAt:at});
+          const detail=this.fileDocumentDetails.get(review.fileId);if(detail)this.fileDocumentDetails.set(review.fileId,{...detail,documentStatus:'approved'});
+        }else this.documentReviews.set(reviewId,{...review,currentStep:next});
+      }
+    }
+    return true;
+  }
+  async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{this.documentWorkflowEvents.push(e);}
+  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number;metadataKey?:string;metadataValue?:string},limit:number):Promise<DocumentSearchResult[]>{
+    const q=query.trim().toLocaleLowerCase();const out:DocumentSearchResult[]=[];
+    for(const f of this.files.values()){
+      if(f.status!=='active'||(ownerIds!==null&&!ownerIds.includes(f.ownerId))||(filters.ownerId&&filters.ownerId!==f.ownerId))continue;
+      const owner=this.users.get(f.ownerId);if(filters.orgUnitId&&owner?.orgUnitId!==filters.orgUnitId)continue;
+      const details=this.fileDocumentDetails.get(f.id)??{documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,archivedAt:null,metadata:{}};
+      if(filters.typeId&&details.documentTypeId!==filters.typeId)continue;
+      if(filters.status&&details.documentStatus!==filters.status)continue;
+      if(filters.metadataKey){const definition=[...this.documentMetadataDefinitions.values()].find(d=>d.documentTypeId===details.documentTypeId&&d.fieldKey===filters.metadataKey&&d.isSearchable);if(!definition)continue;const metadataValue=details.metadata[filters.metadataKey];if(metadataValue===undefined||metadataValue===null||!String(metadataValue).toLocaleLowerCase().includes((filters.metadataValue??'').toLocaleLowerCase()))continue;}
+      if(filters.from!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)<filters.from))continue;
+      if(filters.to!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)>filters.to))continue;
+      const ids=this.fileTagIds.get(f.id)??new Set<string>();if(filters.tagId&&!ids.has(filters.tagId))continue;
+      const idx=this.documentSearchText.get(f.id);const indexed=!!idx&&idx.versionId===f.currentVersionId&&idx.status==='ready';const hay=(f.name+' '+JSON.stringify(details.metadata)+' '+(indexed?idx.text:'')).toLocaleLowerCase();
+      if(q&&!hay.includes(q))continue;
+      const v=f.currentVersionId?this.versions.get(f.currentVersionId):undefined;
+      const tagNames=[...ids].map(id=>this.documentTags.get(id)?.name).filter((x):x is string=>Boolean(x));
+      out.push({file:{id:f.id,name:f.name,ownerId:f.ownerId,folderId:f.folderId,status:f.status,currentVersionId:f.currentVersionId,sizeBytes:v?.sizeBytes??null,scanState:v?.scanState??null,
+        versionCount:[...this.versions.values()].filter(x=>x.fileId===f.id).length,updatedAt:v?.createdAt??0},
+        documentTypeName:details.documentTypeId?this.documentTypes.get(details.documentTypeId)?.name??null:null,documentNumber:details.documentNumber,
+        documentStatus:details.documentStatus,validUntil:details.validUntil,snippet:indexed&&q?idx.text.slice(Math.max(0,idx.text.toLocaleLowerCase().indexOf(q)-60),idx.text.toLocaleLowerCase().indexOf(q)+180):'',tagNames});
+    }
+    return out.sort((a,b)=>b.file.updatedAt-a.file.updatedAt).slice(0,limit);
+  }
+  async saveSearch(s:SavedSearchRecord):Promise<void>{
+    const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
+    this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async saveDocumentAISuggestion(s:DocumentAISuggestionRecord):Promise<void>{
+    if(this.files.get(s.fileId)?.currentVersionId===s.versionId)this.documentAISuggestions.set(s.fileId,s);
+  }
+  async getDocumentAISuggestion(fileId:string):Promise<DocumentAISuggestionRecord|undefined>{
+    const s=this.documentAISuggestions.get(fileId);return s&&this.files.get(fileId)?.currentVersionId===s.versionId?s:undefined;
+  }
+  async expireDocuments(now:number):Promise<number>{
+    let count=0;
+    for(const [id,d] of this.fileDocumentDetails){const f=this.files.get(id);if(f?.status==='active'&&d.validUntil!==null&&d.validUntil<=now&&['draft','approved'].includes(d.documentStatus)){this.fileDocumentDetails.set(id,{...d,documentStatus:'expired'});count++;}}
+    return count;
+  }
+  async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
+    const scoped=(id:string)=>ownerIds===null||ownerIds.includes(id);
+    const inRange=(at:number)=>at>=filters.from&&at<=filters.to;
+    const scopedFiles=[...this.files.values()].filter(f=>f.status==='active'&&scoped(f.ownerId)&&inRange(this.versions.get(f.currentVersionId??'')?.createdAt??0)&&(!filters.orgUnitId||this.users.get(f.ownerId)?.orgUnitId===filters.orgUnitId));
+    const users=[...this.users.values()].filter(u=>u.status==='active'&&scoped(u.id)&&(!filters.orgUnitId||u.orgUnitId===filters.orgUnitId));
+    let storage=0n;let quota=0n;for(const u of users){storage+=this.usage.get(u.id)?.usedBytes??0n;quota+=u.quotaBytes??0n;}
+    const audit=this.auditLog.filter(a=>inRange(a.at)&&(a.actorId===null?ownerIds===null:scoped(a.actorId)));
+    const uploads=audit.filter(a=>a.action.toLowerCase().includes('upload')).length;
+    const downloads=audit.filter(a=>a.action.toLowerCase().includes('download')).length;
+    const shares=[...this.shareRecords.values()].filter(s=>inRange(s.createdAt)&&scoped(s.createdBy)).length;
+    const quarantined=[...this.versions.values()].filter(v=>['quarantined','rejected','failed'].includes(v.scanState)&&inRange(v.createdAt??0)&&scoped(this.files.get(v.fileId)?.ownerId??''));
+    const reviewBacklog=[...this.documentReviews.values()].filter(r=>r.status==='pending'&&scoped(this.files.get(r.fileId)?.ownerId??'')&&(!filters.orgUnitId||this.users.get(this.files.get(r.fileId)?.ownerId??'')?.orgUnitId===filters.orgUnitId)).length;
+    const expiring=[...this.fileDocumentDetails.entries()].filter(([id,d])=>{const f=this.files.get(id);return f?.status==='active'&&scoped(f.ownerId)&&(!filters.orgUnitId||this.users.get(f.ownerId)?.orgUnitId===filters.orgUnitId)&&d.validUntil!==null&&d.validUntil>=now&&d.validUntil<=now+30*86_400_000;}).length;
+    const countBy=(key:(f:FileRecord)=>string)=>{const map=new Map<string,number>();for(const f of scopedFiles){const k=key(f);map.set(k,(map.get(k)??0)+1);}return [...map].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count).slice(0,20);};
+    const activityMap=new Map<string,{day:string;uploads:number;downloads:number;shares:number;events:number}>();
+    for(const a of audit){const day=new Date(a.at).toISOString().slice(0,10);const row=activityMap.get(day)??{day,uploads:0,downloads:0,shares:0,events:0};row.events++;if(a.action.toLowerCase().includes('upload'))row.uploads++;if(a.action.toLowerCase().includes('download'))row.downloads++;if(a.action.toLowerCase().includes('share'))row.shares++;activityMap.set(day,row);}
+    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:scopedFiles.length,activeUsers:users.length,storageBytes:storage.toString(),quotaBytes:quota.toString(),quotaUsagePercent:quota>0n?Number(storage*10000n/quota)/100:null,uploads,downloads,shares,auditEvents:audit.length,quarantinedVersions:quarantined.length,reviewBacklog,expiringDocuments:expiring},
+      byType:countBy(f=>{const d=this.fileDocumentDetails.get(f.id);return d?.documentTypeId?this.documentTypes.get(d.documentTypeId)?.name??'نامشخص':'بدون نوع';}),
+      byOrgUnit:countBy(f=>this.users.get(f.ownerId)?.orgUnit??'بدون واحد'),activity:[...activityMap.values()].sort((a,b)=>a.day.localeCompare(b.day))};
+  }
+  async enqueueDocumentExpiryReminders(now:number):Promise<void>{
+    for(const [fileId,d] of this.fileDocumentDetails){
+      const f=this.files.get(fileId);if(f?.status!=='active'||d.validUntil===null||d.documentStatus==='archived'||d.documentStatus==='expired'||d.validUntil<=now)continue;
+      for(const leadDays of [30,7,1]){
+        const start=now+(leadDays-1)*86_400_000;const end=now+leadDays*86_400_000;
+        if(d.validUntil>start&&d.validUntil<=end){
+          const key=fileId+'|'+d.validUntil+'|'+leadDays;
+          if(!this.documentExpiryReminders.has(key))this.documentExpiryReminders.set(key,{fileId,validUntil:d.validUntil,leadDays,attempts:0,availableAt:now,lockedUntil:null,status:'queued'});
+        }
+      }
+    }
+  }
+  async claimDocumentExpiryReminders(limit:number,now:number,leaseMs:number):Promise<DocumentExpiryReminderRecord[]>{
+    const out:DocumentExpiryReminderRecord[]=[];
+    for(const [key,r] of this.documentExpiryReminders){
+      if(out.length>=limit)break;if(!['queued','processing'].includes(r.status)||r.availableAt>now||(r.lockedUntil!==null&&r.lockedUntil>now))continue;
+      const f=this.files.get(r.fileId);const u=f?this.users.get(f.ownerId):undefined;if(!f||!u)continue;
+      const next={...r,status:'processing' as const,attempts:r.attempts+1,lockedUntil:now+leaseMs};this.documentExpiryReminders.set(key,next);
+      out.push({id:key,fileId:r.fileId,validUntil:r.validUntil,leadDays:r.leadDays,attempts:next.attempts,fileName:f.name,email:u.email});
+    }
+    return out;
+  }
+  async completeDocumentExpiryReminder(id:string,success:boolean,error:string|null,now:number):Promise<void>{
+    const r=this.documentExpiryReminders.get(id);if(!r)return;const retry=!success&&r.attempts<5;
+    this.documentExpiryReminders.set(id,{...r,status:success?'sent':retry?'queued':'failed',lockedUntil:null,availableAt:retry?now+Math.min(3_600_000,60_000*2**Math.max(0,r.attempts-1)):r.availableAt});
+  }
+  async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
+    for(const v of this.versions.values()){
+      const f=this.files.get(v.fileId);if(v.scanState!=='clean'||f?.status!=='active'||f.currentVersionId!==v.id)continue;
+      if(![...this.documentExtractionJobs.values()].some(j=>j.versionId===v.id)){
+        const id=String(++this.queueSequence);this.documentExtractionJobs.set(id,{fileId:f.id,versionId:v.id,attempts:0,availableAt:now,lockedUntil:null,status:'queued'});
+      }
+    }
+    const out:DocumentExtractionJobRecord[]=[];
+    for(const [id,j] of this.documentExtractionJobs){
+      if(out.length>=limit)break;
+      if(!['queued','processing'].includes(j.status))continue;
+      const v=this.versions.get(j.versionId);if(!v||this.files.get(j.fileId)?.currentVersionId!==j.versionId){this.documentExtractionJobs.set(id,{...j,status:'completed',lockedUntil:null});continue;}
+      if(j.availableAt>now||(j.lockedUntil!==null&&j.lockedUntil>now))continue;
+      this.documentExtractionJobs.set(id,{...j,status:'processing',attempts:j.attempts+1,lockedUntil:now+leaseMs});
+      out.push({id,fileId:j.fileId,versionId:j.versionId,blobKey:v.blobKey,detectedMime:v.detectedMime??null,attempts:j.attempts+1});
+    }
+    return out;
+  }
+  async completeDocumentExtractionJob(id:string,text:string,status:'ready'|'unsupported'|'failed',error:string|null,now:number):Promise<void>{
+    const j=this.documentExtractionJobs.get(id);if(!j)return;
+    const retry=status==='failed'&&j.attempts<3;
+    this.documentExtractionJobs.set(id,{...j,status:retry?'queued':status==='failed'?'failed':'completed',lockedUntil:null,availableAt:retry?now+Math.min(300000,30000*2**Math.max(0,j.attempts-1)):j.availableAt});
+    const file=this.files.get(j.fileId);if(file?.currentVersionId===j.versionId)this.documentSearchText.set(j.fileId,{versionId:j.versionId,text:status==='ready'?text.slice(0,10_000_000):'',status:status==='ready'?'ready':status==='failed'?'failed':'pending'});
+  }
+  async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
+    return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||(x.isShared&&x.orgUnitId===orgUnitId)).sort((a,b)=>b.updatedAt-a.updatedAt);
+  }
+  async listDocumentExpiry(ownerIds:string[]|null,before:number,after:number,limit:number){
+    const out:{fileId:string;name:string;ownerId:string;validUntil:number}[]=[];
+    for(const [fileId,d] of this.fileDocumentDetails){const f=this.files.get(fileId);if(f?.status==='active'&&(ownerIds===null||ownerIds.includes(f.ownerId))&&d.validUntil!==null&&d.validUntil>=before&&d.validUntil<=after&&d.documentStatus!=='archived'&&d.documentStatus!=='expired')out.push({fileId,name:f.name,ownerId:f.ownerId,validUntil:d.validUntil});}
+    return out.sort((a,b)=>a.validUntil-b.validUntil).slice(0,limit);
   }
 
 }

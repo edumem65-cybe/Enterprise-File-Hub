@@ -28,6 +28,19 @@ import type {
   CustomRoleRecord,
   PublicShareLinkRecord,
   AccessRequestRecord,
+  DocumentTypeRecord,
+  DocumentMetadataDefinitionRecord,
+  DocumentTagRecord,
+  DocumentReviewRecord,
+  DocumentReviewStepRecord,
+  DocumentWorkflowEventRecord,
+  DocumentCommentRecord,
+  DocumentSearchResult,
+  SavedSearchRecord,
+  DocumentExtractionJobRecord,
+  DocumentExpiryReminderRecord,
+  DocumentReportRecord,
+  DocumentAISuggestionRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -732,6 +745,269 @@ export class PostgresRepo implements Repo {
       WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);return (r.rowCount ?? 0) > 0;
   }
 
+  // ---- document catalog, metadata, tags and review workflow
+  async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
+    const r=await this.db().query(`SELECT * FROM document_types WHERE is_active=true AND ($1::uuid IS NULL OR org_unit_id IS NULL OR org_unit_id=$1) ORDER BY name`,[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,code:str(x.code),name:str(x.name),description:(x.description as string|null)??null,
+      numberingPrefix:str(x.numbering_prefix),numberingNext:Number(x.numbering_next),numberingWidth:Number(x.numbering_width),requiresReview:Boolean(x.requires_review),
+      defaultValidityDays:x.default_validity_days==null?null:Number(x.default_validity_days),isActive:Boolean(x.is_active),createdBy:(x.created_by as string|null)??null}));
+  }
+  async saveDocumentType(t:DocumentTypeRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_types(id,org_unit_id,code,name,description,numbering_prefix,numbering_next,numbering_width,requires_review,default_validity_days,is_active,created_by,updated_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
+      ON CONFLICT (org_unit_id,code) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,numbering_prefix=EXCLUDED.numbering_prefix,
+      numbering_width=EXCLUDED.numbering_width,requires_review=EXCLUDED.requires_review,default_validity_days=EXCLUDED.default_validity_days,is_active=EXCLUDED.is_active,updated_at=now()`,
+      [t.id,t.orgUnitId,t.code,t.name,t.description,t.numberingPrefix,t.numberingNext,t.numberingWidth,t.requiresReview,t.defaultValidityDays,t.isActive,t.createdBy]);
+  }
+  async listDocumentMetadataDefinitions(typeId:string):Promise<DocumentMetadataDefinitionRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_metadata_definitions WHERE document_type_id=$1 ORDER BY sort_order,label',[typeId]);
+    return r.rows.map(x=>({id:str(x.id),documentTypeId:str(x.document_type_id),fieldKey:str(x.field_key),label:str(x.label),valueType:x.value_type as DocumentMetadataDefinitionRecord['valueType'],
+      isRequired:Boolean(x.is_required),isSearchable:Boolean(x.is_searchable),options:(x.options as string[])??[],sortOrder:Number(x.sort_order)}));
+  }
+  async saveDocumentMetadataDefinition(d:DocumentMetadataDefinitionRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_metadata_definitions(id,document_type_id,field_key,label,value_type,is_required,is_searchable,options,sort_order)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
+      ON CONFLICT(document_type_id,field_key) DO UPDATE SET label=EXCLUDED.label,value_type=EXCLUDED.value_type,is_required=EXCLUDED.is_required,
+      is_searchable=EXCLUDED.is_searchable,options=EXCLUDED.options,sort_order=EXCLUDED.sort_order`,
+      [d.id,d.documentTypeId,d.fieldKey,d.label,d.valueType,d.isRequired,d.isSearchable,JSON.stringify(d.options),d.sortOrder]);
+  }
+  async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_tags WHERE $1::uuid IS NULL OR org_unit_id IS NULL OR org_unit_id=$1 ORDER BY normalized_name',[orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
+  }
+  async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
+    const updated=await this.db().query('UPDATE document_tags SET name=$3,normalized_name=$4,color=$5 WHERE id=$1 AND org_unit_id IS NOT DISTINCT FROM $2',[t.id,t.orgUnitId,t.name,t.normalizedName,t.color]);
+    if((updated.rowCount??0)>0)return;
+    await this.db().query(`INSERT INTO document_tags(id,org_unit_id,name,normalized_name,color,created_by) VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(org_unit_id,normalized_name) DO UPDATE SET name=EXCLUDED.name,color=EXCLUDED.color`,[t.id,t.orgUnitId,t.name,t.normalizedName,t.color,t.createdBy]);
+  }
+  async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
+    const r=await this.db().query(`UPDATE files SET document_type_id=$2,document_number=$3,document_status=$4,
+      valid_until=CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5::bigint/1000.0) END,
+      archived_at=CASE WHEN $4='archived' THEN COALESCE(archived_at,now()) ELSE NULL END,
+      document_metadata=$6::jsonb,updated_at=now() WHERE id=$1 AND status='active'`,
+      [fileId,typeId,number,status,validUntil,JSON.stringify(metadata)]);
+    if(r.rowCount!==1)throw new Error('file not found');
+  }
+  async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
+    return this.transaction(async()=>{
+      const n=await this.db().query("UPDATE document_types SET numbering_next=numbering_next+1,updated_at=now() WHERE id=$1 AND is_active=true RETURNING numbering_next-1 AS allocated,numbering_prefix,numbering_width",[typeId]);
+      const row=n.rows[0];if(!row)throw new Error('document type not found');
+      const number=str(row.numbering_prefix)+String(row.allocated).padStart(Number(row.numbering_width),'0');
+      const f=await this.db().query("UPDATE files SET document_type_id=$2,document_number=$3,updated_at=now() WHERE id=$1 AND status='active' AND document_number IS NULL RETURNING id",[fileId,typeId,number]);
+      if(!f.rowCount)throw new Error('file not found');
+      return number;
+    });
+  }
+  async attachFileDocumentTags(fileId:string,tagIds:string[],actorId:string):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query('DELETE FROM file_document_tags WHERE file_id=$1',[fileId]);
+      for(const id of [...new Set(tagIds)])await this.db().query('INSERT INTO file_document_tags(file_id,tag_id,created_by) VALUES($1,$2,$3)',[fileId,id,actorId]);
+    });
+  }
+  async listFileDocumentTags(fileId:string):Promise<DocumentTagRecord[]>{
+    const r=await this.db().query('SELECT t.* FROM document_tags t JOIN file_document_tags ft ON ft.tag_id=t.id WHERE ft.file_id=$1 ORDER BY t.normalized_name',[fileId]);
+    return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
+  }
+  async addDocumentComment(d:DocumentCommentRecord):Promise<void>{
+    await this.db().query("INSERT INTO document_comments(id,file_id,review_id,author_id,body,created_at) VALUES($1,$2,$3,$4,$5,to_timestamp($6::bigint/1000.0))",[d.id,d.fileId,d.reviewId,d.authorId,d.body,d.createdAt]);
+  }
+  async listDocumentComments(fileId:string):Promise<DocumentCommentRecord[]>{
+    const r=await this.db().query('SELECT * FROM document_comments WHERE file_id=$1 ORDER BY created_at,id',[fileId]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),reviewId:(x.review_id as string|null)??null,authorId:str(x.author_id),body:str(x.body),createdAt:ms(x.created_at) as number}));
+  }
+  async listFileDocumentDetails(fileId:string){
+    const r=await this.db().query('SELECT document_type_id,document_number,document_status,valid_until,archived_at,document_metadata FROM files WHERE id=$1',[fileId]);
+    const x=r.rows[0];return x?{documentTypeId:(x.document_type_id as string|null)??null,documentNumber:(x.document_number as string|null)??null,
+      documentStatus:str(x.document_status),validUntil:ms(x.valid_until),archivedAt:ms(x.archived_at),metadata:(x.document_metadata as Record<string,unknown>)??{}}:undefined;
+  }
+  async insertDocumentReview(review:DocumentReviewRecord,steps:DocumentReviewStepRecord[]):Promise<void>{
+    await this.transaction(async()=>{
+      await this.db().query(`INSERT INTO document_reviews(id,file_id,version_id,requested_by,status,current_step,submitted_at,completed_at,due_at)
+        VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0),NULL,CASE WHEN $8::bigint IS NULL THEN NULL ELSE to_timestamp($8::bigint/1000.0) END)`,
+        [review.id,review.fileId,review.versionId,review.requestedBy,review.status,review.currentStep,review.submittedAt,review.dueAt]);
+      for(const s of steps) await this.db().query(`INSERT INTO document_review_steps(id,review_id,step_no,reviewer_id,decision,comment,decided_at)
+        VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END)`,
+        [s.id,s.reviewId,s.stepNo,s.reviewerId,s.decision,s.comment,s.decidedAt]);
+    });
+  }
+  async getDocumentReview(id:string):Promise<DocumentReviewRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM document_reviews WHERE id=$1',[id]);const x=r.rows[0];return x?{id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),
+      status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)}:undefined;
+  }
+  async listDocumentReviews(fileId:string,reviewerId:string|null){
+    const r=await this.db().query(`SELECT r.* FROM document_reviews r WHERE r.file_id=$1 AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM document_review_steps s WHERE s.review_id=r.id AND s.reviewer_id=$2))
+      ORDER BY r.submitted_at DESC`,[fileId,reviewerId]);
+    const out=[];
+    for(const x of r.rows){
+      const review:DocumentReviewRecord={id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)};
+      const [sr,er]=await Promise.all([this.db().query('SELECT * FROM document_review_steps WHERE review_id=$1 ORDER BY step_no,created_at',[review.id]),this.db().query('SELECT * FROM document_workflow_events WHERE review_id=$1 ORDER BY occurred_at,id',[review.id])]);
+      out.push({review,steps:sr.rows.map(s=>({id:str(s.id),reviewId:str(s.review_id),stepNo:Number(s.step_no),reviewerId:str(s.reviewer_id),decision:s.decision as DocumentReviewStepRecord['decision'],comment:(s.comment as string|null)??null,decidedAt:ms(s.decided_at)})),
+        events:er.rows.map(e=>({id:str(e.id),reviewId:str(e.review_id),actorId:(e.actor_id as string|null)??null,action:e.action as DocumentWorkflowEventRecord['action'],fromStatus:(e.from_status as string|null)??null,toStatus:(e.to_status as string|null)??null,comment:(e.comment as string|null)??null,occurredAt:ms(e.occurred_at) as number}))});
+    }
+    return out;
+  }
+  async listAssignedDocumentReviews(reviewerId:string){
+    const r=await this.db().query(`SELECT r.*,f.display_name FROM document_reviews r JOIN files f ON f.id=r.file_id
+      WHERE r.status='pending' AND EXISTS(SELECT 1 FROM document_review_steps s WHERE s.review_id=r.id AND s.reviewer_id=$1 AND s.step_no=r.current_step AND s.decision='pending')
+      ORDER BY r.due_at NULLS LAST,r.submitted_at`,[reviewerId]);
+    const out=[];
+    for(const x of r.rows){
+      const review:DocumentReviewRecord={id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)};
+      const [sr,er]=await Promise.all([this.db().query('SELECT * FROM document_review_steps WHERE review_id=$1 ORDER BY step_no,created_at',[review.id]),this.db().query('SELECT * FROM document_workflow_events WHERE review_id=$1 ORDER BY occurred_at,id',[review.id])]);
+      out.push({review,fileName:str(x.display_name),steps:sr.rows.map(s=>({id:str(s.id),reviewId:str(s.review_id),stepNo:Number(s.step_no),reviewerId:str(s.reviewer_id),decision:s.decision as DocumentReviewStepRecord['decision'],comment:(s.comment as string|null)??null,decidedAt:ms(s.decided_at)})),
+        events:er.rows.map(e=>({id:str(e.id),reviewId:str(e.review_id),actorId:(e.actor_id as string|null)??null,action:e.action as DocumentWorkflowEventRecord['action'],fromStatus:(e.from_status as string|null)??null,toStatus:(e.to_status as string|null)??null,comment:(e.comment as string|null)??null,occurredAt:ms(e.occurred_at) as number}))});
+    }
+    return out;
+  }
+  async reassignDocumentReviewStep(reviewId:string,stepNo:number,reviewerId:string,comment:string|null):Promise<boolean>{
+    return this.transaction(async()=>{
+      const review=await this.db().query("SELECT id FROM document_reviews WHERE id=$1 AND status='pending' AND current_step=$2 FOR UPDATE",[reviewId,stepNo]);
+      if(!review.rowCount)return false;
+      const current=await this.db().query("SELECT id FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND decision='pending' FOR UPDATE",[reviewId,stepNo]);
+      const currentId=current.rows[0]?.id;if(!currentId)return false;
+      const duplicate=await this.db().query("SELECT 1 FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND reviewer_id=$3 AND id<>$4",[reviewId,stepNo,reviewerId,currentId]);
+      if(duplicate.rowCount)return false;
+      const r=await this.db().query(`UPDATE document_review_steps SET reviewer_id=$3,decision='pending',comment=$4,decided_at=NULL
+        WHERE id=$1 AND decision='pending' RETURNING id`,[currentId,stepNo,reviewerId,comment]);
+      return (r.rowCount??0)>0;
+    });
+  }
+  async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
+    return this.transaction(async()=>{
+      const rr=await this.db().query("SELECT * FROM document_reviews WHERE id=$1 AND status='pending' FOR UPDATE",[reviewId]);const review=rr.rows[0];if(!review)return false;
+      const step=await this.db().query("UPDATE document_review_steps SET decision=$3,comment=$4,decided_at=to_timestamp($5::bigint/1000.0) WHERE review_id=$1 AND reviewer_id=$2 AND step_no=$6 AND decision='pending' RETURNING id",
+        [reviewId,reviewerId,decision,comment,at,Number(review.current_step)]);
+      if(!step.rowCount)return false;
+      if(decision==='rejected'){
+        await this.db().query("UPDATE document_reviews SET status='rejected',completed_at=to_timestamp($2::bigint/1000.0) WHERE id=$1",[reviewId,at]);
+        await this.db().query("UPDATE files SET document_status='rejected',updated_at=now() WHERE id=$1",[review.file_id]);
+        await this.db().query("UPDATE document_review_steps SET decision='skipped' WHERE review_id=$1 AND decision='pending'",[reviewId]);
+      }else{
+        const pending=await this.db().query("SELECT count(*)::int AS n FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND decision='pending'",[reviewId,Number(review.current_step)]);
+        if(Number(pending.rows[0]?.n??0)===0){
+          const next=await this.db().query("SELECT min(step_no)::int AS n FROM document_review_steps WHERE review_id=$1 AND step_no>$2",[reviewId,Number(review.current_step)]);
+          if(next.rows[0]?.n==null){
+            await this.db().query("UPDATE document_reviews SET status='approved',completed_at=to_timestamp($2::bigint/1000.0) WHERE id=$1",[reviewId,at]);
+            await this.db().query("UPDATE files SET document_status='approved',updated_at=now() WHERE id=$1",[review.file_id]);
+          }else await this.db().query("UPDATE document_reviews SET current_step=$2 WHERE id=$1",[reviewId,Number(next.rows[0].n)]);
+        }
+      }
+      return true;
+    });
+  }
+  async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_workflow_events(review_id,actor_id,action,from_status,to_status,comment,occurred_at)
+      VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0))`,[e.reviewId,e.actorId,e.action,e.fromStatus,e.toStatus,e.comment,e.occurredAt]);
+  }
+  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number;metadataKey?:string;metadataValue?:string},limit:number):Promise<DocumentSearchResult[]>{
+    const q=query.trim();
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at,
+      dt.name AS document_type_name,f.document_number,f.document_status,f.valid_until,
+      CASE WHEN $1='' THEN '' WHEN si.extracted_text IS NOT NULL AND si.extraction_status='ready'
+        THEN ts_headline('simple',si.extracted_text,plainto_tsquery('simple',$1),'MaxWords=28,MinWords=8,ShortWord=3')
+        ELSE '' END AS snippet,
+      COALESCE((SELECT array_agg(t.name ORDER BY t.normalized_name) FROM file_document_tags ft JOIN document_tags t ON t.id=ft.tag_id WHERE ft.file_id=f.id),'{}') AS tag_names
+      FROM files f JOIN users u ON u.id=f.owner_id LEFT JOIN file_versions v ON v.id=f.current_version_id
+      LEFT JOIN document_types dt ON dt.id=f.document_type_id
+      LEFT JOIN document_search_index si ON si.file_id=f.id AND si.version_id=f.current_version_id
+      WHERE f.status='active' AND ($2::uuid[] IS NULL OR f.owner_id=ANY($2::uuid[]))
+        AND ($1='' OR f.display_name ILIKE '%'||$1||'%' OR EXISTS(SELECT 1 FROM document_metadata_definitions md WHERE md.document_type_id=f.document_type_id AND md.is_searchable AND f.document_metadata->>md.field_key ILIKE '%'||$1||'%') OR (si.search_vector @@ plainto_tsquery('simple',$1)))
+        AND ($3::uuid IS NULL OR f.document_type_id=$3)
+        AND ($4::text IS NULL OR f.document_status=$4)
+        AND ($5::uuid IS NULL OR EXISTS(SELECT 1 FROM file_document_tags ft WHERE ft.file_id=f.id AND ft.tag_id=$5))
+        AND ($6::uuid IS NULL OR f.owner_id=$6)
+        AND ($7::uuid IS NULL OR u.org_unit_id=$7)
+        AND ($8::bigint IS NULL OR v.created_at>=to_timestamp($8::bigint/1000.0))
+        AND ($9::bigint IS NULL OR v.created_at<=to_timestamp($9::bigint/1000.0))
+        AND ($11::text IS NULL OR EXISTS(SELECT 1 FROM document_metadata_definitions md WHERE md.document_type_id=f.document_type_id AND md.field_key=$11 AND md.is_searchable AND COALESCE(f.document_metadata->>$11,'') ILIKE '%'||$12||'%'))
+      ORDER BY f.updated_at DESC LIMIT $10`,
+      [q,ownerIds,filters.typeId??null,filters.status??null,filters.tagId??null,filters.ownerId??null,filters.orgUnitId??null,filters.from??null,filters.to??null,limit,filters.metadataKey??null,filters.metadataValue??'']);
+    return r.rows.map(x=>({file:{id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],
+      currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,
+      versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number},documentTypeName:(x.document_type_name as string|null)??null,
+      documentNumber:(x.document_number as string|null)??null,documentStatus:str(x.document_status),validUntil:ms(x.valid_until),snippet:str(x.snippet),
+      tagNames:(x.tag_names as string[])??[]}));
+  }
+  async saveSearch(s:SavedSearchRecord):Promise<void>{
+    await this.db().query(`INSERT INTO saved_searches(id,owner_id,org_unit_id,name,query_spec,is_shared,created_at,updated_at)
+      VALUES($1,$2,$3,$4,$5::jsonb,$6,to_timestamp($7::bigint/1000.0),to_timestamp($8::bigint/1000.0))
+      ON CONFLICT(owner_id,name) DO UPDATE SET org_unit_id=EXCLUDED.org_unit_id,query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
+      [s.id,s.ownerId,s.orgUnitId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
+  }
+  async enqueueDocumentExpiryReminders(now:number):Promise<void>{
+    await this.db().query(`INSERT INTO document_expiry_reminders(file_id,valid_until,lead_days,available_at)
+      SELECT f.id,f.valid_until,d.lead_days,to_timestamp($1::bigint/1000.0) FROM files f CROSS JOIN (VALUES (30),(7),(1)) AS d(lead_days)
+      WHERE f.status='active' AND f.document_status NOT IN ('archived','expired') AND f.valid_until IS NOT NULL
+        AND f.valid_until>to_timestamp($1::bigint/1000.0)
+        AND f.valid_until<=to_timestamp(($1::bigint+d.lead_days::bigint*86400000)/1000.0)
+        AND f.valid_until>to_timestamp(($1::bigint+(d.lead_days::bigint-1)*86400000)/1000.0)
+      ON CONFLICT(file_id,valid_until,lead_days) DO NOTHING`,[now]);
+  }
+  async claimDocumentExpiryReminders(limit:number,now:number,leaseMs:number):Promise<DocumentExpiryReminderRecord[]>{
+    const r=await this.db().query(`WITH picked AS (
+      SELECT d.id,d.file_id FROM document_expiry_reminders d WHERE d.status IN ('queued','processing')
+        AND d.available_at<=to_timestamp($1::bigint/1000.0) AND (d.locked_until IS NULL OR d.locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY d.available_at,d.id FOR UPDATE OF d SKIP LOCKED LIMIT $2
+    )
+    UPDATE document_expiry_reminders d SET status='processing',attempts=d.attempts+1,locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
+    FROM picked p JOIN files f ON f.id=p.file_id JOIN users u ON u.id=f.owner_id
+    WHERE d.id=p.id RETURNING d.id,d.file_id,d.valid_until,d.lead_days,d.attempts,f.display_name,u.email`,[now,limit,leaseMs]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),validUntil:ms(x.valid_until) as number,leadDays:Number(x.lead_days),attempts:Number(x.attempts),fileName:str(x.display_name),email:str(x.email)}));
+  }
+  async completeDocumentExpiryReminder(id:string,success:boolean,error:string|null,now:number):Promise<void>{
+    await this.db().query(`UPDATE document_expiry_reminders SET status=CASE WHEN $2 THEN 'sent' WHEN attempts<5 THEN 'queued' ELSE 'failed' END,
+      sent_at=CASE WHEN $2 THEN to_timestamp($4::bigint/1000.0) ELSE sent_at END,locked_until=NULL,last_error=$3,
+      available_at=CASE WHEN NOT $2 AND attempts<5 THEN to_timestamp(($4::bigint+LEAST(3600000,60000*(2^GREATEST(0,attempts-1))))/1000.0) ELSE available_at END
+      WHERE id=$1::bigint`,[id,success,error,now]);
+  }
+  async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
+    await this.db().query(`UPDATE document_extraction_jobs j SET status='completed',locked_until=NULL,last_error='superseded by a newer current version',completed_at=to_timestamp($1::bigint/1000.0) FROM files f WHERE f.id=j.file_id AND f.current_version_id IS DISTINCT FROM j.version_id AND j.status IN ('queued','processing')`,[now]);
+    await this.db().query(`INSERT INTO document_extraction_jobs(file_id,version_id)
+      SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id AND f.current_version_id=v.id
+      WHERE v.scan_state='clean' AND f.status='active'
+      ON CONFLICT(version_id) DO NOTHING`);
+    const r=await this.db().query(`WITH picked AS (
+      SELECT j.id,j.version_id FROM document_extraction_jobs j JOIN files f ON f.id=j.file_id AND f.current_version_id=j.version_id
+      WHERE j.status IN ('queued','processing') AND j.available_at<=to_timestamp($1::bigint/1000.0)
+        AND (j.locked_until IS NULL OR j.locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY j.available_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT $2
+    )
+    UPDATE document_extraction_jobs j SET status='processing',attempts=j.attempts+1,
+      locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
+    FROM picked p JOIN file_versions v ON v.id=p.version_id
+    WHERE j.id=p.id RETURNING j.id,j.file_id,j.version_id,v.blob_key,v.detected_mime,j.attempts`,[now,limit,leaseMs]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),blobKey:str(x.blob_key),detectedMime:(x.detected_mime as string|null)??null,attempts:Number(x.attempts)}));
+  }
+  async completeDocumentExtractionJob(id:string,text:string,status:'ready'|'unsupported'|'failed',error:string|null,now:number):Promise<void>{
+    await this.transaction(async()=>{
+      const job=await this.db().query('SELECT file_id,version_id,attempts FROM document_extraction_jobs WHERE id=$1::bigint FOR UPDATE',[id]);const x=job.rows[0];if(!x)return;
+      const finalStatus=status==='failed'&&Number(x.attempts)<3?'queued':status==='failed'?'failed':'completed';
+      await this.db().query(`UPDATE document_extraction_jobs SET status=$2,locked_until=NULL,last_error=$3,
+        available_at=CASE WHEN $2='queued' THEN to_timestamp(($4::bigint+LEAST(300000,30000*(2^GREATEST(0,attempts-1))))/1000.0) ELSE available_at END,
+        completed_at=CASE WHEN $2='completed' OR $2='failed' THEN to_timestamp($4::bigint/1000.0) ELSE NULL END WHERE id=$1::bigint`,
+        [id,finalStatus,error,now]);
+      await this.db().query(`INSERT INTO document_search_index(file_id,version_id,extracted_text,extraction_status,extraction_error,indexed_at)
+        SELECT f.id,$2,$3,$4,$5,CASE WHEN $4='ready' THEN to_timestamp($6::bigint/1000.0) ELSE NULL END
+        FROM files f WHERE f.id=$1 AND f.current_version_id=$2
+        ON CONFLICT(file_id) DO UPDATE SET version_id=EXCLUDED.version_id,extracted_text=EXCLUDED.extracted_text,
+        extraction_status=EXCLUDED.extraction_status,extraction_error=EXCLUDED.extraction_error,indexed_at=EXCLUDED.indexed_at
+        WHERE EXCLUDED.version_id=(SELECT current_version_id FROM files WHERE id=EXCLUDED.file_id)`,
+        [x.file_id,x.version_id,status==='ready'?text.slice(0,10_000_000):'',status,error,now]);
+    });
+  }
+  async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
+    const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR (is_shared=true AND org_unit_id=$2) ORDER BY updated_at DESC',[ownerId,orgUnitId]);
+    return r.rows.map(x=>({id:str(x.id),ownerId:str(x.owner_id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),querySpec:(x.query_spec as Record<string,unknown>)??{},isShared:Boolean(x.is_shared),createdAt:ms(x.created_at) as number,updatedAt:ms(x.updated_at) as number}));
+  }
+  async listDocumentExpiry(ownerIds:string[]|null,before:number,after:number,limit:number){
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
+      WHERE f.status='active' AND f.valid_until IS NOT NULL AND f.valid_until BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND f.document_status NOT IN ('archived','expired') AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY f.valid_until LIMIT $4`,[ownerIds,before,after,limit]);
+    return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),validUntil:ms(x.valid_until) as number}));
+  }
+
   // ---- audit, quarantine and metrics
   async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{
     const r=await this.db().query(`SELECT id,occurred_at,actor_id,action,resource_type,resource_id,outcome,metadata
@@ -746,6 +1022,72 @@ export class PostgresRepo implements Repo {
       AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY v.created_at DESC LIMIT $2`,[ownerIds,limit]);
     return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
       scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes),detectedMime:(x.detected_mime as string|null)??null}));
+  }
+  async saveDocumentAISuggestion(s:DocumentAISuggestionRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_ai_suggestions(file_id,version_id,suggested_type_id,confidence,explanation,model,created_at)
+      SELECT f.id,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0) FROM files f WHERE f.id=$1 AND f.current_version_id=$2
+      ON CONFLICT(file_id) DO UPDATE SET version_id=EXCLUDED.version_id,suggested_type_id=EXCLUDED.suggested_type_id,
+      confidence=EXCLUDED.confidence,explanation=EXCLUDED.explanation,model=EXCLUDED.model,created_at=EXCLUDED.created_at
+      WHERE EXCLUDED.version_id=(SELECT current_version_id FROM files WHERE id=EXCLUDED.file_id)`,
+      [s.fileId,s.versionId,s.suggestedTypeId,s.confidence,s.explanation,s.model,s.createdAt]);
+  }
+  async getDocumentAISuggestion(fileId:string):Promise<DocumentAISuggestionRecord|undefined>{
+    const r=await this.db().query('SELECT s.* FROM document_ai_suggestions s JOIN files f ON f.id=s.file_id AND f.current_version_id=s.version_id WHERE s.file_id=$1',[fileId]);const x=r.rows[0];
+    return x?{fileId:str(x.file_id),versionId:str(x.version_id),suggestedTypeId:str(x.suggested_type_id),confidence:Number(x.confidence),explanation:str(x.explanation),model:str(x.model),createdAt:ms(x.created_at) as number}:undefined;
+  }
+  async expireDocuments(now:number):Promise<number>{
+    const r=await this.db().query(`UPDATE files SET document_status='expired',updated_at=now()
+      WHERE status='active' AND valid_until IS NOT NULL AND valid_until<=to_timestamp($1::bigint/1000.0)
+      AND document_status IN ('draft','approved') RETURNING id`,[now]);
+    return r.rowCount??0;
+  }
+  async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
+    const scope=ownerIds;
+    const totals=await this.db().query(`SELECT
+      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active'
+        AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_documents,
+      (SELECT count(*)::int FROM users u WHERE u.status='active' AND ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_users,
+      (SELECT COALESCE(sum(uu.used_bytes),0)::bigint FROM user_usage uu JOIN users u ON u.id=uu.user_id WHERE ($1::uuid[] IS NULL OR uu.user_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS storage_bytes,
+      (SELECT COALESCE(sum(u.quota_bytes),0)::bigint FROM users u WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quota_bytes,
+      (SELECT CASE WHEN COALESCE(sum(u.quota_bytes),0)>0 THEN round(COALESCE(sum(uu.used_bytes),0)*100.0/sum(u.quota_bytes),1) ELSE NULL END FROM users u JOIN user_usage uu ON uu.user_id=u.id WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quota_usage_percent,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) AND a.action ILIKE '%upload%') AS uploads,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) AND a.action ILIKE '%download%') AS downloads,
+      (SELECT count(*)::int FROM shares s WHERE s.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR s.created_by=ANY($1::uuid[]))) AS shares,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[]))) AS audit_events,
+      (SELECT count(*)::int FROM file_versions v JOIN files f ON f.id=v.file_id JOIN users u ON u.id=f.owner_id
+        WHERE v.scan_state IN ('quarantined','rejected','failed') AND v.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quarantined_versions,
+      (SELECT count(*)::int FROM document_reviews r JOIN files f ON f.id=r.file_id JOIN users u ON u.id=f.owner_id
+        WHERE r.status='pending' AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS review_backlog,
+      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active' AND f.valid_until BETWEEN to_timestamp($5::bigint/1000.0) AND to_timestamp(($5::bigint+30::bigint*86400000)/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS expiring_documents`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null,now]);
+    const typeRows=await this.db().query(`SELECT COALESCE(dt.name,'بدون نوع') AS label,count(*)::int AS count FROM files f JOIN users u ON u.id=f.owner_id
+      LEFT JOIN document_types dt ON dt.id=f.document_type_id WHERE f.status='active' AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4) GROUP BY dt.name ORDER BY count DESC LIMIT 20`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null]);
+    const unitRows=await this.db().query(`SELECT ou.name AS label,count(*)::int AS count FROM files f JOIN users u ON u.id=f.owner_id JOIN org_units ou ON ou.id=u.org_unit_id
+      WHERE f.status='active' AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4) GROUP BY ou.name ORDER BY count DESC LIMIT 20`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null]);
+    const activityRows=await this.db().query(`SELECT to_char(date_trunc('day',a.occurred_at),'YYYY-MM-DD') AS day,
+      count(*) FILTER (WHERE a.action ILIKE '%upload%')::int AS uploads,
+      count(*) FILTER (WHERE a.action ILIKE '%download%')::int AS downloads,
+      count(*) FILTER (WHERE a.action ILIKE '%share%')::int AS shares,count(*)::int AS events
+      FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) GROUP BY date_trunc('day',a.occurred_at) ORDER BY date_trunc('day',a.occurred_at)`,
+      [scope,filters.from,filters.to]);
+    const x=totals.rows[0]??{};
+    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:Number(x.active_documents??0),activeUsers:Number(x.active_users??0),storageBytes:String(x.storage_bytes??0),quotaBytes:String(x.quota_bytes??0),quotaUsagePercent:x.quota_usage_percent==null?null:Number(x.quota_usage_percent),
+      uploads:Number(x.uploads??0),downloads:Number(x.downloads??0),shares:Number(x.shares??0),auditEvents:Number(x.audit_events??0),
+      quarantinedVersions:Number(x.quarantined_versions??0),reviewBacklog:Number(x.review_backlog??0),expiringDocuments:Number(x.expiring_documents??0)},
+      byType:typeRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),byOrgUnit:unitRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),
+      activity:activityRows.rows.map(r=>({day:str(r.day),uploads:Number(r.uploads),downloads:Number(r.downloads),shares:Number(r.shares),events:Number(r.events)}))};
   }
   async metrics():Promise<MetricsSnapshot>{
     const r=await this.db().query(`SELECT

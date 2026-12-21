@@ -262,6 +262,34 @@ export interface MetricsSnapshot {
   usedBytes: bigint;
 }
 
+export interface DocumentTypeRecord {
+  id: string; orgUnitId: string | null; code: string; name: string; description: string | null;
+  numberingPrefix: string; numberingNext: number; numberingWidth: number; requiresReview: boolean;
+  defaultValidityDays: number | null; isActive: boolean; createdBy: string | null;
+}
+export interface DocumentMetadataDefinitionRecord {
+  id: string; documentTypeId: string; fieldKey: string; label: string;
+  valueType: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multi_select';
+  isRequired: boolean; isSearchable: boolean; options: string[]; sortOrder: number;
+}
+export interface DocumentTagRecord { id: string; orgUnitId: string | null; name: string; normalizedName: string; color: string; createdBy: string | null; }
+export interface DocumentReviewRecord { id: string; fileId: string; versionId: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; currentStep: number; submittedAt: number; completedAt: number | null; dueAt: number | null; }
+export interface DocumentReviewStepRecord { id: string; reviewId: string; stepNo: number; reviewerId: string; decision: 'pending' | 'approved' | 'rejected' | 'skipped'; comment: string | null; decidedAt: number | null; }
+export interface DocumentWorkflowEventRecord { id: string; reviewId: string; actorId: string | null; action: 'submitted' | 'approved' | 'rejected' | 'commented' | 'cancelled' | 'reassigned'; fromStatus: string | null; toStatus: string | null; comment: string | null; occurredAt: number; }
+export interface DocumentCommentRecord { id: string; fileId: string; reviewId: string | null; authorId: string; body: string; createdAt: number; }
+export interface DocumentSearchResult { file: FileListItem; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[]; }
+export interface SavedSearchRecord { id: string; ownerId: string; orgUnitId: string | null; name: string; querySpec: Record<string, unknown>; isShared: boolean; createdAt: number; updatedAt: number; }
+export interface DocumentExtractionJobRecord { id: string; fileId: string; versionId: string; blobKey: string; detectedMime: string | null; attempts: number; }
+export interface DocumentExpiryReminderRecord { id: string; email: string; fileName: string; fileId: string; validUntil: number; leadDays: number; attempts: number; }
+export interface DocumentAISuggestionRecord { fileId: string; versionId: string; suggestedTypeId: string; confidence: number; explanation: string; model: string; createdAt: number; }
+export interface DocumentReportRecord {
+  generatedAt: number; from: number; to: number;
+  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; quotaBytes: string; quotaUsagePercent: number | null; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
+  byType: { label: string; count: number }[];
+  byOrgUnit: { label: string; count: number }[];
+  activity: { day: string; uploads: number; downloads: number; shares: number; events: number }[];
+}
+
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
   getUser(id: string): Promise<UserRecord | undefined>;
@@ -323,6 +351,41 @@ export interface Repo {
   insertOrgUnit(o: OrgUnitRecord): Promise<void>;
   listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
   upsertQuotaProfile(p: QuotaProfileRecord): Promise<void>;
+
+  // document management catalog and workflow
+  listDocumentTypes(orgUnitId: string | null): Promise<DocumentTypeRecord[]>;
+  saveDocumentType(type: DocumentTypeRecord): Promise<void>;
+  listDocumentMetadataDefinitions(documentTypeId: string): Promise<DocumentMetadataDefinitionRecord[]>;
+  saveDocumentMetadataDefinition(definition: DocumentMetadataDefinitionRecord): Promise<void>;
+  listDocumentTags(orgUnitId: string | null): Promise<DocumentTagRecord[]>;
+  saveDocumentTag(tag: DocumentTagRecord): Promise<void>;
+  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;
+  assignDocumentNumber(fileId: string, typeId: string): Promise<string>;
+  attachFileDocumentTags(fileId: string, tagIds: string[], actorId: string): Promise<void>;
+  listFileDocumentTags(fileId: string): Promise<DocumentTagRecord[]>;
+  addDocumentComment(comment: DocumentCommentRecord): Promise<void>;
+  listDocumentComments(fileId: string): Promise<DocumentCommentRecord[]>;
+  listFileDocumentDetails(fileId: string): Promise<{ documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> } | undefined>;
+  insertDocumentReview(review: DocumentReviewRecord, steps: DocumentReviewStepRecord[]): Promise<void>;
+  getDocumentReview(id: string): Promise<DocumentReviewRecord | undefined>;
+  listDocumentReviews(fileId: string, reviewerId: string | null): Promise<{ review: DocumentReviewRecord; steps: DocumentReviewStepRecord[]; events: DocumentWorkflowEventRecord[] }[]>;
+  listAssignedDocumentReviews(reviewerId: string): Promise<{ review: DocumentReviewRecord; fileName: string; steps: DocumentReviewStepRecord[]; events: DocumentWorkflowEventRecord[] }[]>;
+  reassignDocumentReviewStep(reviewId: string, stepNo: number, reviewerId: string, comment: string | null): Promise<boolean>;
+  decideDocumentReviewStep(reviewId: string, reviewerId: string, decision: 'approved' | 'rejected', comment: string | null, at: number): Promise<boolean>;
+  appendDocumentWorkflowEvent(event: DocumentWorkflowEventRecord): Promise<void>;
+  listDocumentExpiry(ownerIds: string[] | null, before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
+  searchDocuments(ownerIds: string[] | null, query: string, filters: { typeId?: string; status?: string; tagId?: string; ownerId?: string; orgUnitId?: string; from?: number; to?: number; metadataKey?: string; metadataValue?: string }, limit: number): Promise<DocumentSearchResult[]>;
+  saveSearch(search: SavedSearchRecord): Promise<void>;
+  listSavedSearches(ownerId: string, orgUnitId: string | null): Promise<SavedSearchRecord[]>;
+  claimDocumentExtractionJobs(limit: number, now: number, leaseMs: number): Promise<DocumentExtractionJobRecord[]>;
+  completeDocumentExtractionJob(id: string, text: string, status: 'ready' | 'unsupported' | 'failed', error: string | null, now: number): Promise<void>;
+  enqueueDocumentExpiryReminders(now: number): Promise<void>;
+  claimDocumentExpiryReminders(limit: number, now: number, leaseMs: number): Promise<DocumentExpiryReminderRecord[]>;
+  completeDocumentExpiryReminder(id: string, success: boolean, error: string | null, now: number): Promise<void>;
+  getDocumentReport(ownerIds: string[] | null, filters: { from: number; to: number; orgUnitId?: string }, now: number): Promise<DocumentReportRecord>;
+  expireDocuments(now: number): Promise<number>;
+  saveDocumentAISuggestion(suggestion: DocumentAISuggestionRecord): Promise<void>;
+  getDocumentAISuggestion(fileId: string): Promise<DocumentAISuggestionRecord | undefined>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;

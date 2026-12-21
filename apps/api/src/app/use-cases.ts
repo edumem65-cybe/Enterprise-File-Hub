@@ -327,16 +327,19 @@ export async function issueDownload(deps: Deps, actorId: string, versionId: stri
     aclPermissions: await repo.folderPermissions(actorId, file.folderId),
     sharePermissions: await repo.sharePermissions(actorId, file.id),
   });
-  if (!decision.allowed) {
+  const assignedReviewer = !decision.allowed && (await repo.listDocumentReviews(file.id, actorId)).some(({review,steps}) =>
+    review.status==='pending' && review.versionId===version.id &&
+    steps.some(step=>step.reviewerId===actorId && step.stepNo===review.currentStep && step.decision==='pending'));
+  if (!decision.allowed && !assignedReviewer) {
     await repo.audit({ at: deps.now(), actorId, action: 'download.denied', resourceType: 'version', resourceId: versionId, outcome: 'denied' });
     return fail('not_found');
   }
   // Access is checked first so an unauthorised caller learns nothing about scan state.
   if (version.scanState !== 'clean' || file.status !== 'active') return fail('not_available');
-  if (decision.audit) {
+  if (decision.allowed && decision.audit) {
     await repo.audit({ at: deps.now(), actorId, action: 'admin_content_access', resourceType: 'version', resourceId: versionId, outcome: 'success', metadata: { owner: owner.id } });
   }
-  await repo.audit({ at: deps.now(), actorId, action: 'download.authorized', resourceType: 'version', resourceId: versionId, outcome: 'success', metadata: { via: decision.via } });
+  await repo.audit({ at: deps.now(), actorId, action: 'download.authorized', resourceType: 'version', resourceId: versionId, outcome: 'success', metadata: { via: assignedReviewer ? 'document_review' : (decision.allowed ? decision.via : 'document_review') } });
   await repo.recordRecent(actorId, file.id, deps.now());
   const iat = Math.floor(deps.now() / 1000);
   return { ok: true, value: { token: signDownloadToken({ versionId, userId: actorId, iat, exp: iat + 60 }, config.downloadSecret) } };
