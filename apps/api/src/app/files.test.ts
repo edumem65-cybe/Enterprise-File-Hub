@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
+import { createShare } from './files.ts';
 import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
@@ -305,4 +306,17 @@ test('version purge requires MANAGE_VERSIONS rather than the broader DELETE perm
   assert.ok(result.ok, result.ok ? '' : result.code);
   assert.deepEqual(result.value.purged, [old.id]);
   assert.equal(await w.repo.getVersion(old.id), undefined);
+});
+
+test('a group share grants the selected permissions to every current group member', async () => {
+  const w = await setup();
+  const { createOrganizationGroup } = await import('./admin.ts');
+  const fileId = await makeCleanFile(w);
+  const group = await createOrganizationGroup(w.deps, w.admin, 'Project team', [w.userA2]);
+  assert.ok(group.ok);
+  if (!group.ok) return;
+  const shared = await createShare(w.deps, w.userA1, { fileId, targetUserId: `group:${group.value.groupId}`, permissions: ['VIEW', 'DOWNLOAD'], expiresAt: null });
+  assert.ok(shared.ok, shared.ok ? '' : shared.code);
+  assert.deepEqual([...await w.repo.sharePermissions(w.userA2, fileId)].sort(), ['DOWNLOAD', 'VIEW']);
+  assert.equal((await w.repo.listShares('file', fileId))[0]?.principalType, 'group');
 });
