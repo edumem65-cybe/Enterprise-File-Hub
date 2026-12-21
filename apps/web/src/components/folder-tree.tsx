@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { api, json, uploadTus, type UploadProgress } from '@/lib/api';
+import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
 
 // Folder tree (children load when a node is opened) and folder upload (the directory structure is recreated on the
 // server through the existing folder API; existing folders with the same name are reused, never duplicated).
@@ -37,6 +39,8 @@ export function FolderTree({
   onMoveFile: (fileId: string, folderId: string) => void;
   onMoveFolder: (folderId: string, parentId: string | null) => void;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [roots, setRoots] = useState<Folder[]>([]);
   const [children, setChildren] = useState<Record<string, Folder[]>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -61,7 +65,7 @@ export function FolderTree({
   const renderNodes = (list: Folder[], depth: number): React.ReactNode => list.map((f) => (
     <div key={f.id}>
       <div className="tree-row" draggable onDragStart={(event) => { event.dataTransfer.setData('application/x-filehub-folder', f.id); event.dataTransfer.effectAllowed = 'move'; }} style={{ paddingInlineStart: 8 + depth * 16 }} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-file') || event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const fileId = event.dataTransfer.getData('application/x-filehub-file'); const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (fileId) { event.preventDefault(); event.stopPropagation(); onMoveFile(fileId, f.id); } else if (folderId && folderId !== f.id) { event.preventDefault(); event.stopPropagation(); onMoveFolder(folderId, f.id); } }}>
-        <button className="tree-toggle" aria-label={open[f.id] ? 'بستن' : 'باز کردن'} onClick={() => void toggle(f.id)}>{open[f.id] ? '▾' : '▸'}</button>
+        <button className="tree-toggle" aria-label={t(open[f.id] ? 'بستن' : 'باز کردن')} onClick={() => void toggle(f.id)}>{open[f.id] ? '▾' : '▸'}</button>
         <button className={`tree-name ${selected === f.id ? 'active' : ''}`} onClick={() => onSelect(f.id)}>▰ {f.name}</button>
       </div>
       {open[f.id] && children[f.id] && renderNodes(children[f.id] ?? [], depth + 1)}
@@ -71,7 +75,7 @@ export function FolderTree({
   const uploadFolder = async (files: File[]) => {
     if (!files.length) return;
     const cache = new Map<string, Folder[]>();
-    setStatus(`در حال آماده‌سازی ${files.length} فایل…`);
+    setStatus(locale === 'fa' ? `در حال آماده‌سازی ${files.length} فایل…` : `Preparing ${files.length} files…`);
     let done = 0;
     for (const file of files) {
       const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
@@ -79,27 +83,27 @@ export function FolderTree({
       try {
         let parent: string | null = selected;
         for (const d of dirs) parent = await findOrCreate(parent, d, cache);
-        if (!parent) throw new Error('یک پوشه‌ی مقصد لازم است؛ ابتدا داخل پوشه‌ای بروید یا پوشه‌ی جدیدی انتخاب کنید.');
+        if (!parent) throw new Error(t('یک پوشه‌ی مقصد لازم است؛ ابتدا داخل پوشه‌ای بروید یا پوشه‌ی جدیدی انتخاب کنید.'));
         await uploadTus(file, parent, onProgress);
         done++;
-        setStatus(`${done} از ${files.length} فایل ارسال شد.`);
+        setStatus(locale === 'fa' ? `${done} از ${files.length} فایل ارسال شد.` : `${done} of ${files.length} files uploaded.`);
       } catch (e) {
         onError(e);
       }
     }
-    setStatus(`${done} از ${files.length} فایل ارسال شد. بررسی امنیتی پس از ارسال انجام می‌شود.`);
+    setStatus(locale === 'fa' ? `${done} از ${files.length} فایل ارسال شد. بررسی امنیتی پس از ارسال انجام می‌شود.` : `${done} of ${files.length} files uploaded. Security scanning will run after upload.`);
     onChanged();
     await loadRoots();
   };
 
   return (
-    <aside className="tree-panel" aria-label="درخت پوشه‌ها">
+    <aside className="tree-panel" aria-label={t('درخت پوشه‌ها')}>
       <div className="tree-head">
-        <strong>پوشه‌ها</strong>
-        <button className={`tree-name ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (folderId) { event.preventDefault(); onMoveFolder(folderId, null); } }}>فضای اصلی</button>
+        <strong>{t("پوشه‌ها")}</strong>
+        <button className={`tree-name ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (folderId) { event.preventDefault(); onMoveFolder(folderId, null); } }}>{t("فضای اصلی")}</button>
       </div>
       <div className="tree-body">
-        {roots.length ? renderNodes(roots, 0) : <div className="muted" style={{ padding: 8 }}>هنوز پوشه‌ای ندارید.</div>}
+        {roots.length ? renderNodes(roots, 0) : <div className="muted" style={{ padding: 8 }}>{t("هنوز پوشه‌ای ندارید.")}</div>}
       </div>
       <label className="btn small" style={{ marginTop: 10, textAlign: 'center' }}>
         ↑ ارسال پوشه‌ی کامل
