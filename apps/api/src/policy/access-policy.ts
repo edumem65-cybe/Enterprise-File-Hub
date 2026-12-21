@@ -88,7 +88,7 @@ export interface ContentAccessInput {
 }
 
 export type AccessDecision =
-  | { allowed: true; via: 'owner' | 'admin_scope' | 'acl' | 'share'; audit: boolean }
+  | { allowed: true; via: 'owner' | 'admin_scope' | 'custom_role' | 'acl' | 'share'; audit: boolean }
   | { allowed: false; reason: 'actor_disabled' | 'no_grant' };
 
 // Order (ADR-0006): owner -> manager scope -> folder ACL -> share. Default deny.
@@ -101,6 +101,7 @@ export function decideContentAccess(input: ContentAccessInput): AccessDecision {
     const inScope = actor.role === 'super_admin' || (actor.role === 'region_manager' && owner.managedBy === actor.id);
     if (inScope) return { allowed: true, via: 'admin_scope', audit: true };
   }
+  if (actor.customPermissions?.includes(permission)) return { allowed: true, via: 'custom_role', audit: true };
   if (input.aclPermissions?.has(permission)) return { allowed: true, via: 'acl', audit: false };
   if (input.sharePermissions?.has(permission)) return { allowed: true, via: 'share', audit: false };
   return { allowed: false, reason: 'no_grant' };
