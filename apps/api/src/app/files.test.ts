@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
 import { createShare } from './files.ts';
-import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile, createPublicShareLink, listPublicShareLinks, revokePublicShareLink } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile, createPublicShareLink, listPublicShareLinks, revokePublicShareLink, requestFileAccess, listFileAccessRequests, decideFileAccessRequest } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -340,4 +340,20 @@ test('public share links store only a token hash, expire, and can be revoked imm
   const revoked = await revokePublicShareLink(w.deps, w.userA1, created.value.id);
   assert.deepEqual(revoked, { ok: true, value: null });
   assert.notEqual((await w.repo.getPublicShareLink(created.value.id))?.revokedAt, null);
+});
+
+test('file access requests are scoped, auditable, and create a share only after approval', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const requested = await requestFileAccess(w.deps, w.userA2, fileId, ['VIEW', 'DOWNLOAD'], 'Need to review this document');
+  assert.ok(requested.ok, requested.ok ? '' : requested.code);
+  if (!requested.ok) return;
+  assert.deepEqual(await requestFileAccess(w.deps, w.userA2, fileId, ['VIEW'], 'Another request'), { ok: false, code: 'request_already_pending' });
+  const incoming = await listFileAccessRequests(w.deps, w.userA1);
+  assert.ok(incoming.ok);
+  if (incoming.ok) assert.equal(incoming.value[0]?.id, requested.value.requestId);
+  assert.deepEqual(await decideFileAccessRequest(w.deps, w.userA1, requested.value.requestId, true), { ok: true, value: null });
+  assert.ok((await w.repo.sharePermissions(w.userA2, fileId)).has('VIEW'));
+  assert.equal((await w.repo.getAccessRequest(requested.value.requestId))?.status, 'approved');
+  assert.ok(w.repo.auditLog.some(e => e.action === 'share.access_request.approve'));
 });
