@@ -78,6 +78,7 @@ export function registerDownload(r: Router): void {
       res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) });
       createReadStream(path, { start: range.start, end: range.end }).pipe(res);
     }
+  });
 
   // Inline preview is deliberately restricted to passive document/image formats. Active formats (HTML/SVG)
   // are never served inline; every request re-checks the session, token, file state and clean scan verdict.
@@ -118,6 +119,5 @@ export function registerDownload(r: Router): void {
     if (range === 'invalid') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` }); return void res.end(); }
     if (range === null) { res.writeHead(200, { ...headers, 'Content-Length': String(size) }); createReadStream(path).pipe(res); }
     else { res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) }); createReadStream(path, { start: range.start, end: range.end }).pipe(res); }
-  });
   });
 }
