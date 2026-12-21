@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 
 type Report = {
   generatedAt: number; from: number; to: number;
-  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
+  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; quotaBytes: string; quotaUsagePercent: number | null; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
   byType: { label: string; count: number }[];
   byOrgUnit: { label: string; count: number }[];
   activity: { day: string; uploads: number; downloads: number; shares: number; events: number }[];
@@ -38,7 +38,7 @@ export function ReportsDashboard() {
   useEffect(()=>{void refresh();},[refresh]);
   const exportReport=(format:'xls'|'pdf')=>window.location.assign('/api/v1/admin/reports/export?'+query.toString()+'&format='+format);
   const cards=data?[
-    ['اسناد فعال',n(data.totals.activeDocuments)],['کاربران فعال',n(data.totals.activeUsers)],['فضای مصرف‌شده',b(data.totals.storageBytes)],
+    ['اسناد فعال',n(data.totals.activeDocuments)],['کاربران فعال',n(data.totals.activeUsers)],['فضای مصرف‌شده',b(data.totals.storageBytes)],['سهمیه کل',b(data.totals.quotaBytes)],['درصد مصرف سهمیه',data.totals.quotaUsagePercent===null?'—':n(Math.round(data.totals.quotaUsagePercent*10)/10)+'٪'],
     ['آپلودها',n(data.totals.uploads)],['دانلودها',n(data.totals.downloads)],['اشتراک‌ها',n(data.totals.shares)],
     ['رویدادهای حسابرسی',n(data.totals.auditEvents)],['نسخه‌های قرنطینه/ردشده',n(data.totals.quarantinedVersions)],
     ['درخواست‌های تأیید باز',n(data.totals.reviewBacklog)],['اسناد نزدیک انقضا',n(data.totals.expiringDocuments)]
