@@ -996,7 +996,7 @@ export class PostgresRepo implements Repo {
   }
   async listDocumentExpiry(ownerIds:string[]|null,before:number,after:number,limit:number){
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
-      WHERE f.status='active' AND f.valid_until IS NOT NULL AND f.valid_until BETWEEN to_timestamp($1::bigint/1000.0) AND to_timestamp($2::bigint/1000.0)
+      WHERE f.status='active' AND f.valid_until IS NOT NULL AND f.valid_until BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
       AND f.document_status NOT IN ('archived','expired') AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY f.valid_until LIMIT $4`,[ownerIds,before,after,limit]);
     return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),validUntil:ms(x.valid_until) as number}));
   }
