@@ -6,10 +6,9 @@ COMPOSE_FILE=infra/compose/docker-compose.dev.yml
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then
-    echo 'Office renderer failed; collecting container diagnostics before cleanup.'
+    echo 'Office renderer failed; collecting diagnostics before cleanup.'
     docker compose -f "$COMPOSE_FILE" ps -a || true
     docker compose -f "$COMPOSE_FILE" logs --no-color --tail=200 office-renderer || true
-    docker inspect "$(docker compose -f "$COMPOSE_FILE" ps -q office-renderer 2>/dev/null)" --format '{{json .State}}' 2>/dev/null || true
   fi
   docker compose -f "$COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true
   exit "$status"
@@ -17,11 +16,9 @@ cleanup() {
 trap cleanup EXIT
 
 docker compose -f "$COMPOSE_FILE" up -d office-renderer
-if ! curl --fail --silent --show-error --retry 60 --retry-connrefused --retry-all-errors --retry-delay 2 --retry-max-time 180 http://127.0.0.1:3001/health >/dev/null; then
-  docker compose -f "$COMPOSE_FILE" ps
-  docker compose -f "$COMPOSE_FILE" logs --no-color office-renderer
-  exit 1
-fi
+port_mapping=$(docker compose -f "$COMPOSE_FILE" port office-renderer 3000)
+if [ -z "$port_mapping" ]; then echo 'Office renderer host port was not published.'; exit 1; fi
+curl --fail --silent --show-error --retry 60 --retry-connrefused --retry-all-errors --retry-delay 2 --retry-max-time 180 http://127.0.0.1:3001/health >/dev/null
 
 python3 - <<'PY'
 from zipfile import ZipFile, ZIP_DEFLATED
