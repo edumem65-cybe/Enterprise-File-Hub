@@ -14,7 +14,7 @@ import { Dialog } from '@/components/ui-primitives';
 export type Actor = { id: string; role: string };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
 export type AdminUser = {
-  id: string; role: string; managedBy: string | null; status: string; email: string; firstName: string; lastName: string;
+  id: string; role: string; managedBy: string | null; status: string; email: string; firstName: string; customRoleId?: string | null; customRoleName?: string | null; lastName: string;
   orgUnit?: string | null; quotaBytes: string | null; maxFiles: number | null; mustChangePassword: boolean; locked: boolean; usage: Usage;
 };
 type OrgUnit = { id: string; name: string; parentId?: string | null };
