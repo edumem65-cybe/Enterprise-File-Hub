@@ -39,6 +39,7 @@ import type {
   SavedSearchRecord,
   DocumentExtractionJobRecord,
   DocumentExpiryReminderRecord,
+  DocumentReportRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -988,6 +989,52 @@ export class PostgresRepo implements Repo {
       AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY v.created_at DESC LIMIT $2`,[ownerIds,limit]);
     return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
       scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes),detectedMime:(x.detected_mime as string|null)??null}));
+  }
+  async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
+    const scope=ownerIds;
+    const totals=await this.db().query(`SELECT
+      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active'
+        AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_documents,
+      (SELECT count(*)::int FROM users u WHERE u.status='active' AND ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_users,
+      (SELECT COALESCE(sum(uu.used_bytes),0)::bigint FROM user_usage uu JOIN users u ON u.id=uu.user_id WHERE ($1::uuid[] IS NULL OR uu.user_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS storage_bytes,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) AND a.action ILIKE '%upload%') AS uploads,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) AND a.action ILIKE '%download%') AS downloads,
+      (SELECT count(*)::int FROM shares s WHERE s.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR s.created_by=ANY($1::uuid[]))) AS shares,
+      (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[]))) AS audit_events,
+      (SELECT count(*)::int FROM file_versions v JOIN files f ON f.id=v.file_id JOIN users u ON u.id=f.owner_id
+        WHERE v.scan_state IN ('quarantined','rejected','failed') AND v.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quarantined_versions,
+      (SELECT count(*)::int FROM document_reviews r JOIN files f ON f.id=r.file_id JOIN users u ON u.id=f.owner_id
+        WHERE r.status='pending' AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS review_backlog,
+      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active' AND f.valid_until BETWEEN to_timestamp($5::bigint/1000.0) AND to_timestamp(($5::bigint+30*86400000)/1000.0)
+        AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS expiring_documents`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null,now]);
+    const typeRows=await this.db().query(`SELECT COALESCE(dt.name,'بدون نوع') AS label,count(*)::int AS count FROM files f JOIN users u ON u.id=f.owner_id
+      LEFT JOIN document_types dt ON dt.id=f.document_type_id WHERE f.status='active' AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4) GROUP BY dt.name ORDER BY count DESC LIMIT 20`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null]);
+    const unitRows=await this.db().query(`SELECT ou.name AS label,count(*)::int AS count FROM files f JOIN users u ON u.id=f.owner_id JOIN org_units ou ON ou.id=u.org_unit_id
+      WHERE f.status='active' AND f.created_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4) GROUP BY ou.name ORDER BY count DESC LIMIT 20`,
+      [scope,filters.from,filters.to,filters.orgUnitId??null]);
+    const activityRows=await this.db().query(`SELECT to_char(date_trunc('day',a.occurred_at),'YYYY-MM-DD') AS day,
+      count(*) FILTER (WHERE a.action ILIKE '%upload%')::int AS uploads,
+      count(*) FILTER (WHERE a.action ILIKE '%download%')::int AS downloads,
+      count(*) FILTER (WHERE a.action ILIKE '%share%')::int AS shares,count(*)::int AS events
+      FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
+      AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) GROUP BY date_trunc('day',a.occurred_at) ORDER BY date_trunc('day',a.occurred_at)`,
+      [scope,filters.from,filters.to]);
+    const x=totals.rows[0]??{};
+    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:Number(x.active_documents??0),activeUsers:Number(x.active_users??0),storageBytes:String(x.storage_bytes??0),
+      uploads:Number(x.uploads??0),downloads:Number(x.downloads??0),shares:Number(x.shares??0),auditEvents:Number(x.audit_events??0),
+      quarantinedVersions:Number(x.quarantined_versions??0),reviewBacklog:Number(x.review_backlog??0),expiringDocuments:Number(x.expiring_documents??0)},
+      byType:typeRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),byOrgUnit:unitRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),
+      activity:activityRows.rows.map(r=>({day:str(r.day),uploads:Number(r.uploads),downloads:Number(r.downloads),shares:Number(r.shares),events:Number(r.events)}))};
   }
   async metrics():Promise<MetricsSnapshot>{
     const r=await this.db().query(`SELECT
