@@ -40,6 +40,8 @@ services:
     command: ['-c', '/etc/tika-config.xml']
     expose:
       - '9998'
+    ports:
+      - '127.0.0.1:9998:9998'
     restart: unless-stopped
     mem_limit: 2g
     cpus: 1.5
