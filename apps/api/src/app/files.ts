@@ -55,7 +55,7 @@ async function fileAccess(deps: Deps, actor: UserRecord, fileId: string, permiss
     aclPermissions: await deps.repo.folderPermissions(actor.id, file.folderId),
     sharePermissions: await deps.repo.sharePermissions(actor.id, file.id),
   });
-  return d.allowed ? { file, owner, admin: d.via === 'admin_scope' } : undefined;
+  return d.allowed ? { file, owner, admin: d.audit } : undefined;
 }
 
 async function auditAdmin(deps: Deps, actor: UserRecord, admin: boolean, resourceType: string, resourceId: string): Promise<void> {
