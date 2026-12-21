@@ -38,8 +38,7 @@ for attempt in $(seq 1 60); do
 done
 curl --fail --silent --show-error http://127.0.0.1:8080/health/ready >/dev/null || { cat /tmp/filehub-real-e2e-api.log; exit 1; }
 
-npm --prefix apps/web install --no-audit --no-fund
 (
   cd apps/web
-  REAL_E2E=true API_INTERNAL_URL=http://127.0.0.1:8080 npm run test:e2e -- --grep '@real'
+  REAL_E2E=true API_INTERNAL_URL=http://127.0.0.1:8080 npm run test:e2e -- --grep '@real' --project=desktop-chromium
 )
