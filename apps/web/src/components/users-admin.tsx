@@ -117,12 +117,12 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
           <div className="muted">{t(isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
         </div>
         <div className="toolbar">
-          <input className="input search" placeholder="جست‌وجوی نام یا ایمیل…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <select className="input" style={{ width: 'auto' }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label="فیلتر نقش">
+          <input className="input search" placeholder={t("جست‌وجوی نام یا ایمیل…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select className="input" style={{ width: 'auto' }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label={t("فیلتر نقش")}>
             <option value="all">{t("همه‌ی نقش‌ها")}</option>
             {Object.entries(roleNames).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select className="input" style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="فیلتر وضعیت">
+          <select className="input" style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={t("فیلتر وضعیت")}>
             <option value="all">{t("همه‌ی وضعیت‌ها")}</option>
             <option value="active">{t("فعال")}</option>
             <option value="disabled">{t("غیرفعال")}</option>
@@ -224,7 +224,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
   };
 
   return (
-    <Modal title="ایجاد کاربر جدید" onClose={onClose}>
+    <Modal title={t("ایجاد کاربر جدید")} onClose={onClose}>
       <form onSubmit={submit}>
         {error && <div className="notice error">{t(error)}</div>}
         <div className="form-grid">
@@ -279,7 +279,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
   const issued: IssuedPassword | null = created.length ? { title: `${fa(created.length, locale)} کاربر ساخته شد`, rows: created.map((r) => ({ label: r.email ?? '', password: r.temporaryPassword ?? '' })) } : null;
 
   return (
-    <Modal title="ورود گروهی کاربران از CSV" onClose={onClose}>
+    <Modal title={t("ورود گروهی کاربران از CSV")} onClose={onClose}>
       {!rows && <>
         <div className="muted" style={{ marginBottom: 12 }}>
           ستون‌ها: first_name، last_name، email، org_unit، و یکی از این دو: quota_profile یا quota_gb + max_files. ستون‌های اختیاری: phone، employee_code، job_title، role (پیش‌فرض کاربر). جداکننده‌ی «,» یا «;» پذیرفته می‌شود.
@@ -347,7 +347,7 @@ function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     catch (err) { setError(msg(err)); }
   };
   return (
-    <Modal title="واحد سازمانی جدید" onClose={onClose}>
+    <Modal title={t("واحد سازمانی جدید")} onClose={onClose}>
       <form onSubmit={submit}>
         {error && <div className="notice error">{error}</div>}
         <label className="field">{t("نام واحد")}<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -372,7 +372,7 @@ function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; on
     } catch (err) { setError(msg(err)); }
   };
   return (
-    <Modal title="قالب‌های سهمیه" onClose={onClose}>
+    <Modal title={t("قالب‌های سهمیه")} onClose={onClose}>
       {profiles.length > 0 && <div className="table-wrap" style={{ marginBottom: 16 }}><table><thead><tr><th>{t("نام")}</th><th>{t("حجم")}</th><th>{t("فایل")}</th></tr></thead><tbody>{profiles.map((p) => <tr key={p.name}><td>{p.name}</td><td>{bytes(p.quotaBytes, locale)}</td><td>{fa(p.maxFiles, locale)}</td></tr>)}</tbody></table></div>}
       <form onSubmit={save}>
         {error && <div className="notice error">{error}</div>}
