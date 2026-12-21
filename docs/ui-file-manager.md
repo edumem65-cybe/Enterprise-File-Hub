@@ -5,7 +5,7 @@
 ## زبان طراحی و UX
 - Design tokens برای رنگ، فاصله، radius، سایه، سطوح، typography و focus ring.
 - پوسته روشن/تاریک و ذخیره ترجیح کاربر.
-- تغییر جهت RTL/LTR با ذخیره ترجیح؛ این کنترل فعلاً جهت چیدمان را تغییر می‌دهد و ترجمه کامل متن‌ها به انگلیسی نیست.
+- تغییر زبان فارسی/انگلیسی و ذخیره ترجیح زبان/جهت؛ واژه‌نامه انگلیسی برای مسیرهای اصلی Workspace اضافه شده است، اما ترجمه همه پیام‌های ماژول‌های فرعی و خطاهای API هنوز کامل نیست.
 - اجزای مشترک: StatusBadge، EmptyState، LoadingState، SectionHeader، Dialog، Toast، Dropdown، FormField، DataTable و Pagination.
 - Dialog دارای نقش دسترس‌پذیر، بستن با Escape، مدیریت focus و محدودسازی Tab است.
 - focus-visible، reduced motion و layout واکنش‌گرا برای دسکتاپ، تبلت و موبایل.

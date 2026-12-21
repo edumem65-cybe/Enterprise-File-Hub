@@ -45,7 +45,7 @@ export function registerDownload(r: Router): void {
       if (error instanceof TypeError) return sendError(ctx.res, 422, 'comparison_requires_utf8');
       return sendError(ctx.res, 500, 'storage_unavailable');
     }
-    const a = leftText.split('\\n'), b = rightText.split('\\n');
+    const a = leftText.split('\n'), b = rightText.split('\n');
     if (a.length > 1000 || b.length > 1000) return sendError(ctx.res, 413, 'comparison_too_many_lines');
     const dp = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
     for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
@@ -58,7 +58,7 @@ export function registerDownload(r: Router): void {
       else if (j < b.length && (i === a.length || (dp[i]![j + 1] ?? 0) >= (dp[i + 1]![j] ?? 0))) { diff.push('+' + b[j]); j++; }
       else { diff.push('-' + a[i]); i++; }
     }
-    sendJson(ctx.res, 200, { leftVersionNo: pair.value.left.versionNo, rightVersionNo: pair.value.right.versionNo, diff: diff.join('\\n'), format: 'line-diff' });
+    sendJson(ctx.res, 200, { leftVersionNo: pair.value.left.versionNo, rightVersionNo: pair.value.right.versionNo, diff: diff.join('\n'), format: 'line-diff' });
   });
 
   r.add('GET', '/files-zip', { auth: true }, async (ctx: Ctx) => {
