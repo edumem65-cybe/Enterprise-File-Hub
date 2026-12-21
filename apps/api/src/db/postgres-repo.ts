@@ -1061,7 +1061,7 @@ export class PostgresRepo implements Repo {
         AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quarantined_versions,
       (SELECT count(*)::int FROM document_reviews r JOIN files f ON f.id=r.file_id JOIN users u ON u.id=f.owner_id
         WHERE r.status='pending' AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS review_backlog,
-      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active' AND f.valid_until BETWEEN to_timestamp($5::bigint/1000.0) AND to_timestamp(($5::bigint+30*86400000)/1000.0)
+      (SELECT count(*)::int FROM files f JOIN users u ON u.id=f.owner_id WHERE f.status='active' AND f.valid_until BETWEEN to_timestamp($5::bigint/1000.0) AND to_timestamp(($5::bigint+30::bigint*86400000)/1000.0)
         AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS expiring_documents`,
       [scope,filters.from,filters.to,filters.orgUnitId??null,now]);
     const typeRows=await this.db().query(`SELECT COALESCE(dt.name,'بدون نوع') AS label,count(*)::int AS count FROM files f JOIN users u ON u.id=f.owner_id
