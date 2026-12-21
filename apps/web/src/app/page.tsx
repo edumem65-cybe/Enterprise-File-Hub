@@ -326,12 +326,13 @@ export default function Home() {
 
   if (checking) return <div className="login-page"><div className="login-card"><LoadingState label="در حال بررسی نشست کاربری…" /></div></div>;
   if (!user) return <main className="login-page"><form className="login-card" onSubmit={login}>
+    <div className="login-tools"><button className="btn small" type="button" onClick={() => { const next = locale === 'fa' ? 'en' : 'fa'; setLocale(next); setLayoutDirection(next === 'fa' ? 'rtl' : 'ltr'); }} aria-label="Change language">{locale === 'fa' ? 'EN' : 'FA'}</button></div>
     <div className="brand"><span className="brand-mark">▣</span> {t('هاب فایل سازمانی')}</div>
     <h1>{t('ورود به حساب کاربری')}</h1><p className="muted">{t('برای دسترسی به فضای امن فایل‌های سازمانی وارد شوید.')}</p>
     {loginError && <div className="notice error">{t(loginError)}</div>}
     <label className="field">{t('ایمیل سازمانی')}<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
     <label className="field">{t('گذرواژه')}<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-    <button className="btn primary" disabled={loginBusy}>{loginBusy ? 'در حال ورود…' : 'ورود امن'}</button>
+    <button className="btn primary" disabled={loginBusy}>{t(loginBusy ? 'در حال ورود…' : 'ورود امن')}</button>
     <div className="login-foot">{t('ارتباط امن · کنترل دسترسی سازمانی · ثبت رویدادها')}</div>
   </form></main>;
 

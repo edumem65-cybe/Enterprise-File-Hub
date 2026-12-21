@@ -80,3 +80,23 @@ jobs:
         env:
           API_INTERNAL_URL: http://127.0.0.1:8080
         run: npm run build
+
+  web-browser-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend and browser test dependencies
+        working-directory: apps/web
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        working-directory: apps/web
+        env:
+          CI: 'true'
+          API_INTERNAL_URL: http://127.0.0.1:8080
+        run: npm run test:e2e
