@@ -343,7 +343,7 @@ export default function Home() {
   const usedTotal = Number(usage?.usedBytes ?? 0) + Number(usage?.reservedBytes ?? 0);
   const remaining = Math.max(0, quotaTotal - usedTotal);
   const filesLeft = Math.max(0, user.maxFiles - (usage?.fileCount ?? 0));
-  const pageTitle = ({ files: 'مدیریت فایل‌ها', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها';
+  const pageTitle = ({ files: 'مدیریت فایل‌ها', favorites: 'علاقه‌مندی‌ها', recent: 'فایل‌های اخیر', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها';
 
   return <div className="shell">
     <aside className="sidebar">
