@@ -200,3 +200,22 @@ INSERT INTO document_extraction_jobs(file_id,version_id)
 SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id
 WHERE v.scan_state='clean' AND f.status='active'
 ON CONFLICT(version_id) DO NOTHING;
+
+
+-- Deduplicated, leased reminders for validity deadlines (30, 7 and 1 day lead times).
+CREATE TABLE document_expiry_reminders (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  file_id uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  valid_until timestamptz NOT NULL,
+  lead_days integer NOT NULL CHECK (lead_days IN (30,7,1)),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','processing','sent','failed')),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  available_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  UNIQUE(file_id,valid_until,lead_days)
+);
+CREATE INDEX document_expiry_reminders_queue_idx ON document_expiry_reminders(available_at,id)
+  WHERE status IN ('queued','processing');
