@@ -176,7 +176,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
               return (
                 <tr key={u.id}>
                   <td><div>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</div><div className="muted" dir="ltr">{u.email}</div></td>
-                  <td>{t(roleNames[u.role] ?? u.role)}</td>
+                  <td>{t(roleNames[u.role] ?? u.role)}{u.customRoleName && <div className="muted">{u.customRoleName}</div>}</td>
                   <td>{u.orgUnit ?? '—'}</td>
                   <td style={{ minWidth: 190 }}>
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
