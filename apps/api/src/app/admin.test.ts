@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reassignUserManager, revokeManagedUserSessions, listManagedUserSessions, revokeManagedUserSession } from './admin.ts';
+import { reassignUserManager, revokeManagedUserSessions, listManagedUserSessions, revokeManagedUserSession, createOrgUnit } from './admin.ts';
 import { setup } from './test-world.ts';
 import { decideContentAccess } from '../policy/access-policy.ts';
 
@@ -76,4 +76,16 @@ test('custom permission profiles are scoped to the organization and enforced by 
   assert.deepEqual(decideContentAccess({ actor: user!, owner: { id: w.userB1, managedBy: w.regionB }, permission: 'MANAGE_VERSIONS' }), { allowed: false, reason: 'no_grant' });
   const invalid = await createCustomRoleProfile(w.deps, w.regionA, 'Manager override', 'region_manager', ['SHARE']);
   assert.deepEqual(invalid, { ok: false, code: 'forbidden' });
+});
+
+test('organization units can be created as a validated parent-child hierarchy', async () => {
+  const w = await setup();
+  const root = await createOrgUnit(w.deps, w.admin, 'North region');
+  assert.ok(root.ok);
+  if (!root.ok) return;
+  const child = await createOrgUnit(w.deps, w.admin, 'Operations', root.value.id);
+  assert.ok(child.ok);
+  if (!child.ok) return;
+  assert.equal((await w.repo.listOrgUnits()).find(x => x.id === child.value.id)?.parentId, root.value.id);
+  assert.deepEqual(await createOrgUnit(w.deps, w.admin, 'Operations', root.value.id), { ok: false, code: 'name_taken' });
 });
