@@ -776,6 +776,8 @@ export class PostgresRepo implements Repo {
     return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
   }
   async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
+    const updated=await this.db().query('UPDATE document_tags SET name=$3,normalized_name=$4,color=$5 WHERE id=$1 AND org_unit_id IS NOT DISTINCT FROM $2',[t.id,t.orgUnitId,t.name,t.normalizedName,t.color]);
+    if((updated.rowCount??0)>0)return;
     await this.db().query(`INSERT INTO document_tags(id,org_unit_id,name,normalized_name,color,created_by) VALUES($1,$2,$3,$4,$5,$6)
       ON CONFLICT(org_unit_id,normalized_name) DO UPDATE SET name=EXCLUDED.name,color=EXCLUDED.color`,[t.id,t.orgUnitId,t.name,t.normalizedName,t.color,t.createdBy]);
   }
