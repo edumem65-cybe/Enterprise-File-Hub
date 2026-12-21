@@ -193,7 +193,7 @@ export function registerRoutes(r: Router): void {
       candidates = await repo.listUsers(user.role === 'super_admin' ? { kind: 'all' } : { kind: 'managed_by', managerId: user.id }, ctx.url.searchParams.get('q') ?? undefined, 100, 0);
     }
     const people = candidates.filter((c) => canShareWith(user, c)).map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, email: c.email, kind: 'user' }));
-    const groups = (await repo.listGroups(user.orgUnit)).map((g) => ({ id: `group:${g.id}`, firstName: g.name, lastName: '', email: 'گروه سازمانی', kind: 'group' }));
+    const groups = (await repo.listGroups(user.orgUnitId ?? user.orgUnit)).map((g) => ({ id: `group:${g.id}`, firstName: g.name, lastName: '', email: 'گروه سازمانی', kind: 'group' }));
     sendJson(ctx.res, 200, [...people, ...groups]);
   });
 
