@@ -133,7 +133,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 
       <div className="table-wrap">
         <table>
-          <thead><tr><th>کاربر</th><th>نقش</th><th>واحد</th><th>مصرف و سهمیه</th><th>فایل‌ها</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <thead><tr><th>کاربر</th><th>نقش</th><th>مدیر مستقیم</th><th>واحد</th><th>مصرف و سهمیه</th><th>فایل‌ها</th><th>وضعیت</th><th>عملیات</th></tr></thead>
           <tbody>
             {visible.map((u) => {
               const quota = u.quotaBytes === null ? null : Number(u.quotaBytes);
@@ -160,7 +160,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
                   <td>
                     {manage ? (
                       <div className="actions">
-                        <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>سهمیه</button>
+                        {u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>سهمیه</button>}
                         <button className="btn small" disabled={busy} onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button>
                         <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>بازنشانی رمز</button>
                       </div>
@@ -228,7 +228,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
           {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">مدیر مستقیم<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">انتخاب مدیر</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}\n          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
           <label className="field">کد پرسنلی (اختیاری)<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
           <label className="field">عنوان شغلی (اختیاری)<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
-          <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
+          {form.role !== 'super_admin' && <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
             <select className="input" value={form.quota_profile} onChange={set('quota_profile')}>
               <option value="">سهمیه‌ی دستی</option>
               {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes)}، {fa(p.maxFiles)} فایل)</option>)}
