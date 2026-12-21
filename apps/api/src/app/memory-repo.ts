@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -40,6 +40,8 @@ export class MemoryRepo implements Repo {
   documentReviews = new Map<string, DocumentReviewRecord>();
   documentReviewSteps = new Map<string, DocumentReviewStepRecord>();
   documentWorkflowEvents: DocumentWorkflowEventRecord[] = [];
+  documentComments = new Map<string, DocumentCommentRecord>();
+  fileTagIds = new Map<string, Set<string>>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -433,6 +435,24 @@ export class MemoryRepo implements Repo {
     if(!this.files.has(fileId))throw new Error('file not found');
     this.fileDocumentDetails.set(fileId,{documentTypeId:typeId,documentNumber:number,documentStatus:status,validUntil,archivedAt:null,metadata:{...metadata}});
   }
+  async assignDocumentNumber(fileId:string,typeId:string):Promise<string>{
+    const t=this.documentTypes.get(typeId);if(!t||!t.isActive)throw new Error('document type not found');
+    const number=t.numberingPrefix+String(t.numberingNext).padStart(t.numberingWidth,'0');
+    this.documentTypes.set(typeId,{...t,numberingNext:t.numberingNext+1});
+    const f=this.files.get(fileId);if(!f||f.status!=='active')throw new Error('file not found');
+    const old=this.fileDocumentDetails.get(fileId)??{documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,archivedAt:null,metadata:{}};
+    this.fileDocumentDetails.set(fileId,{...old,documentTypeId:typeId,documentNumber:number});
+    return number;
+  }
+  async attachFileDocumentTags(fileId:string,tagIds:string[],actorId:string):Promise<void>{
+    const selected=new Set(tagIds);for(const id of selected)if(!this.documentTags.has(id))throw new Error('tag not found');
+    this.fileTagIds.set(fileId,selected);
+  }
+  async listFileDocumentTags(fileId:string):Promise<DocumentTagRecord[]>{
+    return [...(this.fileTagIds.get(fileId)??[])].map(id=>this.documentTags.get(id)).filter((x):x is DocumentTagRecord=>Boolean(x));
+  }
+  async addDocumentComment(d:DocumentCommentRecord):Promise<void>{this.documentComments.set(d.id,d);}
+  async listDocumentComments(fileId:string):Promise<DocumentCommentRecord[]>{return [...this.documentComments.values()].filter(x=>x.fileId===fileId).sort((a,b)=>a.createdAt-b.createdAt);}
   async listFileDocumentDetails(fileId:string){
     return this.fileDocumentDetails.get(fileId);
   }
