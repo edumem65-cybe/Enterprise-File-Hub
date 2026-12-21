@@ -149,6 +149,19 @@ export interface TrashItem {
   sizeBytes: bigint;
 }
 
+export interface AccessRequestRecord {
+  id: string;
+  fileId: string;
+  requesterId: string;
+  ownerId: string;
+  permissions: ContentPermission[];
+  reason: string;
+  status: 'pending' | 'approved' | 'denied' | 'cancelled';
+  decidedBy: string | null;
+  decidedAt: number | null;
+  createdAt: number;
+}
+
 export interface PublicShareLinkRecord {
   id: string;
   fileId: string;
@@ -328,6 +341,10 @@ export interface Repo {
   listPublicShareLinks(fileId: string): Promise<PublicShareLinkRecord[]>;
   getPublicShareLink(id: string): Promise<PublicShareLinkRecord | undefined>;
   revokePublicShareLink(id: string, at: number): Promise<void>;
+  insertAccessRequest(request: AccessRequestRecord): Promise<void>;
+  getAccessRequest(id: string): Promise<AccessRequestRecord | undefined>;
+  listAccessRequests(ownerIds: string[] | null, requesterId: string | null, limit: number): Promise<AccessRequestRecord[]>;
+  decideAccessRequest(id: string, status: 'approved' | 'denied', decidedBy: string, at: number): Promise<void>;
 
   // audit, quarantine, metrics
   listAudit(actorIds: string[] | null, limit: number, beforeId: string | null): Promise<AuditRow[]>;
