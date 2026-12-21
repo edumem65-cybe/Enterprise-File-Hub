@@ -1026,7 +1026,7 @@ export class PostgresRepo implements Repo {
       [s.fileId,s.versionId,s.suggestedTypeId,s.confidence,s.explanation,s.model,s.createdAt]);
   }
   async getDocumentAISuggestion(fileId:string):Promise<DocumentAISuggestionRecord|undefined>{
-    const r=await this.db().query('SELECT * FROM document_ai_suggestions WHERE file_id=$1',[fileId]);const x=r.rows[0];
+    const r=await this.db().query('SELECT s.* FROM document_ai_suggestions s JOIN files f ON f.id=s.file_id AND f.current_version_id=s.version_id WHERE s.file_id=$1',[fileId]);const x=r.rows[0];
     return x?{fileId:str(x.file_id),versionId:str(x.version_id),suggestedTypeId:str(x.suggested_type_id),confidence:Number(x.confidence),explanation:str(x.explanation),model:str(x.model),createdAt:ms(x.created_at) as number}:undefined;
   }
   async expireDocuments(now:number):Promise<number>{
