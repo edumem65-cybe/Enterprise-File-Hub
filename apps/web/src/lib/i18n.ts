@@ -278,7 +278,11 @@ const english: Record<string, string> = {
   'invalid_credentials':'The email or password is incorrect.',
   'upload_not_found':'The upload session was not found.',
   'upload_expired':'The upload session has expired.',
-  'scan_pending':'The security scan is still pending.'
+  'scan_pending':'The security scan is still pending.',
+  'بازیابی انتخاب‌شده‌ها':'Restore selected',
+  'انتخاب همه فایل‌های حذف‌شده':'Select all deleted files',
+  'انتخاب':'Select',
+  'invalid_selection':'Select between 1 and 100 valid files.'
 };
 
 export function translate(value: string, locale: Locale): string {
