@@ -516,7 +516,7 @@ export class MemoryRepo implements Repo {
     return true;
   }
   async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{this.documentWorkflowEvents.push(e);}
-  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number},limit:number):Promise<DocumentSearchResult[]>{
+  async searchDocuments(ownerIds:string[]|null,query:string,filters:{typeId?:string;status?:string;tagId?:string;ownerId?:string;orgUnitId?:string;from?:number;to?:number;metadataKey?:string;metadataValue?:string},limit:number):Promise<DocumentSearchResult[]>{
     const q=query.trim().toLocaleLowerCase();const out:DocumentSearchResult[]=[];
     for(const f of this.files.values()){
       if(f.status!=='active'||(ownerIds!==null&&!ownerIds.includes(f.ownerId))||(filters.ownerId&&filters.ownerId!==f.ownerId))continue;
@@ -524,6 +524,7 @@ export class MemoryRepo implements Repo {
       const details=this.fileDocumentDetails.get(f.id)??{documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,archivedAt:null,metadata:{}};
       if(filters.typeId&&details.documentTypeId!==filters.typeId)continue;
       if(filters.status&&details.documentStatus!==filters.status)continue;
+      if(filters.metadataKey){const definition=[...this.documentMetadataDefinitions.values()].find(d=>d.documentTypeId===details.documentTypeId&&d.fieldKey===filters.metadataKey&&d.isSearchable);if(!definition)continue;const metadataValue=details.metadata[filters.metadataKey];if(metadataValue===undefined||metadataValue===null||!String(metadataValue).toLocaleLowerCase().includes((filters.metadataValue??'').toLocaleLowerCase()))continue;}
       if(filters.from!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)<filters.from))continue;
       if(filters.to!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)>filters.to))continue;
       const ids=this.fileTagIds.get(f.id)??new Set<string>();if(filters.tagId&&!ids.has(filters.tagId))continue;
