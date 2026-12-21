@@ -6,7 +6,8 @@ import * as admin from '../app/admin.ts';
 import * as files from '../app/files.ts';
 import type { UserRecord } from '../app/ports.ts';
 import { issueDownload } from '../app/use-cases.ts';
-import { canShareWith } from '../policy/access-policy.ts';
+import { canShareWith, decideContentAccess } from '../policy/access-policy.ts';
+import type { ContentPermission } from '../policy/types.ts';
 import type { Ctx } from './context.ts';
 import { fileDto, folderDto, shareDto, userDto, usageDto, versionDto } from './dto.ts';
 import type { Router } from './router.ts';
@@ -14,6 +15,17 @@ import { SESSION_COOKIE } from './session.ts';
 import { clientIp, HttpError, readBody, readJson, sendError, sendJson, sendNoContent, sendResult, serializeCookie, str } from './util.ts';
 
 const me = (ctx: Ctx): UserRecord => ctx.user as UserRecord;
+
+async function documentFileAccess(ctx: Ctx, fileId: string, permission: ContentPermission) {
+  const actor = me(ctx);
+  const file = await ctx.app.deps.repo.getFile(fileId);
+  const owner = file ? await ctx.app.deps.repo.getUser(file.ownerId) : undefined;
+  if (!file || !owner || file.status !== 'active') return undefined;
+  const decision = decideContentAccess({ actor, owner, permission,
+    aclPermissions: await ctx.app.deps.repo.folderPermissions(actor.id, file.folderId),
+    sharePermissions: await ctx.app.deps.repo.sharePermissions(actor.id, file.id) });
+  return decision.allowed ? { file, owner } : undefined;
+}
 
 function parseBigInt(v: unknown): bigint | null {
   const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '';
@@ -498,6 +510,143 @@ export function registerRoutes(r: Router): void {
       rejectedVersions: m.rejectedVersions,
       failedVersions: m.failedVersions,
     });
+  });
+
+  // ------------------------------------------------------------ document management catalog and workflow
+  r.add('GET', '/api/v1/document-types', A, async (ctx) => {
+    const actor=me(ctx);
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTypes(actor.orgUnitId??null));
+  });
+  r.add('POST', '/api/v1/document-types', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const body=await readJson(ctx.req);const code=(str(body.code)??'').trim().toLowerCase();const name=(str(body.name)??'').trim();
+    if(!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(code)||name.length<2||name.length>120)return sendError(ctx.res,400,'invalid_document_type');
+    const orgUnitId=actor.role==='super_admin'?(body.orgUnitId===null?null:(str(body.orgUnitId)??actor.orgUnitId??null)):(actor.orgUnitId??null);
+    const record={id:ctx.app.deps.newId(),orgUnitId,code,name,description:str(body.description)??null,numberingPrefix:(str(body.numberingPrefix)??'').slice(0,24),
+      numberingNext:1,numberingWidth:Math.max(1,Math.min(18,Number(body.numberingWidth)||6)),requiresReview:body.requiresReview===true,
+      defaultValidityDays:body.defaultValidityDays==null?null:Math.max(1,Math.min(36500,Number(body.defaultValidityDays)||0)),isActive:true,createdBy:actor.id};
+    await ctx.app.deps.repo.saveDocumentType(record);
+    await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_type_saved',resourceType:'document_type',resourceId:record.id,outcome:'success'});
+    sendJson(ctx.res,201,record);
+  });
+  r.add('GET', '/api/v1/document-types/:id/metadata-definitions', A, async (ctx) => {
+    const type=(await ctx.app.deps.repo.listDocumentTypes(me(ctx).orgUnitId??null)).find(x=>x.id===ctx.params.id);
+    if(!type)return sendError(ctx.res,404,'document_type_not_found');
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id));
+  });
+  r.add('PUT', '/api/v1/document-types/:id/metadata-definitions', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const type=(await ctx.app.deps.repo.listDocumentTypes(actor.orgUnitId??null)).find(x=>x.id===ctx.params.id);
+    if(!type)return sendError(ctx.res,404,'document_type_not_found');
+    const body=await readJson(ctx.req);const fieldKey=(str(body.fieldKey)??'').trim();const label=(str(body.label)??'').trim();
+    const valueType=str(body.valueType);const allowed=['text','number','date','boolean','select','multi_select'];
+    if(!/^[a-z][a-z0-9_]{1,62}$/.test(fieldKey)||label.length<1||label.length>120||!allowed.includes(valueType??''))return sendError(ctx.res,400,'invalid_metadata_definition');
+    const options=Array.isArray(body.options)?body.options.filter((x):x is string=>typeof x==='string').slice(0,100):[];
+    if((valueType==='select'||valueType==='multi_select')&&!options.length)return sendError(ctx.res,400,'metadata_options_required');
+    const d={id:ctx.app.deps.newId(),documentTypeId:type.id,fieldKey,label,valueType:valueType as 'text'|'number'|'date'|'boolean'|'select'|'multi_select',
+      isRequired:body.isRequired===true,isSearchable:body.isSearchable!==false,options,sortOrder:Math.max(0,Math.min(10000,Number(body.sortOrder)||0))};
+    await ctx.app.deps.repo.saveDocumentMetadataDefinition(d);sendJson(ctx.res,200,d);
+  });
+  r.add('GET', '/api/v1/document-tags', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTags(me(ctx).orgUnitId??null)));
+  r.add('POST', '/api/v1/document-tags', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();if(name.length<1||name.length>80)return sendError(ctx.res,400,'invalid_tag');
+    const tag={id:ctx.app.deps.newId(),orgUnitId:actor.orgUnitId??null,name,normalizedName:name.normalize('NFKC').toLocaleLowerCase(),color:(str(body.color)??'slate').slice(0,24),createdBy:actor.id};
+    await ctx.app.deps.repo.saveDocumentTag(tag);sendJson(ctx.res,201,tag);
+  });
+  r.add('GET', '/api/v1/files/:id/document', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const [details,tags,comments]=await Promise.all([ctx.app.deps.repo.listFileDocumentDetails(access.file.id),ctx.app.deps.repo.listFileDocumentTags(access.file.id),ctx.app.deps.repo.listDocumentComments(access.file.id)]);
+    sendJson(ctx.res,200,{details:details??null,tags,comments});
+  });
+  r.add('PUT', '/api/v1/files/:id/document', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const body=await readJson(ctx.req);const actor=me(ctx);const typeId=body.documentTypeId===null?null:str(body.documentTypeId)??null;
+    const types=await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null);
+    const type=typeId?types.find(x=>x.id===typeId):null;if(typeId&&!type)return sendError(ctx.res,400,'invalid_document_type');
+    const metadata=body.metadata&&typeof body.metadata==='object'&&!Array.isArray(body.metadata)?body.metadata as Record<string,unknown>:{};
+    if(type){
+      const defs=await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id);
+      for(const d of defs){const v=metadata[d.fieldKey];if(d.isRequired&&(v===undefined||v===null||v===''))return sendError(ctx.res,400,'required_metadata_missing');
+        if(v===undefined||v===null)continue;
+        const valid=d.valueType==='text'?typeof v==='string':d.valueType==='number'?typeof v==='number'&&Number.isFinite(v):d.valueType==='boolean'?typeof v==='boolean':
+          d.valueType==='date'?typeof v==='string'&&!Number.isNaN(Date.parse(v)):d.valueType==='select'?typeof v==='string'&&d.options.includes(v):
+          Array.isArray(v)&&v.every(x=>typeof x==='string'&&d.options.includes(x));
+        if(!valid)return sendError(ctx.res,400,'invalid_metadata_value');
+      }
+    }
+    const current=await ctx.app.deps.repo.listFileDocumentDetails(access.file.id);
+    const validUntil=body.validUntil===null?null:body.validUntil===undefined?(current?.validUntil??null):Date.parse(String(body.validUntil));
+    if(validUntil!==null&&(!Number.isFinite(validUntil)||validUntil<=ctx.app.deps.now()))return sendError(ctx.res,400,'invalid_valid_until');
+    const status=str(body.documentStatus)??current?.documentStatus??'draft';
+    if(!['draft','approved','rejected','expired','archived'].includes(status))return sendError(ctx.res,400,'invalid_document_status');
+    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,typeId,body.documentNumber===null?null:(str(body.documentNumber)??current?.documentNumber??null),status,validUntil,metadata);
+    await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_metadata_updated',resourceType:'file',resourceId:access.file.id,outcome:'success'});
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listFileDocumentDetails(access.file.id));
+  });
+  r.add('POST', '/api/v1/files/:id/document/number', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const body=await readJson(ctx.req);const typeId=str(body.documentTypeId)??'';const types=await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null);
+    if(!types.some(x=>x.id===typeId))return sendError(ctx.res,400,'invalid_document_type');
+    try{const number=await ctx.app.deps.repo.assignDocumentNumber(access.file.id,typeId);
+      await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:me(ctx).id,action:'document_number_assigned',resourceType:'file',resourceId:access.file.id,outcome:'success'});
+      return sendJson(ctx.res,200,{documentNumber:number});
+    }catch{return sendError(ctx.res,409,'document_number_conflict');}
+  });
+  r.add('PUT', '/api/v1/files/:id/document/tags', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const body=await readJson(ctx.req);const ids=Array.isArray(body.tagIds)?body.tagIds.filter((x):x is string=>typeof x==='string').slice(0,100):[];
+    const allowed=new Set((await ctx.app.deps.repo.listDocumentTags(access.owner.orgUnitId??null)).map(x=>x.id));if(ids.some(id=>!allowed.has(id)))return sendError(ctx.res,400,'invalid_tag');
+    await ctx.app.deps.repo.attachFileDocumentTags(access.file.id,ids,me(ctx).id);sendJson(ctx.res,200,await ctx.app.deps.repo.listFileDocumentTags(access.file.id));
+  });
+  r.add('POST', '/api/v1/files/:id/document/comments', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const body=await readJson(ctx.req);const text=(str(body.body)??'').trim();if(text.length<1||text.length>10000)return sendError(ctx.res,400,'invalid_comment');
+    const comment={id:ctx.app.deps.newId(),fileId:access.file.id,reviewId:str(body.reviewId)??null,authorId:me(ctx).id,body:text,createdAt:ctx.app.deps.now()};
+    await ctx.app.deps.repo.addDocumentComment(comment);sendJson(ctx.res,201,comment);
+  });
+  r.add('POST', '/api/v1/files/:id/reviews', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
+    const body=await readJson(ctx.req);const file=access.file;if(!file.currentVersionId)return sendError(ctx.res,409,'file_has_no_version');
+    const type=file&&await ctx.app.deps.repo.listFileDocumentDetails(file.id);const typeRecord=type?.documentTypeId?(await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null)).find(x=>x.id===type.documentTypeId):undefined;
+    if(typeRecord&&!typeRecord.requiresReview)return sendError(ctx.res,409,'review_not_required');
+    const raw=Array.isArray(body.steps)?body.steps:[];if(!raw.length||raw.length>10)return sendError(ctx.res,400,'invalid_review_steps');
+    const steps=[] as {id:string;reviewId:string;stepNo:number;reviewerId:string;decision:'pending';comment:null;decidedAt:null}[];
+    for(let i=0;i<raw.length;i++){const ids=Array.isArray(raw[i])?raw[i]:[raw[i]];if(!ids.length||ids.length>20)return sendError(ctx.res,400,'invalid_review_steps');
+      for(const id of ids){if(typeof id!=='string')return sendError(ctx.res,400,'invalid_reviewer');const reviewer=await ctx.app.deps.repo.getUser(id);
+        if(!reviewer||reviewer.status!=='active'||(reviewer.orgUnitId!==access.owner.orgUnitId&&reviewer.role!=='super_admin'))return sendError(ctx.res,400,'invalid_reviewer');
+        steps.push({id:ctx.app.deps.newId(),reviewId:'',stepNo:i+1,reviewerId:id,decision:'pending',comment:null,decidedAt:null});}}
+    const reviewId=ctx.app.deps.newId();for(const s of steps)s.reviewId=reviewId;
+    const now=ctx.app.deps.now();const dueAt=body.dueAt?Date.parse(String(body.dueAt)):null;
+    if(dueAt!==null&&(!Number.isFinite(dueAt)||dueAt<=now))return sendError(ctx.res,400,'invalid_due_at');
+    const review={id:reviewId,fileId:file.id,versionId:file.currentVersionId,requestedBy:me(ctx).id,status:'pending' as const,currentStep:1,submittedAt:now,completedAt:null,dueAt};
+    try{await ctx.app.deps.repo.insertDocumentReview(review,steps);}catch{return sendError(ctx.res,409,'review_already_pending');}
+    const current=await ctx.app.deps.repo.listFileDocumentDetails(file.id);
+    await ctx.app.deps.repo.setFileDocumentDetails(file.id,current?.documentTypeId??null,current?.documentNumber??null,'in_review',current?.validUntil??null,current?.metadata??{});
+    await ctx.app.deps.repo.appendDocumentWorkflowEvent({id:ctx.app.deps.newId(),reviewId,actorId:me(ctx).id,action:'submitted',fromStatus:current?.documentStatus??'draft',toStatus:'in_review',comment:str(body.comment)??null,occurredAt:now});
+    sendJson(ctx.res,201,{review,steps});
+  });
+  r.add('GET', '/api/v1/files/:id/reviews', A, async (ctx) => {
+    const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentReviews(access.file.id,null));
+  });
+  r.add('POST', '/api/v1/reviews/:reviewId/decision', A, async (ctx) => {
+    const body=await readJson(ctx.req);const actor=me(ctx);const review=await ctx.app.deps.repo.getDocumentReview(ctx.params.reviewId as string);
+    if(!review)return sendError(ctx.res,404,'review_not_found');
+    const access=await documentFileAccess(ctx,review.fileId,'VIEW');if(!access)return sendError(ctx.res,404,'review_not_found');
+    const decision=body.decision;if(decision!=='approved'&&decision!=='rejected')return sendError(ctx.res,400,'invalid_decision');
+    const comment=(str(body.comment)??'').trim().slice(0,10000)||null;
+    const ok=await ctx.app.deps.repo.decideDocumentReviewStep(review.id,actor.id,decision,comment,ctx.app.deps.now());
+    if(!ok)return sendError(ctx.res,403,'reviewer_not_assigned_or_already_decided');
+    const after=await ctx.app.deps.repo.getDocumentReview(review.id);const now=ctx.app.deps.now();
+    await ctx.app.deps.repo.appendDocumentWorkflowEvent({id:ctx.app.deps.newId(),reviewId:review.id,actorId:actor.id,action:decision,fromStatus:review.status,toStatus:after?.status??review.status,comment,occurredAt:now});
+    await ctx.app.deps.repo.audit({at:now,actorId:actor.id,action:'document_review_'+decision,resourceType:'file',resourceId:review.fileId,outcome:'success'});
+    sendJson(ctx.res,200,{review:after});
+  });
+  r.add('GET', '/api/v1/document-expiry', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const now=ctx.app.deps.now();const days=Math.max(1,Math.min(365,Number(ctx.url.searchParams.get('days')??30)||30));
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentExpiry(now,now+days*86_400_000,500));
   });
 
   // ------------------------------------------------------------ audit and quarantine (managers only)
