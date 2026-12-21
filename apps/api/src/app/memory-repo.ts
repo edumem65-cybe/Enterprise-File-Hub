@@ -193,7 +193,7 @@ export class MemoryRepo implements Repo {
     }).sort((a,b)=>a.email.localeCompare(b.email)).slice(offset,offset+limit);
   }
   async listManagedUserIds(managerId:string):Promise<string[]>{return [...this.users.values()].filter(u=>u.managedBy===managerId).map(u=>u.id);}
-  async listGroups(orgUnit:string):Promise<GroupRecord[]>{return [...this.groups.values()].filter(g=>g.orgUnit===orgUnit);}
+  async listGroups(orgUnitId:string):Promise<GroupRecord[]>{return [...this.groups.values()].filter(g=>(g.orgUnitId??g.orgUnit)===orgUnitId);}
   async insertGroup(group:GroupRecord):Promise<void>{this.groups.set(group.id,group);}
   async listGroupMemberIds(groupId:string):Promise<string[]>{return [...(this.groupMembers.get(groupId)??new Set<string>())];}
   async setGroupMembers(groupId:string,userIds:string[]):Promise<void>{this.groupMembers.set(groupId,new Set(userIds));}
