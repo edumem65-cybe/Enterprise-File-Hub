@@ -515,7 +515,7 @@ export async function authorizedVersionBundle(deps: Deps, actorId: string, fileI
     if (version.scanState !== 'clean') return fail('not_available');
     total += version.sizeBytes;
     if (total > 4_000_000_000n) return fail('bundle_too_large');
-    const fileName = acc.file.name.replace(/(\\.[^.]+)?$/, `-v${version.versionNo}$1`);
+    const fileName = acc.file.name.replace(/(\.[^.]+)?$/, `-v${version.versionNo}$1`);
     entries.push({ fileName, blobKey: version.blobKey, sizeBytes: version.sizeBytes, versionId: version.id, fileId });
     await deps.repo.audit({ at: deps.now(), actorId, action: 'download.version_bundle_authorized', resourceType: 'version', resourceId: version.id, outcome: 'success' });
   }
