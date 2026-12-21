@@ -747,6 +747,63 @@ export async function createPublicShareLink(
   return { ok: true, value: { id: link.id, token, expiresAt } };
 }
 
+export async function requestFileAccess(
+  deps: Deps, actorId: string, fileId: string, permissions: string[], reason: string,
+): Promise<Result<{ requestId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const file = await deps.repo.getFile(fileId);
+  const owner = file === undefined ? undefined : await deps.repo.getUser(file.ownerId);
+  if (file === undefined || owner === undefined || file.status !== 'active' || owner.status !== 'active' || !canShareWith(owner, actor)) return fail('not_found');
+  if (await fileAccess(deps, actor, fileId, 'VIEW') !== undefined) return fail('already_has_access');
+  const cleanReason = reason.normalize('NFC').trim();
+  if (cleanReason.length < 5 || cleanReason.length > 1000) return fail('invalid_reason');
+  const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD', 'UPLOAD']);
+  const requested = [...new Set(permissions)] as ContentPermission[];
+  if (requested.length === 0 || requested.some((p) => !allowed.has(p))) return fail('invalid_permissions');
+  const existing = await deps.repo.listAccessRequests([], actorId, 100);
+  if (existing.some((r) => r.fileId === fileId && r.status === 'pending')) return fail('request_already_pending');
+  const request: AccessRequestRecord = {
+    id: deps.newId(), fileId, requesterId: actorId, ownerId: owner.id, permissions: requested,
+    reason: cleanReason, status: 'pending', decidedBy: null, decidedAt: null, createdAt: deps.now(),
+  };
+  await deps.repo.insertAccessRequest(request);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'share.access_request.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { requestId: request.id, permissions: requested.join(',') } });
+  return { ok: true, value: { requestId: request.id } };
+}
+
+export async function listFileAccessRequests(deps: Deps, actorId: string): Promise<Result<AccessRequestRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const ownerIds = actor.role === 'user' ? [] : await scopeOwnerIds(deps, actor);
+  return { ok: true, value: await deps.repo.listAccessRequests(ownerIds, actorId, 100) };
+}
+
+export async function decideFileAccessRequest(
+  deps: Deps, actorId: string, requestId: string, approve: boolean,
+): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const request = await deps.repo.getAccessRequest(requestId);
+  if (request === undefined || request.status !== 'pending') return fail('not_found');
+  const access = await fileAccess(deps, actor, request.fileId, 'SHARE');
+  if (access === undefined || access.file.ownerId !== request.ownerId) return fail('not_found');
+  const requester = await deps.repo.getUser(request.requesterId);
+  if (requester === undefined || requester.status !== 'active' || !canShareWith(access.owner, requester)) return fail('invalid_target');
+  const now = deps.now();
+  await deps.repo.transaction(async () => {
+    if (approve) {
+      await deps.repo.insertShare({
+        id: deps.newId(), resourceType: 'file', resourceId: request.fileId, principalId: requester.id, principalType: 'user',
+        permissions: request.permissions, expiresAt: null, revokedAt: null, createdBy: actorId, createdAt: now,
+      });
+    }
+    await deps.repo.decideAccessRequest(requestId, approve ? 'approved' : 'denied', actorId, now);
+  });
+  await deps.repo.audit({ at: now, actorId, action: approve ? 'share.access_request.approve' : 'share.access_request.deny', resourceType: 'file', resourceId: request.fileId, outcome: 'success', metadata: { requestId, requesterId: requester.id } });
+  return { ok: true, value: null };
+}
+
 export async function revokePublicShareLink(deps: Deps, actorId: string, linkId: string): Promise<Result<null>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
