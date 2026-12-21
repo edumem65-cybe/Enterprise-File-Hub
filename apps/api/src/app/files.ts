@@ -312,6 +312,40 @@ export async function searchFiles(deps: Deps, actorId: string, q: string): Promi
 
 // ---------------------------------------------------------------- versions
 
+export async function listFavorites(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const rows = await deps.repo.listFavorites(actorId);
+  const visible: FileListItem[] = [];
+  for (const row of rows) {
+    const acc = await fileAccess(deps, actor, row.id, 'VIEW');
+    if (acc?.file.status === 'active') visible.push(row);
+  }
+  return { ok: true, value: visible };
+}
+
+export async function setFavorite(deps: Deps, actorId: string, fileId: string, enabled: boolean): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'VIEW');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  await deps.repo.setFavorite(actorId, fileId, enabled, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: enabled ? 'file.favorite' : 'file.unfavorite', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function listRecent(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const rows = await deps.repo.listRecent(actorId, 50);
+  const visible: FileListItem[] = [];
+  for (const row of rows) {
+    const acc = await fileAccess(deps, actor, row.id, 'VIEW');
+    if (acc?.file.status === 'active') visible.push(row);
+  }
+  return { ok: true, value: visible };
+}
+
 export async function listVersions(deps: Deps, actorId: string, fileId: string): Promise<Result<VersionRecord[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');

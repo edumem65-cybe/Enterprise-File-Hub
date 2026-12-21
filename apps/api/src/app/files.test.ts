@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
-import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
-import { createFolder, moveFile, purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
+import { createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -82,4 +82,23 @@ test('moving a file requires edit access to source and upload access to a same-o
   const otherOwner=await createFolder(w.deps,w.userA2,null,'private');
   assert.ok(otherOwner.ok);
   assert.deepEqual(await moveFile(w.deps,w.userA1,fileId,otherOwner.value.folderId),{ok:false,code:'not_found'});
+});
+
+test('favorites are user-scoped and require continued view permission',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  assert.ok((await setFavorite(w.deps,w.userA1,fileId,true)).ok);
+  assert.equal((await listFavorites(w.deps,w.userA1)).value?.length,1);
+  assert.equal((await listFavorites(w.deps,w.userA2)).value?.length,0);
+  assert.ok((await setFavorite(w.deps,w.userA1,fileId,false)).ok);
+  assert.equal((await listFavorites(w.deps,w.userA1)).value?.length,0);
+});
+
+test('authorized download records a per-user recent file entry',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const version=(await w.repo.listVersions(fileId))[0]!;
+  assert.ok((await issueDownload(w.deps,w.userA1,version.id)).ok);
+  assert.equal((await listRecent(w.deps,w.userA1)).value?.[0]?.id,fileId);
+  assert.equal((await listRecent(w.deps,w.userA2)).value?.length,0);
 });
