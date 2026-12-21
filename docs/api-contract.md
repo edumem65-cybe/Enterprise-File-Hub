@@ -80,7 +80,7 @@
 
 | روش و مسیر | توضیح | دسترسی |
 |---|---|---|
-| `GET /search/documents?q=&typeId=&status=&tagId=&ownerId=&orgUnitId=&from=&to=` | جست‌وجوی نام، متادیتا و متن استخراج‌شده با فیلترهای ترکیبی | فقط فایل‌های قابل مشاهده |
+| `GET /search/documents?q=&typeId=&status=&tagId=&ownerId=&orgUnitId=&from=&to=&metadataKey=&metadataValue=` | جست‌وجوی نام، متادیتای قابل جست‌وجو و متن استخراج‌شده با فیلترهای ترکیبی و فیلتر typed metadata | فقط فایل‌های قابل مشاهده |
 | `GET/POST /saved-searches` | فهرست و ذخیره فیلترها؛ اشتراک فقط در همان واحد سازمانی | واردشده / مدیر برای اشتراک |
 | `GET /files/:id/related` | پیشنهاد اسناد با نوع یا برچسب مشترک، پس از بررسی دسترسی | VIEW |
 
