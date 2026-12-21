@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export POSTGRES_PASSWORD=ci-only-postgres-password
+export KEYCLOAK_ADMIN_PASSWORD=ci-only-keycloak-password
 COMPOSE_FILE=infra/compose/docker-compose.dev.yml
 cleanup() { docker compose -f "$COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
