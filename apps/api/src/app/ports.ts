@@ -368,6 +368,8 @@ export interface Repo {
   insertDocumentReview(review: DocumentReviewRecord, steps: DocumentReviewStepRecord[]): Promise<void>;
   getDocumentReview(id: string): Promise<DocumentReviewRecord | undefined>;
   listDocumentReviews(fileId: string, reviewerId: string | null): Promise<{ review: DocumentReviewRecord; steps: DocumentReviewStepRecord[]; events: DocumentWorkflowEventRecord[] }[]>;
+  listAssignedDocumentReviews(reviewerId: string): Promise<{ review: DocumentReviewRecord; fileName: string; steps: DocumentReviewStepRecord[]; events: DocumentWorkflowEventRecord[] }[]>;
+  reassignDocumentReviewStep(reviewId: string, stepNo: number, reviewerId: string, comment: string | null): Promise<boolean>;
   decideDocumentReviewStep(reviewId: string, reviewerId: string, decision: 'approved' | 'rejected', comment: string | null, at: number): Promise<boolean>;
   appendDocumentWorkflowEvent(event: DocumentWorkflowEventRecord): Promise<void>;
   listDocumentExpiry(before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
