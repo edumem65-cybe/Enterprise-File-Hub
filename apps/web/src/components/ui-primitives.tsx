@@ -75,3 +75,34 @@ export function Dialog({ title, onClose, children }: {
     {children}
   </section>;
 }
+
+export function FormField({ label, htmlFor, hint, children }: {
+  label: string; htmlFor?: string; hint?: string; children: ReactNode;
+}) {
+  return <div className="field">
+    {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}
+    {children}{hint && <small className="muted">{hint}</small>}
+  </div>;
+}
+
+export function Dropdown({ label, value, onChange, options, className = 'input', disabled = false }: {
+  label: string; value: string; onChange: (value: string) => void;
+  options: { value: string; label: string }[]; className?: string; disabled?: boolean;
+}) {
+  return <select className={className} aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+    {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>;
+}
+
+export interface DataTableColumn<T> { key: string; label: string; render: (row: T) => ReactNode; }
+
+export function DataTable<T extends { id: string }>({ rows, columns, empty }: {
+  rows: T[]; columns: DataTableColumn<T>[]; empty?: ReactNode;
+}) {
+  return <div className="table-wrap">
+    <table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
+      <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((column) => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody>
+    </table>
+    {rows.length === 0 && (empty ?? <EmptyState title="موردی برای نمایش وجود ندارد" />)}
+  </div>;
+}
