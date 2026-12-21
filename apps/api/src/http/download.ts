@@ -13,7 +13,7 @@ let officePreviewInFlight = 0;
 import type { UserRecord } from '../app/ports.ts';
 import type { Ctx } from './context.ts';
 import type { Router } from './router.ts';
-import { sendError, sendJson } from './util.ts';
+import { clientIp, sendError, sendJson } from './util.ts';
 
 // Single byte range: "bytes=a-b", "bytes=a-" or "bytes=-n". Anything else is answered with the whole file.
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | 'invalid' | null {
@@ -47,6 +47,7 @@ export function registerDownload(r: Router): void {
     const now = app.deps.now();
     if (link === undefined || link.revokedAt !== null || now >= link.expiresAt) return sendError(res, 404, 'not_found');
     if (link.passwordHash !== null) {
+      if (!app.loginLimiter.allow(`public-share:${clientIp(req, app.config.trustProxy)}`, now)) return sendError(res, 429, 'too_many_attempts');
       const header = req.headers.authorization ?? '';
       if (!header.startsWith('Basic ')) {
         res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Secure file share", charset="UTF-8"', 'Cache-Control': 'no-store' });
