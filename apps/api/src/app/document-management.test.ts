@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MemoryRepo } from './memory-repo.ts';
+import type { DocumentReviewRecord, DocumentReviewStepRecord, UserRecord, FileRecord, VersionRecord } from './ports.ts';
+
+const makeUser = (id:string, orgUnitId:string):UserRecord => ({
+  id, role:'user', managedBy:null, status:'active', email:id+'@example.test', firstName:id, lastName:'Tester', orgUnit:'Unit', orgUnitId,
+  quotaBytes:null, maxFiles:null, passwordHash:null, mustChangePassword:false, failedLoginCount:0, lockedUntil:null, accountExpiresAt:null,
+});
+const makeFile = (id:string,ownerId:string,versionId:string):FileRecord => ({id,folderId:'folder-'+ownerId,ownerId,name:id+'.pdf',status:'active',currentVersionId:versionId});
+const makeVersion = (id:string,fileId:string,createdBy:string):VersionRecord => ({
+  id,fileId,versionNo:1,blobKey:'a'.repeat(32),sizeBytes:12n,sha256:'b'.repeat(64),scanState:'clean',rejectReason:null,createdBy,detectedMime:'application/pdf',createdAt:1_700_000_000_000,immutableUntil:null,
+});
+
+test('document catalog, typed metadata, tags and atomic numbering are persisted in MemoryRepo', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  await repo.saveDocumentType({id:'type-a',orgUnitId:'org-a',code:'contract',name:'قرارداد',description:null,numberingPrefix:'CTR-',numberingNext:1,numberingWidth:4,requiresReview:true,defaultValidityDays:365,isActive:true,createdBy:'owner'});
+  await repo.saveDocumentMetadataDefinition({id:'def-a',documentTypeId:'type-a',fieldKey:'contract_no',label:'شماره قرارداد',valueType:'text',isRequired:true,isSearchable:true,options:[],sortOrder:0});
+  await repo.saveDocumentTag({id:'tag-a',orgUnitId:'org-a',name:'مهم',normalizedName:'مهم',color:'amber',createdBy:'owner'});
+  await repo.setFileDocumentDetails('file-a','type-a',null,'draft',null,{contract_no:'A-100'});
+  await repo.attachFileDocumentTags('file-a',['tag-a'],'owner');
+  assert.equal(await repo.assignDocumentNumber('file-a','type-a'),'CTR-0001');
+  assert.equal(await repo.assignDocumentNumber('file-a','type-a'),'CTR-0002');
+  assert.equal((await repo.listFileDocumentDetails('file-a'))?.documentNumber,'CTR-0002');
+  assert.deepEqual((await repo.listFileDocumentTags('file-a')).map(x=>x.id),['tag-a']);
+  assert.equal((await repo.listDocumentMetadataDefinitions('type-a'))[0]?.fieldKey,'contract_no');
+});
+
+test('multi-step reviews enforce reviewer order and pin the reviewed version', async () => {
+  const repo=new MemoryRepo();for(const id of ['owner','reviewer-1','reviewer-2'])await repo.insertUser(makeUser(id,'org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  await repo.setFileDocumentDetails('file-a',null,null,'in_review',null,{});
+  const review:DocumentReviewRecord={id:'review-a',fileId:'file-a',versionId:'version-a',requestedBy:'owner',status:'pending',currentStep:1,submittedAt:100,completedAt:null,dueAt:1000};
+  const steps:DocumentReviewStepRecord[]=[
+    {id:'step-1',reviewId:'review-a',stepNo:1,reviewerId:'reviewer-1',decision:'pending',comment:null,decidedAt:null},
+    {id:'step-2',reviewId:'review-a',stepNo:2,reviewerId:'reviewer-2',decision:'pending',comment:null,decidedAt:null},
+  ];
+  await repo.insertDocumentReview(review,steps);
+  assert.equal(await repo.decideDocumentReviewStep('review-a','reviewer-2','approved',null,200),false);
+  assert.equal((await repo.listAssignedDocumentReviews('reviewer-1')).length,1);
+  assert.equal(await repo.decideDocumentReviewStep('review-a','reviewer-1','approved','ok',300),true);
+  assert.equal((await repo.getDocumentReview('review-a'))?.currentStep,2);
+  assert.equal((await repo.listAssignedDocumentReviews('reviewer-2')).length,1);
+  assert.equal(await repo.decideDocumentReviewStep('review-a','reviewer-2','approved',null,400),true);
+  assert.equal((await repo.getDocumentReview('review-a'))?.status,'approved');
+  assert.equal((await repo.listFileDocumentDetails('file-a'))?.documentStatus,'approved');
+  await repo.updateFile({...makeFile('file-a','owner','version-b')});
+  assert.equal((await repo.getDocumentReview('review-a'))?.status,'approved');
+});
+
+test('a newer version cancels pending review and makes reviewer inbox empty', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));await repo.insertUser(makeUser('reviewer','org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  const review:DocumentReviewRecord={id:'review-a',fileId:'file-a',versionId:'version-a',requestedBy:'owner',status:'pending',currentStep:1,submittedAt:100,completedAt:null,dueAt:null};
+  const step:DocumentReviewStepRecord={id:'step-a',reviewId:'review-a',stepNo:1,reviewerId:'reviewer',decision:'pending',comment:null,decidedAt:null};
+  await repo.insertDocumentReview(review,[step]);
+  await repo.updateFile(makeFile('file-a','owner','version-b'));
+  assert.equal((await repo.getDocumentReview('review-a'))?.status,'cancelled');
+  assert.equal((await repo.listAssignedDocumentReviews('reviewer')).length,0);
+});
+
+test('saved searches are shared only within their organization', async () => {
+  const repo=new MemoryRepo();const now=1000;
+  await repo.saveSearch({id:'s-a',ownerId:'user-a',orgUnitId:'org-a',name:'Contracts',querySpec:{q:'contract'},isShared:true,createdAt:now,updatedAt:now});
+  assert.equal((await repo.listSavedSearches('user-b','org-a')).length,1);
+  assert.equal((await repo.listSavedSearches('user-c','org-b')).length,0);
+});
+
+test('expiry reminders are deduplicated and claimed with retry metadata', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));
+  const now=1_700_000_000_000;const validUntil=now+7*86_400_000+1_000;
+  await repo.setFileDocumentDetails('file-a',null,null,'approved',validUntil,{});
+  await repo.enqueueDocumentExpiryReminders(now);await repo.enqueueDocumentExpiryReminders(now);
+  const claimed=await repo.claimDocumentExpiryReminders(10,now,60_000);
+  assert.equal(claimed.length,1);assert.equal(claimed[0]?.leadDays,7);
+  await repo.completeDocumentExpiryReminder(claimed[0]!.id,true,null,now+1000);
+  assert.equal((await repo.claimDocumentExpiryReminders(10,now+2000,60_000)).length,0);
+});
