@@ -100,3 +100,11 @@ jobs:
           CI: 'true'
           API_INTERNAL_URL: http://127.0.0.1:8080
         run: npm run test:e2e
+
+  office-renderer-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert a real DOCX through the isolated renderer
+        run: bash .github/scripts/office-renderer-smoke.sh

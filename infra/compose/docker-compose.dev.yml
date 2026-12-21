@@ -48,6 +48,17 @@ services:
       LIBREOFFICE_ENABLE_MACROS: 'false'
       LIBREOFFICE_DENY_PRIVATE_IPS: 'true'
       LIBREOFFICE_DENY_PUBLIC_IPS: 'true'
+      CHROMIUM_DISABLE_ROUTES: 'true'
+      CHROMIUM_DENY_PRIVATE_IPS: 'true'
+      CHROMIUM_DENY_PUBLIC_IPS: 'true'
+      API_DISABLE_DOWNLOAD_FROM: 'true'
+      API_DOWNLOAD_FROM_DENY_PRIVATE_IPS: 'true'
+      API_DOWNLOAD_FROM_DENY_PUBLIC_IPS: 'true'
+      WEBHOOK_DISABLE: 'true'
+      WEBHOOK_DENY_PRIVATE_IPS: 'true'
+      WEBHOOK_DENY_PUBLIC_IPS: 'true'
+      PDF_DENY_PRIVATE_IPS: 'true'
+      PDF_DENY_PUBLIC_IPS: 'true'
     ports:
       - '127.0.0.1:3001:3000'
     networks: [office-renderer]
@@ -71,7 +82,10 @@ services:
 
 networks:
   office-renderer:
-    internal: true
+    driver: bridge
+    driver_opts:
+      # The host needs the loopback-published API port; disable outbound SNAT on this dedicated bridge.
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
 
 volumes:
   pgdata:
