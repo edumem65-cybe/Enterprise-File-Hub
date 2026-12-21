@@ -65,6 +65,8 @@ export default function Home() {
   const [shareExpiry, setShareExpiry] = useState('');
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [sharedFiles, setSharedFiles] = useState<FileItem[]>([]);
+  const [favoriteFiles, setFavoriteFiles] = useState<FileItem[]>([]);
+  const [recentFiles, setRecentFiles] = useState<FileItem[]>([]);
   const [sharedFolders, setSharedFolders] = useState<Folder[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
@@ -258,6 +260,8 @@ export default function Home() {
   const loadSection = async (tab: string) => {
     await run(async () => {
       if (tab === 'shared') { const [files, folders] = await Promise.all([api<FileItem[]>('/api/v1/shared-files'), api<Folder[]>('/api/v1/shared-folders')]); setSharedFiles(files); setSharedFolders(folders); }
+      if (tab === 'favorites') setFavoriteFiles(await api<FileItem[]>('/api/v1/favorites'));
+      if (tab === 'recent') setRecentFiles(await api<FileItem[]>('/api/v1/recent'));
       if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
       if (tab === 'quarantine') setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
       setSection(tab);
@@ -287,6 +291,8 @@ export default function Home() {
   const nav = [
     { id: 'files', label: 'فایل‌های من', icon: '▤' },
     { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
+    { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★' },
+    { id: 'recent', label: 'فایل‌های اخیر', icon: '◷' },
     { id: 'scan', label: 'اسکن آپلودها', icon: '⛨' },
     { id: 'trash', label: 'سطل زباله', icon: '⌫' },
     { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉' },
@@ -330,7 +336,7 @@ export default function Home() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">▣</span> هاب فایل سازمانی</div>
-      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{item.label}</button>)}</nav></div>
+      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' || item.id === 'favorites' || item.id === 'recent' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{item.label}</button>)}</nav></div>
       <div className="side-footer"><div>{roleNames[user.role] ?? user.role}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
@@ -398,6 +404,7 @@ export default function Home() {
           </div>
         </>}
         {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>فایل‌های به‌اشتراک‌گذاشته‌شده با من</h3><div className="muted">فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.</div></div><button className="btn" onClick={() => void loadSection('shared')}>بروزرسانی</button></div><div className="table-wrap">{sharedFolders.length > 0 && <div className="upload-list"><strong>پوشه‌های مشترک</strong>{sharedFolders.map((folder) => <div className="upload-row" key={folder.id}><div className="upload-row-head"><span>{folder.name}</span><button className="btn small" onClick={() => { setSection('files'); void loadBrowse(folder.id); }}>باز کردن پوشه</button></div></div>)}</div>}<table><thead><tr><th>نام فایل</th><th>حجم</th><th>وضعیت</th><th>نسخه‌ها</th><th>عملیات</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">هنوز فایلی با شما به اشتراک گذاشته نشده است.</div>}</div></section>}
+        {(section === 'favorites' || section === 'recent') && <section className="panel"><div className="panel-head"><h3>{section === 'favorites' ? 'فایل‌های موردعلاقه' : 'آخرین فایل‌های بازشده'}</h3><button className="btn" onClick={() => void loadSection(section)}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>وضعیت اسکن</th><th>عملیات</th></tr></thead><tbody>{(section === 'favorites' ? favoriteFiles : recentFiles).map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><StatusBadge state={f.scanState ?? 'unknown'} label={scanLabel(f.scanState ?? 'unknown')} /></td><td><div className="actions"><button className="btn small" onClick={() => void loadBrowse(f.folderId).then(() => setSection('files'))}>باز کردن پوشه</button><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + f.id + '/favorite', { method: 'PUT', body: json({ enabled: section !== 'favorites' }) }); await loadSection(section); }, section === 'favorites' ? 'از علاقه‌مندی‌ها حذف شد' : 'به علاقه‌مندی‌ها اضافه شد')}>{section === 'favorites' ? 'حذف از علاقه‌مندی' : 'افزودن به علاقه‌مندی'}</button></div></td></tr>)}</tbody></table>{!(section === 'favorites' ? favoriteFiles : recentFiles).length && <EmptyState title={section === 'favorites' ? 'هنوز فایلی ذخیره نشده' : 'هنوز فایلی باز نشده'} description="فایل‌های انتخاب‌شده در این بخش نمایش داده می‌شوند." />}</div></section>}
         {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
         {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
         {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadSection('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
