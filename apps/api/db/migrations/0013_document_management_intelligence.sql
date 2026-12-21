@@ -193,3 +193,10 @@ CREATE TRIGGER document_workflow_events_no_update_delete
 CREATE TRIGGER document_workflow_events_no_truncate
   BEFORE TRUNCATE ON document_workflow_events
   FOR EACH STATEMENT EXECUTE FUNCTION document_workflow_events_reject_mutation();
+
+
+-- Backfill indexing work for existing clean versions; the queue is idempotent per immutable version.
+INSERT INTO document_extraction_jobs(file_id,version_id)
+SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id
+WHERE v.scan_state='clean' AND f.status='active'
+ON CONFLICT(version_id) DO NOTHING;
