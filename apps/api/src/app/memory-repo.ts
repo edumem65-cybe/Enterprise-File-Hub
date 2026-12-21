@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord, DocumentReportRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord, DocumentExpiryReminderRecord, DocumentReportRecord, DocumentAISuggestionRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -46,6 +46,7 @@ export class MemoryRepo implements Repo {
   documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
   documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
   documentExpiryReminders = new Map<string,{fileId:string;validUntil:number;leadDays:number;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'sent'|'failed'}>();
+  documentAISuggestions = new Map<string,DocumentAISuggestionRecord>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -538,6 +539,12 @@ export class MemoryRepo implements Repo {
   async saveSearch(s:SavedSearchRecord):Promise<void>{
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async saveDocumentAISuggestion(s:DocumentAISuggestionRecord):Promise<void>{
+    if(this.files.get(s.fileId)?.currentVersionId===s.versionId)this.documentAISuggestions.set(s.fileId,s);
+  }
+  async getDocumentAISuggestion(fileId:string):Promise<DocumentAISuggestionRecord|undefined>{
+    const s=this.documentAISuggestions.get(fileId);return s&&this.files.get(fileId)?.currentVersionId===s.versionId?s:undefined;
   }
   async expireDocuments(now:number):Promise<number>{
     let count=0;
