@@ -444,7 +444,7 @@ export class MemoryRepo implements Repo {
     return [...this.documentTags.values()].filter(x=>orgUnitId===null||x.orgUnitId===null||x.orgUnitId===orgUnitId).sort((a,b)=>a.normalizedName.localeCompare(b.normalizedName));
   }
   async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
-    const existing=[...this.documentTags.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.normalizedName===t.normalizedName);
+    const byId=this.documentTags.get(t.id);const existing=byId??[...this.documentTags.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.normalizedName===t.normalizedName);
     this.documentTags.set(existing?.id??t.id,{...t,id:existing?.id??t.id});
   }
   async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
