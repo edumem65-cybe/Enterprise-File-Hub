@@ -425,6 +425,8 @@ export class PostgresRepo implements Repo {
   }
   async insertPasswordResetToken(token: import('../app/ports.ts').PasswordResetRecord): Promise<void> {
     await this.transaction(async () => {
+      // Serialize concurrent reset requests for one account before rotating its active token.
+      await this.db().query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [token.userId]);
       await this.db().query("UPDATE password_reset_tokens SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL", [token.userId]);
       await this.db().query(`INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at,consumed_at,requested_ip,created_at)
         VALUES($1,$2,$3,to_timestamp($4::bigint/1000.0),NULL,$5,to_timestamp($6::bigint/1000.0))`,
