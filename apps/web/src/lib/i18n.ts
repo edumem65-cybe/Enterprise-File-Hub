@@ -340,7 +340,11 @@ const english: Record<string, string> = {
   "parent_not_found":"The parent folder was not found.",
   "purge_reason_required":"A reason is required for permanent deletion.",
   "query_too_short":"Enter at least two characters to search.",
-  "retention_protected":"The retention policy prevents this operation.",
+  "retention_protected":"The retention policy prevents this operation.",,
+  "حذف دائمی انتخاب‌شده‌ها":"Permanently delete selected",
+  "دلیل حذف دائمی گروهی (حداقل ۵ نویسه):":"Reason for bulk permanent deletion (at least 5 characters):",
+  "این فایل‌ها و همه نسخه‌هایشان برای همیشه حذف می‌شوند. ادامه می‌دهید؟":"These files and all their versions will be permanently deleted. Continue?",
+  "فایل‌های انتخاب‌شده برای همیشه حذف شدند":"Selected files were permanently deleted"
 };
 
 export function translate(value: string, locale: Locale): string {
