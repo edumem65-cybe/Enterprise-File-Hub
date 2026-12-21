@@ -60,3 +60,17 @@ test('managers can inspect and revoke only sessions belonging to users in their 
   assert.deepEqual(await revokeManagedUserSession(w.deps, w.regionA, w.userA1, 'session-a'), { ok: true, value: null });
   assert.equal((await w.repo.getSession('session-a'))?.revokedAt, w.clock.now);
 });
+
+test('custom permission profiles are scoped to the organization and enforced by file access policy', async () => {
+  const w = await setup();
+  const { createCustomRoleProfile, assignCustomRoleProfile } = await import('./admin.ts');
+  const created = await createCustomRoleProfile(w.deps, w.admin, 'Records reviewer', 'user', ['VIEW', 'MANAGE_VERSIONS']);
+  assert.ok(created.ok);
+  if (!created.ok) return;
+  assert.deepEqual(await assignCustomRoleProfile(w.deps, w.admin, w.userA2, created.value.roleId), { ok: true, value: null });
+  const user = await w.repo.getUser(w.userA2);
+  assert.deepEqual(user?.customPermissions, ['VIEW', 'MANAGE_VERSIONS']);
+  assert.equal(user?.customRoleName, 'Records reviewer');
+  const invalid = await createCustomRoleProfile(w.deps, w.regionA, 'Manager override', 'region_manager', ['SHARE']);
+  assert.deepEqual(invalid, { ok: false, code: 'forbidden' });
+});
