@@ -681,9 +681,9 @@ export class PostgresRepo implements Repo {
       ORDER BY created_at DESC LIMIT $3`,[ownerIds,requesterId,limit]);
     return r.rows.map(x=>this.toAccessRequest(x));
   }
-  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<void>{
-    await this.db().query(`UPDATE access_requests SET status=$2,decided_by=$3,decided_at=to_timestamp($4::bigint/1000.0)
-      WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<boolean>{
+    const r=await this.db().query(`UPDATE access_requests SET status=$2,decided_by=$3,decided_at=to_timestamp($4::bigint/1000.0)
+      WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);return (r.rowCount ?? 0) > 0;
   }
 
   // ---- audit, quarantine and metrics
