@@ -240,3 +240,12 @@ button:active:not(:disabled) { transform: translateY(1px); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.pagination {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 14px 16px; border-top: 1px solid var(--line); color: var(--muted);
+  font-size: 12px; flex-wrap: wrap;
+}
+.pagination button:disabled { opacity: .4; }
+:root[data-theme="dark"] .pagination { border-color: var(--line); }
+@media (max-width: 680px) { .pagination { justify-content: space-between; } }
