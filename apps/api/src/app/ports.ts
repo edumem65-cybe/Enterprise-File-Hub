@@ -283,7 +283,7 @@ export interface DocumentExtractionJobRecord { id: string; fileId: string; versi
 export interface DocumentExpiryReminderRecord { id: string; email: string; fileName: string; fileId: string; validUntil: number; leadDays: number; attempts: number; }
 export interface DocumentReportRecord {
   generatedAt: number; from: number; to: number;
-  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
+  totals: { activeDocuments: number; activeUsers: number; storageBytes: string; quotaBytes: string; quotaUsagePercent: number | null; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
   byType: { label: string; count: number }[];
   byOrgUnit: { label: string; count: number }[];
   activity: { day: string; uploads: number; downloads: number; shares: number; events: number }[];
