@@ -589,6 +589,49 @@ export async function listVersions(deps: Deps, actorId: string, fileId: string):
   return { ok: true, value: await deps.repo.listVersions(fileId) };
 }
 
+export interface PurgeVersionsBatchResult { purged: string[]; failed: Array<{ versionId: string; code: string }>; }
+
+// Version history is immutable by default. This explicit operation removes only selected non-current versions,
+// while PostgreSQL re-checks current-version, legal-hold, immutability and minimum-retention rules under row locks.
+export async function purgeVersionsBatch(deps: Deps, actorId: string, fileId: string, versionIds: string[], reason: string): Promise<Result<PurgeVersionsBatchResult>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const ids = [...new Set(versionIds)];
+  const auditReason = reason.trim();
+  if (ids.length === 0 || ids.length > 100 || ids.some((id) => typeof id !== 'string' || id.length > 128)) return fail('invalid_selection');
+  if (auditReason.length < 5) return fail('purge_reason_required');
+  if (auditReason.length > 500) return fail('invalid_reason');
+  const access = await fileAccess(deps, actor, fileId, 'MANAGE_VERSIONS');
+  if (access === undefined || access.file.status !== 'active') return fail('not_found');
+  await auditAdmin(deps, actor, access.admin, 'file', fileId);
+  const governance = await deps.repo.getFileGovernance(fileId);
+  if (governance === undefined) return fail('not_found');
+  const purged: string[] = [];
+  const failed: Array<{ versionId: string; code: string }> = [];
+  let cleanupPending = 0;
+  for (const versionId of ids) {
+    const version = await deps.repo.getVersion(versionId);
+    if (version === undefined || version.fileId !== fileId) { failed.push({ versionId, code: 'not_found' }); continue; }
+    if (version.id === access.file.currentVersionId) { failed.push({ versionId, code: 'current_version' }); continue; }
+    if (governance.legalHold) { failed.push({ versionId, code: 'legal_hold' }); continue; }
+    if (version.immutableUntil !== null && version.immutableUntil !== undefined && version.immutableUntil > deps.now()) { failed.push({ versionId, code: 'immutable_retention' }); continue; }
+    if (governance.permanentDeleteAdminOnly && actor.role !== 'super_admin') { failed.push({ versionId, code: 'admin_required' }); continue; }
+    const cleanCount = (await deps.repo.listVersions(fileId)).filter((item) => item.scanState === 'clean').length;
+    if (version.scanState === 'clean' && cleanCount <= governance.minVersionsKept) { failed.push({ versionId, code: 'retention_min_versions' }); continue; }
+    const removed = await deps.repo.purgeVersion(versionId, actor.role === 'super_admin', deps.now());
+    if (removed === null) { failed.push({ versionId, code: 'retention_or_version_changed' }); continue; }
+    purged.push(versionId);
+    try {
+      for (const stage of STAGES) await deps.storage.remove(stage, removed.blobKey);
+    } catch {
+      cleanupPending++;
+    }
+    await deps.repo.audit({ at: deps.now(), actorId, action: 'version.purge', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { versionId, reason: auditReason, sizeBytes: removed.sizeBytes.toString() } });
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'version.purge_batch', resourceType: 'file', resourceId: fileId, outcome: failed.length === 0 && cleanupPending === 0 ? 'success' : 'error', metadata: { requested: ids.length, purged: purged.length, failed: failed.length, cleanupPending, reason: auditReason } });
+  return { ok: true, value: { purged, failed } };
+}
+
 // Restoring creates a NEW version (history is never rewritten). The bytes were already scanned and hashed, so the copy is
 // clean at once; it still costs quota like any other version.
 export async function restoreVersion(deps: Deps, actorId: string, fileId: string, versionId: string): Promise<Result<{ versionId: string }>> {
