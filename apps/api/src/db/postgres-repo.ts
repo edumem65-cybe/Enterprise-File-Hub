@@ -781,6 +781,7 @@ export class PostgresRepo implements Repo {
   async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
     const r=await this.db().query(`UPDATE files SET document_type_id=$2,document_number=$3,document_status=$4,
       valid_until=CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5::bigint/1000.0) END,
+      archived_at=CASE WHEN $4='archived' THEN COALESCE(archived_at,now()) ELSE NULL END,
       document_metadata=$6::jsonb,updated_at=now() WHERE id=$1 AND status='active'`,
       [fileId,typeId,number,status,validUntil,JSON.stringify(metadata)]);
     if(r.rowCount!==1)throw new Error('file not found');
