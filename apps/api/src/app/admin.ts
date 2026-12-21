@@ -131,15 +131,17 @@ export async function listOrgUnits(deps: Deps, actorId: string): Promise<Result<
   return { ok: true, value: await deps.repo.listOrgUnits() };
 }
 
-export async function createOrgUnit(deps: Deps, actorId: string, name: string): Promise<Result<{ id: string }>> {
+export async function createOrgUnit(deps: Deps, actorId: string, name: string, parentId: string | null = null): Promise<Result<{ id: string }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
   if (actor.role !== 'super_admin') return fail('forbidden');
   const clean = name.normalize('NFC').trim();
   if (clean === '' || clean.length > 200) return fail('validation', [{ field: 'name', code: 'invalid' }]);
-  if ((await deps.repo.listOrgUnits()).some((o) => o.name === clean)) return fail('name_taken');
+  const units = await deps.repo.listOrgUnits();
+  if (units.some((o) => o.name.toLocaleLowerCase() === clean.toLocaleLowerCase() && o.parentId === parentId)) return fail('name_taken');
+  if (parentId !== null && !units.some((o) => o.id === parentId)) return fail('parent_not_found');
   const id = deps.newId();
-  await deps.repo.insertOrgUnit({ id, name: clean });
+  await deps.repo.insertOrgUnit({ id, name: clean, parentId });
   await deps.repo.audit({ at: deps.now(), actorId, action: 'org_unit.create', resourceType: 'org_unit', resourceId: id, outcome: 'success' });
   return { ok: true, value: { id } };
 }
