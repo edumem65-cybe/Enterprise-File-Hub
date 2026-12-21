@@ -539,6 +539,11 @@ export class MemoryRepo implements Repo {
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
   }
+  async expireDocuments(now:number):Promise<number>{
+    let count=0;
+    for(const [id,d] of this.fileDocumentDetails){const f=this.files.get(id);if(f?.status==='active'&&d.validUntil!==null&&d.validUntil<=now&&['draft','approved'].includes(d.documentStatus)){this.fileDocumentDetails.set(id,{...d,documentStatus:'expired'});count++;}}
+    return count;
+  }
   async getDocumentReport(ownerIds:string[]|null,filters:{from:number;to:number;orgUnitId?:string},now:number):Promise<DocumentReportRecord>{
     const scoped=(id:string)=>ownerIds===null||ownerIds.includes(id);
     const inRange=(at:number)=>at>=filters.from&&at<=filters.to;
