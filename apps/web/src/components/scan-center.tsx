@@ -58,7 +58,7 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
       if (isManager) setQuarantine(await api<Quarantined[]>('/api/v1/quarantine'));
       setError('');
     } catch (e) {
-      setError(e instanceof ApiError ? e.code : 'بارگذاری اطلاعات اسکن ناموفق بود.');
+      setError(t(e instanceof ApiError ? e.code : 'بارگذاری اطلاعات اسکن ناموفق بود.'));
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
           </div>
           <button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button>
         </div>
-        {error && <div className="notice error" style={{ margin: 16 }}>{error}</div>}
+        {error && <div className="notice error" style={{ margin: 16 }}>{t(error)}</div>}
         <div className="table-wrap">
           <table>
             <thead><tr><th>{t("فایل")}</th><th>{t("وضعیت")}</th><th>{t("پیشرفت")}</th><th>{t("نتیجه‌ی بررسی")}</th></tr></thead>

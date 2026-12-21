@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
 
 export function StatusBadge({ state, label }: { state: string; label: string }) {
   const tone = state === 'clean' || state === 'success' ? 'clean' :
@@ -13,18 +15,22 @@ export function EmptyState({ title, description, icon = '▤', action }: {
   icon?: string;
   action?: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className="empty" role="status">
     <div className="empty-icon" aria-hidden="true">{icon}</div>
-    <strong>{title}</strong>
-    {description && <p>{description}</p>}
+    <strong>{t(title)}</strong>
+    {description && <p>{t(description)}</p>}
     {action && <div className="empty-action">{action}</div>}
   </div>;
 }
 
 export function LoadingState({ label = 'در حال بارگذاری…' }: { label?: string }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className="loading-state" role="status" aria-live="polite">
     <span className="loading-spinner" aria-hidden="true" />
-    <span>{label}</span>
+    <span>{t(label)}</span>
   </div>;
 }
 
@@ -44,9 +50,11 @@ export function Toast({ kind, children, onDismiss }: {
   children: ReactNode;
   onDismiss?: () => void;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className={`notice ${kind === 'error' ? 'error' : kind === 'success' ? 'success' : ''}`} role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'}>
-    <span>{children}</span>
-    {onDismiss && <button className="btn small" style={{ float: 'left' }} onClick={onDismiss}>بستن</button>}
+    <span>{typeof children === 'string' ? t(children) : children}</span>
+    {onDismiss && <button className="btn small" style={{ float: 'left' }} onClick={onDismiss}>{t('بستن')}</button>}
   </div>;
 }
 
@@ -56,12 +64,15 @@ export function Pagination({ page, pageSize, total, onPageChange }: {
   total: number;
   onPageChange: (page: number) => void;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const format = (value: number) => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(value);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
-  return <nav className="pagination" aria-label="صفحه‌بندی فایل‌ها">
-    <button className="btn small" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>قبلی</button>
-    <span aria-live="polite">صفحه {page} از {pages} · {total} مورد</span>
-    <button className="btn small" disabled={page >= pages} onClick={() => onPageChange(Math.min(pages, page + 1))}>بعدی</button>
+  return <nav className="pagination" aria-label={t('صفحه‌بندی فایل‌ها')}>
+    <button className="btn small" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>{t('قبلی')}</button>
+    <span aria-live="polite">{t('صفحه')} {format(page)} {t('از')} {format(pages)} · {format(total)} {t('مورد')}</span>
+    <button className="btn small" disabled={page >= pages} onClick={() => onPageChange(Math.min(pages, page + 1))}>{t('بعدی')}</button>
   </nav>;
 }
 
@@ -70,6 +81,8 @@ export function Dialog({ title, onClose, children }: {
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
@@ -91,7 +104,7 @@ export function Dialog({ title, onClose, children }: {
     return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus(); };
   }, []);
   return <section ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-    <div className="modal-head"><h3 id={titleId}>{title}</h3><button className="btn small" onClick={onClose}>بستن</button></div>
+    <div className="modal-head"><h3 id={titleId}>{t(title)}</h3><button className="btn small" onClick={onClose}>{t('بستن')}</button></div>
     {children}
   </section>;
 }
@@ -119,10 +132,12 @@ export interface DataTableColumn<T> { key: string; label: string; render: (row: 
 export function DataTable<T extends { id: string }>({ rows, columns, empty }: {
   rows: T[]; columns: DataTableColumn<T>[]; empty?: ReactNode;
 }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   return <div className="table-wrap">
     <table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
       <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((column) => <td key={column.key}>{column.render(row)}</td>)}</tr>)}</tbody>
     </table>
-    {rows.length === 0 && (empty ?? <EmptyState title="موردی برای نمایش وجود ندارد" />)}
+    {rows.length === 0 && (empty ?? <EmptyState title={t('موردی برای نمایش وجود ندارد')} />)}
   </div>;
 }
