@@ -9,7 +9,9 @@ type Tag = { id: string; name: string; color: string };
 type UserChoice = { id: string; email: string; firstName: string; lastName: string; role: string };
 type Definition = { id: string; fieldKey: string; label: string; valueType: string; isRequired: boolean; options: string[] };
 type Review = { review: { id: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
-type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };\ntype SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };\ntype SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
+type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
+type SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };
+type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
 
 export function DocumentManagementPanel({ files, canManage }: { files: FileChoice[]; canManage: boolean }) {
   const [types, setTypes] = useState<DocType[]>([]);
