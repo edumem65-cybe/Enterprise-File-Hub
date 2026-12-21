@@ -642,7 +642,7 @@ export async function createShare(
   let principalId = input.targetUserId;
   let principalType: 'user' | 'group' = 'user';
   if (groupId !== null) {
-    const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+    const group = (await deps.repo.listGroups(actor.orgUnitId ?? actor.orgUnit)).find((g) => g.id === groupId);
     const memberIds = group === undefined ? [] : await deps.repo.listGroupMemberIds(groupId);
     if (group === undefined || memberIds.length === 0) return fail('invalid_target');
     for (const memberId of memberIds) {
