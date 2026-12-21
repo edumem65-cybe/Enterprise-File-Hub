@@ -562,7 +562,8 @@ export function registerRoutes(r: Router): void {
     const filters={typeId:ctx.url.searchParams.get('typeId')??undefined,status:ctx.url.searchParams.get('status')??undefined,
       tagId:ctx.url.searchParams.get('tagId')??undefined,ownerId:ctx.url.searchParams.get('ownerId')??undefined,
       orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined,from,to};
-    const rows=await ctx.app.deps.repo.searchDocuments(await files.scopeOwnerIds(ctx.app.deps,actor),q,filters,Math.max(1,Math.min(100,Number(ctx.url.searchParams.get('limit')??50)||50)));
+    const baseOwners=await files.scopeOwnerIds(ctx.app.deps,actor);const sharedOwners=await ctx.app.deps.repo.listSharedFiles(actor.id);const searchOwners=baseOwners===null?null:[...new Set([...baseOwners,...sharedOwners.map(x=>x.ownerId)])];
+    const rows=await ctx.app.deps.repo.searchDocuments(searchOwners,q,filters,Math.max(1,Math.min(100,Number(ctx.url.searchParams.get('limit')??50)||50)));
     const visible=[];
     for(const row of rows){const access=await documentFileAccess(ctx,row.file.id,'VIEW');if(access)visible.push({...row,file:fileDto(row.file)});}
     sendJson(ctx.res,200,visible);
@@ -580,7 +581,7 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/files/:id/related', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
     const actor=me(ctx);const detail=await ctx.app.deps.repo.listFileDocumentDetails(access.file.id);const tags=await ctx.app.deps.repo.listFileDocumentTags(access.file.id);
-    const ownerIds=await files.scopeOwnerIds(ctx.app.deps,actor);const found=new Map<string,{file:unknown;reason:string}>();
+    const baseOwners=await files.scopeOwnerIds(ctx.app.deps,actor);const sharedOwners=await ctx.app.deps.repo.listSharedFiles(actor.id);const ownerIds=baseOwners===null?null:[...new Set([...baseOwners,...sharedOwners.map(x=>x.ownerId)])];const found=new Map<string,{file:unknown;reason:string}>();
     if(detail?.documentTypeId){const rows=await ctx.app.deps.repo.searchDocuments(ownerIds,'',{typeId:detail.documentTypeId},30);for(const x of rows)if(x.file.id!==access.file.id)found.set(x.file.id,{file:fileDto(x.file),reason:'same_document_type'});}
     for(const tag of tags){const rows=await ctx.app.deps.repo.searchDocuments(ownerIds,'',{tagId:tag.id},20);for(const x of rows)if(x.file.id!==access.file.id&&!found.has(x.file.id))found.set(x.file.id,{file:fileDto(x.file),reason:'shared_tag'});}
     const visible=[];for(const x of found.values()){const file=(x.file as {id:string});if(await documentFileAccess(ctx,file.id,'VIEW'))visible.push(x);if(visible.length>=20)break;}
