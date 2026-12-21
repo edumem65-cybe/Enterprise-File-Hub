@@ -16,6 +16,9 @@ export interface AppConfig {
   uploadsEnabled: boolean; // when false, new uploads are refused with 503 uploads_disabled
   officeRendererUrl?: string | null; // private Gotenberg service; null disables Office previews
   documentExtractorUrl?: string | null; // private Tika service; null disables content extraction/OCR
+  documentAiApiUrl?: string | null;
+  documentAiApiKey?: string | null;
+  documentAiModel?: string | null;
   mailApiUrl?: string | null;
   mailApiKey?: string | null;
   mailFrom?: string | null;
