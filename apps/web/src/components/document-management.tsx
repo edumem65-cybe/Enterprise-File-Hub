@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
 type FileChoice = { id: string; name: string };
@@ -101,7 +101,6 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setComments(await api<{id:string;authorId:string;body:string;createdAt:number}[]>(`/api/v1/files/${selectedFile}/document/comments`));setNotice('نظر ثبت شد.');}
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
-  const currentType = useMemo(()=>types.find(t=>t.id===selectedType),[types,selectedType]);
   const runSearch = async (q=query) => {
     if(q.trim().length<2){setError('برای جست‌وجو حداقل دو نویسه وارد کنید.');return;}
     try{const params=new URLSearchParams({q:q.trim(),limit:'50'});if(selectedType)params.set('typeId',selectedType);setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
@@ -142,9 +141,9 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
       {details&&<div className="panel" style={{padding:14,marginTop:14}}>
         <div className="form-grid">
           <label className="field">نوع سند<select className="input" value={selectedType} onChange={async e=>{setSelectedType(e.target.value);setDefinitions(e.target.value?await api<Definition[]>(`/api/v1/document-types/${e.target.value}/metadata-definitions`):[]);}}><option value="">بدون نوع</option>{types.map(t=><option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}</select></label>
-          <label className="field">شماره سند<div className="toolbar"><input className="input" value={details.documentNumber??''} readOnly placeholder="شماره تخصیص نیافته" /><button className="btn small" type="button" onClick={()=>void assignNumber()} disabled={!selectedType}>تخصیص خودکار</button></div></label>
+          <label className="field">شماره سند<div className="toolbar"><input className="input" value={details.documentNumber??''} readOnly placeholder="شماره تخصیص نیافته" /><button className="btn small" type="button" onClick={()=>void assignNumber()} disabled={!selectedType||!!details.documentNumber}>تخصیص خودکار</button></div></label>
           <label className="field">اعتبار تا<input className="input" type="date" value={details.validUntil?new Date(details.validUntil).toISOString().slice(0,10):''} onChange={e=>setDetails(d=>d?{...d,validUntil:e.target.value?new Date(e.target.value+'T23:59:59Z').getTime():null}:d)} /></label>
-          <label className="field">وضعیت<select className="input" value={details.documentStatus} onChange={e=>setDetails(d=>d?{...d,documentStatus:e.target.value}:d)}><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="archived">بایگانی</option></select></label>
+          <label className="field">وضعیت<select className="input" value={details.documentStatus} disabled={details.documentStatus==='in_review'} onChange={e=>setDetails(d=>d?{...d,documentStatus:e.target.value}:d)}><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="archived">بایگانی</option></select></label>
         </div>
         {definitions.map(d=><label className="field" key={d.id}>{d.label}<input className="input" value={String(details.metadata[d.fieldKey]??'')} onChange={e=>setDetails(x=>x?{...x,metadata:{...x.metadata,[d.fieldKey]:e.target.value}}:x)} /></label>)}
         {canManage&&selectedType&&<form onSubmit={createDefinition} className="toolbar" style={{marginTop:12}}><input className="input" placeholder="کلید فیلد (مثلاً contract_no)" value={fieldKey} onChange={e=>setFieldKey(e.target.value)} required /><input className="input" placeholder="عنوان فیلد" value={fieldLabel} onChange={e=>setFieldLabel(e.target.value)} required /><button className="btn small">افزودن فیلد متادیتا</button></form>}
