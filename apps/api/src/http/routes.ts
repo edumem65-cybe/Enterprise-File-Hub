@@ -145,6 +145,14 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/users/:id/revoke-sessions', A, async (ctx) =>
     sendResult(ctx.res, await admin.revokeManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204),
   );
+  r.add('GET', '/api/v1/users/:id/sessions', A, async (ctx) =>
+    sendResult(ctx.res, await admin.listManagedUserSessions(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) =>
+      rows.map((session) => ({ id: session.id, createdAt: session.createdAt, lastSeenAt: session.lastSeenAt, expiresAt: session.expiresAt, revokedAt: session.revokedAt })),
+    ),
+  );
+  r.add('DELETE', '/api/v1/users/:id/sessions/:sessionId', A, async (ctx) =>
+    sendResult(ctx.res, await admin.revokeManagedUserSession(ctx.app.deps, me(ctx).id, ctx.params.id as string, ctx.params.sessionId as string), 204),
+  );
 
   r.add('GET', '/api/v1/org-units', A, async (ctx) => sendResult(ctx.res, await admin.listOrgUnits(ctx.app.deps, me(ctx).id)));
   r.add('GET', '/api/v1/groups', A, async (ctx) => sendResult(ctx.res, await admin.listOrganizationGroups(ctx.app.deps, me(ctx).id)));
