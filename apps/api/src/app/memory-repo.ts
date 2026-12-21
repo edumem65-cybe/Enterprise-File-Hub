@@ -176,6 +176,8 @@ export class MemoryRepo implements Repo {
   async getSessionByTokenHash(hash:string):Promise<SessionRecord|undefined>{
     return [...this.sessions.values()].find(s=>s.tokenHash===hash&&s.revokedAt===null);
   }
+  async getSession(id:string):Promise<SessionRecord|undefined>{return this.sessions.get(id);}
+  async listSessions(userId:string):Promise<SessionRecord[]>{return [...this.sessions.values()].filter(s=>s.userId===userId).sort((a,b)=>b.createdAt-a.createdAt);}
   async touchSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,lastSeenAt:at});}
   async revokeSession(id:string,at:number):Promise<void>{const s=this.sessions.get(id);if(s)this.sessions.set(id,{...s,revokedAt:at});}
   async revokeUserSessions(userId:string,exceptSessionId:string|null,at:number):Promise<void>{
