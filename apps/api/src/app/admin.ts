@@ -5,7 +5,7 @@ import type { Usage } from '../policy/quota.ts';
 import { parseCsv } from '../users/csv.ts';
 import type { FieldError } from '../users/user-input.ts';
 import { validateNewUser } from '../users/user-input.ts';
-import type { Deps, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
+import type { Deps, GroupRecord, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
 import { activeActor, createUser, fail } from './use-cases.ts';
 import type { Result } from './use-cases.ts';
 
@@ -184,5 +184,54 @@ export async function revokeManagedUserSessions(deps: Deps, actorId: string, tar
   if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
   await deps.repo.revokeUserSessions(target.id, null, deps.now());
   await deps.repo.audit({ at: deps.now(), actorId, action: 'user.sessions.revoke_all', resourceType: 'user', resourceId: target.id, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+
+export interface GroupWithMembers extends GroupRecord { memberIds: string[]; }
+
+export async function listOrganizationGroups(deps: Deps, actorId: string): Promise<Result<GroupWithMembers[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const groups = await deps.repo.listGroups(actor.orgUnit);
+  const value: GroupWithMembers[] = [];
+  for (const group of groups) value.push({ ...group, memberIds: await deps.repo.listGroupMemberIds(group.id) });
+  return { ok: true, value };
+}
+
+export async function createOrganizationGroup(deps: Deps, actorId: string, name: string, memberIds: string[]): Promise<Result<{ groupId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  const clean = name.normalize('NFC').trim();
+  if (!clean || clean.length > 120) return fail('validation', [{ field: 'name', code: 'invalid' }]);
+  const existing = await deps.repo.listGroups(actor.orgUnit);
+  if (existing.some((g) => g.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
+  const uniqueIds = [...new Set(memberIds)];
+  for (const id of uniqueIds) {
+    const member = await deps.repo.getUser(id);
+    if (member === undefined || !canManageUser(actor, member, 'edit')) return fail('invalid_member');
+  }
+  const group: GroupRecord = { id: deps.newId(), name: clean, orgUnit: actor.orgUnit };
+  await deps.repo.insertGroup(group);
+  await deps.repo.setGroupMembers(group.id, uniqueIds);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'group.create', resourceType: 'group', resourceId: group.id, outcome: 'success', metadata: { name: clean, members: uniqueIds.length } });
+  return { ok: true, value: { groupId: group.id } };
+}
+
+export async function updateOrganizationGroupMembers(deps: Deps, actorId: string, groupId: string, memberIds: string[]): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user') return fail('forbidden');
+  const group = (await deps.repo.listGroups(actor.orgUnit)).find((g) => g.id === groupId);
+  if (group === undefined) return fail('not_found');
+  const uniqueIds = [...new Set(memberIds)];
+  for (const id of uniqueIds) {
+    const member = await deps.repo.getUser(id);
+    if (member === undefined || !canManageUser(actor, member, 'edit')) return fail('invalid_member');
+  }
+  const before = await deps.repo.listGroupMemberIds(groupId);
+  await deps.repo.setGroupMembers(groupId, uniqueIds);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'group.members.update', resourceType: 'group', resourceId: groupId, outcome: 'success', metadata: { before: before.length, after: uniqueIds.length } });
   return { ok: true, value: null };
 }
