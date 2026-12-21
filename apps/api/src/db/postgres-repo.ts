@@ -843,6 +843,25 @@ export class PostgresRepo implements Repo {
     }
     return out;
   }
+  async listAssignedDocumentReviews(reviewerId:string){
+    const r=await this.db().query(`SELECT r.*,f.display_name FROM document_reviews r JOIN files f ON f.id=r.file_id
+      WHERE r.status='pending' AND EXISTS(SELECT 1 FROM document_review_steps s WHERE s.review_id=r.id AND s.reviewer_id=$1 AND s.step_no=r.current_step AND s.decision='pending')
+      ORDER BY r.due_at NULLS LAST,r.submitted_at`,[reviewerId]);
+    const out=[];
+    for(const x of r.rows){
+      const review:DocumentReviewRecord={id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),requestedBy:str(x.requested_by),status:x.status as DocumentReviewRecord['status'],currentStep:Number(x.current_step),submittedAt:ms(x.submitted_at) as number,completedAt:ms(x.completed_at),dueAt:ms(x.due_at)};
+      const [sr,er]=await Promise.all([this.db().query('SELECT * FROM document_review_steps WHERE review_id=$1 ORDER BY step_no,created_at',[review.id]),this.db().query('SELECT * FROM document_workflow_events WHERE review_id=$1 ORDER BY occurred_at,id',[review.id])]);
+      out.push({review,fileName:str(x.display_name),steps:sr.rows.map(s=>({id:str(s.id),reviewId:str(s.review_id),stepNo:Number(s.step_no),reviewerId:str(s.reviewer_id),decision:s.decision as DocumentReviewStepRecord['decision'],comment:(s.comment as string|null)??null,decidedAt:ms(s.decided_at)})),
+        events:er.rows.map(e=>({id:str(e.id),reviewId:str(e.review_id),actorId:(e.actor_id as string|null)??null,action:e.action as DocumentWorkflowEventRecord['action'],fromStatus:(e.from_status as string|null)??null,toStatus:(e.to_status as string|null)??null,comment:(e.comment as string|null)??null,occurredAt:ms(e.occurred_at) as number}))});
+    }
+    return out;
+  }
+  async reassignDocumentReviewStep(reviewId:string,stepNo:number,reviewerId:string,comment:string|null):Promise<boolean>{
+    const r=await this.db().query(`UPDATE document_review_steps s SET reviewer_id=$3,decision='pending',comment=$4,decided_at=NULL
+      FROM document_reviews r WHERE s.review_id=r.id AND s.review_id=$1 AND s.step_no=$2 AND r.status='pending' AND r.current_step=$2
+      RETURNING s.id`,[reviewId,stepNo,reviewerId,comment]);
+    return (r.rowCount??0)>0;
+  }
   async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
     return this.transaction(async()=>{
       const rr=await this.db().query("SELECT * FROM document_reviews WHERE id=$1 AND status='pending' FOR UPDATE",[reviewId]);const review=rr.rows[0];if(!review)return false;
