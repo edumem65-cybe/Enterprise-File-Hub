@@ -651,11 +651,13 @@ export function registerRoutes(r: Router): void {
       }
     }
     const current=await ctx.app.deps.repo.listFileDocumentDetails(access.file.id);
-    const validUntil=body.validUntil===null?null:body.validUntil===undefined?(current?.validUntil??null):Date.parse(String(body.validUntil));
+    const defaultValidity=type?.defaultValidityDays?ctx.app.deps.now()+type.defaultValidityDays*86_400_000:null;
+    const validUntil=body.validUntil===null?null:body.validUntil===undefined?(current?.validUntil??(typeId!==current?.documentTypeId?defaultValidity:null)):Date.parse(String(body.validUntil));
     if(validUntil!==null&&(!Number.isFinite(validUntil)||validUntil<=ctx.app.deps.now()))return sendError(ctx.res,400,'invalid_valid_until');
-    const status=str(body.documentStatus)??current?.documentStatus??'draft';
-    if(!['draft','approved','rejected','expired','archived'].includes(status))return sendError(ctx.res,400,'invalid_document_status');
-    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,typeId,body.documentNumber===null?null:(str(body.documentNumber)??current?.documentNumber??null),status,validUntil,metadata);
+    const status=body.documentStatus===undefined?(current?.documentStatus??'draft'):(str(body.documentStatus)??'');
+    if(!['draft','approved','archived','in_review'].includes(status)||status==='in_review'&&current?.documentStatus!=='in_review')return sendError(ctx.res,400,'invalid_document_status');
+    if(status==='approved'&&type?.requiresReview)return sendError(ctx.res,409,'approval_requires_review_workflow');
+    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,typeId,current?.documentNumber??null,status,validUntil,metadata);
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_metadata_updated',resourceType:'file',resourceId:access.file.id,outcome:'success'});
     sendJson(ctx.res,200,await ctx.app.deps.repo.listFileDocumentDetails(access.file.id));
   });
