@@ -643,7 +643,9 @@ export function registerRoutes(r: Router): void {
     const metadata=body.metadata&&typeof body.metadata==='object'&&!Array.isArray(body.metadata)?body.metadata as Record<string,unknown>:{};
     if(type){
       const defs=await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id);
+      if(Object.keys(metadata).some(key=>!defs.some(d=>d.fieldKey===key)))return sendError(ctx.res,400,'unknown_metadata_field');
       for(const d of defs){const v=metadata[d.fieldKey];if(d.isRequired&&(v===undefined||v===null||v===''))return sendError(ctx.res,400,'required_metadata_missing');
+        if(d.valueType==='text'&&typeof v==='string'&&v.length>10000)return sendError(ctx.res,400,'metadata_value_too_long');
         if(v===undefined||v===null)continue;
         const valid=d.valueType==='text'?typeof v==='string':d.valueType==='number'?typeof v==='number'&&Number.isFinite(v):d.valueType==='boolean'?typeof v==='boolean':
           d.valueType==='date'?typeof v==='string'&&!Number.isNaN(Date.parse(v)):d.valueType==='select'?typeof v==='string'&&d.options.includes(v):
