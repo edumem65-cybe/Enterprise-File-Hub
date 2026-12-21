@@ -495,6 +495,46 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
   });
 
+  // ------------------------------------------------------------ scoped management reports and exports
+  r.add('GET', '/api/v1/admin/reports', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const now=ctx.app.deps.now();const parse=(v:string|null,fallback:number)=>{if(!v)return fallback;const n=Date.parse(v);return Number.isFinite(n)?n:fallback;};
+    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=parse(ctx.url.searchParams.get('to'),now);
+    if(from>to||to-from>366*86_400_000||to>now+60_000)return sendError(ctx.res,400,'invalid_report_range');
+    const orgUnitId=ctx.url.searchParams.get('orgUnitId')??undefined;
+    const report=await ctx.app.deps.repo.getDocumentReport(await files.scopeOwnerIds(ctx.app.deps,actor),{from,to,orgUnitId},now);
+    sendJson(ctx.res,200,report);
+  });
+  r.add('GET', '/api/v1/admin/reports/export', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const now=ctx.app.deps.now();const parse=(v:string|null,fallback:number)=>{if(!v)return fallback;const n=Date.parse(v);return Number.isFinite(n)?n:fallback;};
+    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=parse(ctx.url.searchParams.get('to'),now);
+    if(from>to||to-from>366*86_400_000||to>now+60_000)return sendError(ctx.res,400,'invalid_report_range');
+    const report=await ctx.app.deps.repo.getDocumentReport(await files.scopeOwnerIds(ctx.app.deps,actor),{from,to,orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined},now);
+    const format=ctx.url.searchParams.get('format')??'xls';
+    const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]??ch));
+    const rows=[['شاخص','مقدار'],...Object.entries(report.totals).map(([k,v])=>[k,v]),['تاریخ شروع',new Date(from).toISOString()],['تاریخ پایان',new Date(to).toISOString()]];
+    if(format==='xls'){
+      const sheet=(name:string,data:unknown[][])=>`<Worksheet ss:Name="${esc(name)}"><Table>${data.map(row=>'<Row>'+row.map(cell=>`<Cell><Data ss:Type="${typeof cell==='number'?'Number':'String'}">${esc(cell)}</Data></Cell>`).join('')+'</Row>').join('')}</Table></Worksheet>`;
+      const xml=`<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheet('خلاصه',rows)}${sheet('انواع سند',[['نوع','تعداد'],...report.byType.map(x=>[x.label,x.count])])}${sheet('واحدها',[['واحد','تعداد'],...report.byOrgUnit.map(x=>[x.label,x.count])])}${sheet('فعالیت روزانه',[['روز','آپلود','دانلود','اشتراک','رویداد'],...report.activity.map(x=>[x.day,x.uploads,x.downloads,x.shares,x.events])])}</Workbook>`;
+      await ctx.app.deps.repo.audit({at:now,actorId:actor.id,action:'report.export.xls',resourceType:'report',outcome:'success'});
+      ctx.res.writeHead(200,{'Content-Type':'application/vnd.ms-excel; charset=utf-8','Content-Disposition':'attachment; filename="document-report.xls"','Cache-Control':'no-store'});
+      ctx.res.end('\uFEFF'+xml);return;
+    }
+    if(format==='pdf'){
+      if(!ctx.app.config.officeRendererUrl)return sendError(ctx.res,503,'pdf_export_unavailable');
+      const html=`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;padding:28px;color:#172033}h1{font-size:22px}table{border-collapse:collapse;width:100%;margin:14px 0}td,th{border:1px solid #ccd2dc;padding:8px;text-align:right}th{background:#eef1f6}.muted{color:#667085}</style><h1>گزارش مدیریتی اسناد</h1><p class="muted">از ${new Date(from).toLocaleDateString('fa-IR')} تا ${new Date(to).toLocaleDateString('fa-IR')}</p><table><tr><th>شاخص</th><th>مقدار</th></tr>${Object.entries(report.totals).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table><h2>بر اساس نوع سند</h2><table><tr><th>نوع</th><th>تعداد</th></tr>${report.byType.map(x=>`<tr><td>${esc(x.label)}</td><td>${x.count}</td></tr>`).join('')}</table><h2>بر اساس واحد سازمانی</h2><table><tr><th>واحد</th><th>تعداد</th></tr>${report.byOrgUnit.map(x=>`<tr><td>${esc(x.label)}</td><td>${x.count}</td></tr>`).join('')}</table><h2>فعالیت روزانه</h2><table><tr><th>روز</th><th>آپلود</th><th>دانلود</th><th>اشتراک</th><th>رویداد</th></tr>${report.activity.map(x=>`<tr><td>${esc(x.day)}</td><td>${x.uploads}</td><td>${x.downloads}</td><td>${x.shares}</td><td>${x.events}</td></tr>`).join('')}</table></html>`;
+      const form=new FormData();form.append('files',new Blob([html],{type:'text/html'}),'index.html');
+      const response=await fetch(new URL('/forms/chromium/convert/html',ctx.app.config.officeRendererUrl),{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(30_000)});
+      if(!response.ok)return sendError(ctx.res,503,'pdf_export_failed');
+      const pdf=Buffer.from(await response.arrayBuffer());if(pdf.length<5||pdf.subarray(0,5).toString('ascii')!=='%PDF-')return sendError(ctx.res,503,'pdf_export_failed');
+      await ctx.app.deps.repo.audit({at:now,actorId:actor.id,action:'report.export.pdf',resourceType:'report',outcome:'success'});
+      ctx.res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="document-report.pdf"','Cache-Control':'no-store'});
+      ctx.res.end(pdf);return;
+    }
+    return sendError(ctx.res,400,'unsupported_report_format');
+  });
+
   // ------------------------------------------------------------ executive reporting (global aggregates are super-admin only)
   r.add('GET', '/api/v1/admin/reports/overview', A, async (ctx) => {
     if (me(ctx).role !== 'super_admin') return sendError(ctx.res, 403, 'forbidden');
