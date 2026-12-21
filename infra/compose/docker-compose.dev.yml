@@ -32,6 +32,16 @@ services:
       timeout: 5s
       retries: 5
 
+  tika:
+    image: apache/tika:3.2.3.0-full
+    command: ['-c', '/etc/tika-config.xml']
+    volumes:
+      - ../tika-config.xml:/etc/tika-config.xml:ro
+    expose:
+      - '9998'
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 1.5
   clamav:
     image: clamav/clamav:1.4
     # اسکن با path روی volume مشترک (فقط خواندنی)؛ بدون محدودیت stream.
