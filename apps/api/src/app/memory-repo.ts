@@ -212,7 +212,13 @@ export class MemoryRepo implements Repo {
       sizeBytes:current?.sizeBytes??null,scanState:current?.scanState??null,versionCount:versions.length,updatedAt:this.trashedAt.get(f.id)??0};
   }
   async listFiles(folderId:string):Promise<FileListItem[]>{return [...this.files.values()].filter(f=>f.folderId===folderId&&f.status==='active').map(f=>this.fileItem(f));}
-  async listSharedFiles(userId:string):Promise<FileListItem[]>{\n    const grants=[...this.shareRecords.values()].filter(s=>s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));\n    const ids=new Set<string>();\n    for(const s of grants){if(s.resourceType==='file')ids.add(s.resourceId);else for(const f of this.files.values())if(f.folderId===s.resourceId)ids.add(f.id);}\n    return [...ids].map(id=>this.files.get(id)).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f));\n  }\n  async searchFiles(ownerIds:string[]|null,q:string,limit:number):Promise<FileListItem[]>{
+  async listSharedFiles(userId:string):Promise<FileListItem[]>{
+    const grants=[...this.shareRecords.values()].filter(s=>s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));
+    const ids=new Set<string>();
+    for(const s of grants){if(s.resourceType==='file')ids.add(s.resourceId);else for(const f of this.files.values())if(f.folderId===s.resourceId)ids.add(f.id);}
+    return [...ids].map(id=>this.files.get(id)).filter((f):f is FileRecord=>!!f&&f.status==='active').map(f=>this.fileItem(f));
+  }
+  async searchFiles(ownerIds:string[]|null,q:string,limit:number):Promise<FileListItem[]>{
     const n=q.toLowerCase();return [...this.files.values()].filter(f=>f.status==='active'&&f.name.toLowerCase().includes(n)&&(ownerIds===null||ownerIds.includes(f.ownerId))).slice(0,limit).map(f=>this.fileItem(f));
   }
   async listVersions(fileId:string):Promise<VersionRecord[]>{return [...this.versions.values()].filter(v=>v.fileId===fileId).sort((a,b)=>b.versionNo-a.versionNo);}

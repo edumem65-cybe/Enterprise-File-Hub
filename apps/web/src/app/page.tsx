@@ -61,7 +61,8 @@ export default function Home() {
   const [targetId, setTargetId] = useState('');
   const [sharePermissions, setSharePermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
   const [shareExpiry, setShareExpiry] = useState('');
-  const [trash, setTrash] = useState<TrashItem[]>([]);\n  const [sharedFiles, setSharedFiles] = useState<FileItem[]>([]);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
+  const [sharedFiles, setSharedFiles] = useState<FileItem[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
@@ -197,7 +198,8 @@ export default function Home() {
   const loadTrash = async () => { await run(async () => { setTrash(await api<TrashItem[]>('/api/v1/trash')); setSection('trash'); }); };
   const loadSection = async (tab: string) => {
     await run(async () => {
-      if (tab === 'shared') setSharedFiles(await api<FileItem[]>('/api/v1/shared-files'));\n      if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
+      if (tab === 'shared') setSharedFiles(await api<FileItem[]>('/api/v1/shared-files'));
+      if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
       if (tab === 'quarantine') setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
       setSection(tab);
     });
@@ -224,7 +226,8 @@ export default function Home() {
   };
 
   const nav = [
-    { id: 'files', label: 'فایل‌های من', icon: '▤' },\n    { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
+    { id: 'files', label: 'فایل‌های من', icon: '▤' },
+    { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
     { id: 'scan', label: 'اسکن آپلودها', icon: '⛨' },
     { id: 'trash', label: 'سطل زباله', icon: '⌫' },
     { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉' },
@@ -311,7 +314,8 @@ export default function Home() {
             </section>
           </div>
         </>}
-        {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>فایل‌های به‌اشتراک‌گذاشته‌شده با من</h3><div className="muted">فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.</div></div><button className="btn" onClick={() => void loadSection('shared')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>وضعیت</th><th>نسخه‌ها</th><th>عملیات</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">هنوز فایلی با شما به اشتراک گذاشته نشده است.</div>}</div></section>}\n        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
+        {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>فایل‌های به‌اشتراک‌گذاشته‌شده با من</h3><div className="muted">فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.</div></div><button className="btn" onClick={() => void loadSection('shared')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>وضعیت</th><th>نسخه‌ها</th><th>عملیات</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">هنوز فایلی با شما به اشتراک گذاشته نشده است.</div>}</div></section>}
+        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
         {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
         {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadSection('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
         {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadSection('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
