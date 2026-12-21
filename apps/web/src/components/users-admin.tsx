@@ -21,15 +21,15 @@ type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
 const GB = 1024 ** 3;
-const fa = (n: number | string) => new Intl.NumberFormat('fa-IR').format(Number(n));
-const bytes = (n: number | string | null | undefined) => {
-  if (n === null || n === undefined) return 'بدون محدودیت';
+const fa = (n: number | string, locale: 'fa' | 'en' = 'fa') => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(Number(n));
+const bytes = (n: number | string | null | undefined, locale: 'fa' | 'en' = 'fa') => {
+  if (n === null || n === undefined) return locale === 'fa' ? 'بدون محدودیت' : 'Unlimited';
   const value = Number(n);
-  if (value < 1024) return `${fa(value)} بایت`;
-  const units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+  if (value < 1024) return `${fa(value, locale, locale)} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
+  const units = locale === 'fa' ? ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['KB', 'MB', 'GB', 'TB'];
   let size = value / 1024, i = 0;
   while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
+  return `${new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
 };
 const msg = (e: unknown) => (e instanceof ApiError ? e.code : e instanceof Error ? e.message : 'خطای نامشخص');
 
@@ -113,7 +113,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       <div className="panel-head">
         <div>
           <h3>{t("مدیریت کاربران")}</h3>
-          <div className="muted">{isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما'} · {fa(visible.length)} مورد</div>
+          <div className="muted">{isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما'} · {fa(visible.length, locale)} مورد</div>
         </div>
         <div className="toolbar">
           <input className="input search" placeholder="جست‌وجوی نام یا ایمیل…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -153,9 +153,9 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
                       <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
                     </div>
-                    <div className="muted">{bytes(used)} از {bytes(quota)}</div>
+                    <div className="muted">{bytes(used, locale)} از {bytes(quota, locale)}</div>
                   </td>
-                  <td>{fa(u.usage.fileCount)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles)}</td>
+                  <td>{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
                   <td>
                     {u.status === 'active' ? <span className="status clean">{t("فعال")}</span> : <span className="status failed">{t("غیرفعال")}</span>}
                     {u.mustChangePassword && <div className="muted">{t("نیاز به تغییر رمز")}</div>}
@@ -242,7 +242,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
           {form.role !== 'super_admin' && <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
             <select className="input" value={form.quota_profile} onChange={set('quota_profile')}>
               <option value="">{t("سهمیه‌ی دستی")}</option>
-              {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes)}، {fa(p.maxFiles)} فایل)</option>)}
+              {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes, locale)}، {fa(p.maxFiles, locale)} فایل)</option>)}
             </select>
           </label>}
           {form.role !== 'super_admin' && !form.quota_profile && <>
@@ -278,7 +278,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
 
   const created = rows?.filter((r) => r.ok) ?? [];
   const failed = rows?.filter((r) => !r.ok) ?? [];
-  const issued: IssuedPassword | null = created.length ? { title: `${fa(created.length)} کاربر ساخته شد`, rows: created.map((r) => ({ label: r.email ?? '', password: r.temporaryPassword ?? '' })) } : null;
+  const issued: IssuedPassword | null = created.length ? { title: `${fa(created.length, locale)} کاربر ساخته شد`, rows: created.map((r) => ({ label: r.email ?? '', password: r.temporaryPassword ?? '' })) } : null;
 
   return (
     <Modal title="ورود گروهی کاربران از CSV" onClose={onClose}>
@@ -291,8 +291,8 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
         <div className="modal-actions"><button className="btn primary" disabled={!file || working} onClick={() => void run()}>{working ? 'در حال بررسی…' : 'ورود فایل'}</button><button className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </>}
       {rows && <>
-        <div className={`notice ${failed.length ? '' : 'success'}`}>{fa(created.length)} ردیف ساخته شد، {fa(failed.length)} ردیف ناموفق.</div>
-        {failed.length > 0 && <div className="table-wrap" style={{ maxHeight: 260, overflow: 'auto' }}><table><thead><tr><th>{t("ردیف")}</th><th>{t("خطا")}</th></tr></thead><tbody>{failed.map((r) => <tr key={r.line}><td>{fa(r.line)}</td><td>{r.errors?.map((x) => x.field).join('، ') || r.code}</td></tr>)}</tbody></table></div>}
+        <div className={`notice ${failed.length ? '' : 'success'}`}>{fa(created.length, locale)} ردیف ساخته شد، {fa(failed.length, locale)} ردیف ناموفق.</div>
+        {failed.length > 0 && <div className="table-wrap" style={{ maxHeight: 260, overflow: 'auto' }}><table><thead><tr><th>{t("ردیف")}</th><th>{t("خطا")}</th></tr></thead><tbody>{failed.map((r) => <tr key={r.line}><td>{fa(r.line, locale)}</td><td>{r.errors?.map((x) => x.field).join('، ') || r.code}</td></tr>)}</tbody></table></div>}
         <div className="modal-actions">
           {issued && <button className="btn primary" onClick={() => onDone(issued)}>{t("نمایش گذرواژه‌های موقت")}</button>}
           <button className="btn" onClick={() => onDone(null)}>{t("بستن")}</button>
@@ -326,7 +326,7 @@ function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () 
     <Modal title={`سهمیه‌ی ${user.firstName} ${user.lastName}`} onClose={onClose}>
       <form onSubmit={save}>
         {error && <div className="notice error">{error}</div>}
-        <div className="muted" style={{ marginBottom: 12 }}>مصرف فعلی: {bytes(used)} · فایل‌ها: {fa(user.usage.fileCount)}</div>
+        <div className="muted" style={{ marginBottom: 12 }}>مصرف فعلی: {bytes(used, locale)} · فایل‌ها: {fa(user.usage.fileCount, locale)}</div>
         <div className="form-grid">
           <label className="field">{t("حجم کل (گیگابایت)")}<input className="input" required dir="ltr" value={gb} onChange={(e) => setGb(e.target.value)} /></label>
           <label className="field">{t("حداکثر تعداد فایل")}<input className="input" required dir="ltr" value={files} onChange={(e) => setFiles(e.target.value)} /></label>
@@ -375,7 +375,7 @@ function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; on
   };
   return (
     <Modal title="قالب‌های سهمیه" onClose={onClose}>
-      {profiles.length > 0 && <div className="table-wrap" style={{ marginBottom: 16 }}><table><thead><tr><th>{t("نام")}</th><th>{t("حجم")}</th><th>{t("فایل")}</th></tr></thead><tbody>{profiles.map((p) => <tr key={p.name}><td>{p.name}</td><td>{bytes(p.quotaBytes)}</td><td>{fa(p.maxFiles)}</td></tr>)}</tbody></table></div>}
+      {profiles.length > 0 && <div className="table-wrap" style={{ marginBottom: 16 }}><table><thead><tr><th>{t("نام")}</th><th>{t("حجم")}</th><th>{t("فایل")}</th></tr></thead><tbody>{profiles.map((p) => <tr key={p.name}><td>{p.name}</td><td>{bytes(p.quotaBytes, locale)}</td><td>{fa(p.maxFiles, locale)}</td></tr>)}</tbody></table></div>}
       <form onSubmit={save}>
         {error && <div className="notice error">{error}</div>}
         <div className="form-grid">

@@ -39,7 +39,7 @@ export function IssuedPasswordDialog({
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="issued-title">
         <div className="modal-head">
-          <h3 id="issued-title">{data.title}</h3>
+          <h3 id="issued-title">{t(data.title)}</h3>
         </div>
         <div className="modal-body">
           <div className="notice error">{t("این گذرواژه‌ها فقط همین یک بار نمایش داده می‌شوند. قبل از بستن پنجره، آن‌ها را ذخیره یا منتقل کنید. کاربر باید در اولین ورود گذرواژه را تغییر دهد.")}</div>
@@ -57,7 +57,7 @@ export function IssuedPasswordDialog({
             </table>
           </div>
           <div className="modal-actions">
-            <button className="btn" onClick={() => void copy()}>{copied ? 'کپی شد' : 'کپی'}</button>
+            <button className="btn" onClick={() => void copy()}>{t(copied ? 'کپی شد' : 'کپی')}</button>
             <button className="btn" onClick={saveCsv}>{t("ذخیره CSV")}</button>
             <button className="btn primary" onClick={onClose}>{t("متوجه شدم، بستن")}</button>
           </div>
