@@ -275,7 +275,7 @@ export interface DocumentMetadataDefinitionRecord {
 export interface DocumentTagRecord { id: string; orgUnitId: string | null; name: string; normalizedName: string; color: string; createdBy: string | null; }
 export interface DocumentReviewRecord { id: string; fileId: string; versionId: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; currentStep: number; submittedAt: number; completedAt: number | null; dueAt: number | null; }
 export interface DocumentReviewStepRecord { id: string; reviewId: string; stepNo: number; reviewerId: string; decision: 'pending' | 'approved' | 'rejected' | 'skipped'; comment: string | null; decidedAt: number | null; }
-export interface DocumentWorkflowEventRecord { id: string; reviewId: string; actorId: string | null; action: 'submitted' | 'approved' | 'rejected' | 'commented' | 'cancelled' | 'reassigned'; fromStatus: string | null; toStatus: string | null; comment: string | null; occurredAt: number; }
+export interface DocumentWorkflowEventRecord { id: string; reviewId: string; actorId: string | null; action: 'submitted' | 'approved' | 'rejected' | 'commented' | 'cancelled' | 'reassigned'; fromStatus: string | null; toStatus: string | null; comment: string | null; occurredAt: number; }\nexport interface DocumentCommentRecord { id: string; fileId: string; reviewId: string | null; authorId: string; body: string; createdAt: number; }
 
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
@@ -346,7 +346,7 @@ export interface Repo {
   saveDocumentMetadataDefinition(definition: DocumentMetadataDefinitionRecord): Promise<void>;
   listDocumentTags(orgUnitId: string | null): Promise<DocumentTagRecord[]>;
   saveDocumentTag(tag: DocumentTagRecord): Promise<void>;
-  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;
+  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;\n  assignDocumentNumber(fileId: string, typeId: string): Promise<string>;\n  attachFileDocumentTags(fileId: string, tagIds: string[], actorId: string): Promise<void>;\n  listFileDocumentTags(fileId: string): Promise<DocumentTagRecord[]>;\n  addDocumentComment(comment: DocumentCommentRecord): Promise<void>;\n  listDocumentComments(fileId: string): Promise<DocumentCommentRecord[]>;
   listFileDocumentDetails(fileId: string): Promise<{ documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> } | undefined>;
   insertDocumentReview(review: DocumentReviewRecord, steps: DocumentReviewStepRecord[]): Promise<void>;
   getDocumentReview(id: string): Promise<DocumentReviewRecord | undefined>;
