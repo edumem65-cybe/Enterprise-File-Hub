@@ -205,7 +205,9 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError(''); setWorking(true);
     try {
-      const body: Record<string, string> = { ...form };\n      if (form.role === 'super_admin') delete body.parent_id; else if (actor.role === 'super_admin') body.parentId = form.parent_id;\n      delete body.parent_id;
+      const body: Record<string, string> = { ...form };
+      if (form.role === 'super_admin') delete body.parent_id; else if (actor.role === 'super_admin') body.parentId = form.parent_id;
+      delete body.parent_id;
       if (form.quota_profile) { delete body.quota_gb; delete body.max_files; } else { delete body.quota_profile; }
       const r = await api<{ userId: string; temporaryPassword: string }>('/api/v1/users', { method: 'POST', body: json(body) });
       onDone({ title: 'کاربر ایجاد شد', rows: [{ label: form.email, password: r.temporaryPassword }] });
@@ -225,7 +227,8 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
           <label className="field">ایمیل<input className="input" required type="email" dir="ltr" value={form.email} onChange={set('email')} /></label>
           <label className="field">موبایل (اختیاری)<input className="input" dir="ltr" value={form.phone} onChange={set('phone')} /></label>
           <label className="field">نقش<select className="input" value={form.role} onChange={set('role')}>{roles.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
-          {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">مدیر مستقیم<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">انتخاب مدیر</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}\n          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
+          {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">مدیر مستقیم<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">انتخاب مدیر</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}
+          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
           <label className="field">کد پرسنلی (اختیاری)<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
           <label className="field">عنوان شغلی (اختیاری)<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
           {form.role !== 'super_admin' && <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
@@ -233,7 +236,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
               <option value="">سهمیه‌ی دستی</option>
               {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes)}، {fa(p.maxFiles)} فایل)</option>)}
             </select>
-          </label>
+          </label>}
           {form.role !== 'super_admin' && !form.quota_profile && <>
             <label className="field">حجم کل (گیگابایت)<input className="input" required dir="ltr" value={form.quota_gb} onChange={set('quota_gb')} /></label>
             <label className="field">حداکثر تعداد فایل<input className="input" required dir="ltr" value={form.max_files} onChange={set('max_files')} /></label>
