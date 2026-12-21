@@ -15,6 +15,7 @@ export interface Actor {
   role: Role;
   managedBy: string | null;
   status: 'active' | 'disabled';
+  customPermissions?: ContentPermission[];
 }
 
 export interface UserRef {
@@ -22,4 +23,5 @@ export interface UserRef {
   role: Role;
   managedBy: string | null;
   status: 'active' | 'disabled';
+  customPermissions?: ContentPermission[];
 }
