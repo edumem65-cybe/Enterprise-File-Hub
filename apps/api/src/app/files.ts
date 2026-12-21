@@ -355,6 +355,27 @@ export async function searchFiles(deps: Deps, actorId: string, q: string): Promi
 
 // ---------------------------------------------------------------- versions
 
+export interface AuthorizedVersionPair { left: VersionRecord; right: VersionRecord; }
+
+export async function authorizedVersionPair(deps: Deps, actorId: string, fileId: string, leftId: string, rightId: string): Promise<Result<AuthorizedVersionPair>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (leftId === rightId) return fail('same_version');
+  const acc = await fileAccess(deps, actor, fileId, 'VIEW');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const [left, right] = await Promise.all([deps.repo.getVersion(leftId), deps.repo.getVersion(rightId)]);
+  if (left === undefined || right === undefined || left.fileId !== fileId || right.fileId !== fileId) return fail('not_found');
+  if (left.scanState !== 'clean' || right.scanState !== 'clean') return fail('not_available');
+  const allowed = new Set(['text/plain', 'text/csv', 'application/json']);
+  const leftMime = (left.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+  const rightMime = (right.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+  if (!allowed.has(leftMime) || leftMime !== rightMime) return fail('comparison_not_supported');
+  if (left.sizeBytes > 262144n || right.sizeBytes > 262144n) return fail('comparison_too_large');
+  await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'version.compare', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { leftVersion: left.versionNo, rightVersion: right.versionNo } });
+  return { ok: true, value: { left, right } };
+}
+
 export interface DownloadBundleEntry { fileName: string; blobKey: string; sizeBytes: bigint; versionId: string; fileId: string; }
 
 export async function authorizedDownloadBundle(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<DownloadBundleEntry[]>> {
