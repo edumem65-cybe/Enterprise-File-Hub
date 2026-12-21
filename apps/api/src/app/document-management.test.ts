@@ -79,4 +79,20 @@ test('expiry reminders are deduplicated and claimed with retry metadata', async 
   assert.equal(claimed.length,1);assert.equal(claimed[0]?.leadDays,7);
   await repo.completeDocumentExpiryReminder(claimed[0]!.id,true,null,now+1000);
   assert.equal((await repo.claimDocumentExpiryReminders(10,now+2000,60_000)).length,0);
+  assert.equal(await repo.expireDocuments(validUntil+1),1);
+  assert.equal((await repo.listFileDocumentDetails('file-a'))?.documentStatus,'expired');
+});
+
+
+test('management reports aggregate only the requested owner scope and include quota usage', async () => {
+  const repo=new MemoryRepo();const owner=makeUser('owner','org-a');owner.quotaBytes=1000n;await repo.insertUser(owner);
+  const now=1_700_000_000_000;await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  repo.usage.set('owner',{usedBytes:100n,reservedBytes:0n,fileCount:1,reservedFiles:0});
+  repo.auditLog.push({at:now,actorId:'owner',action:'upload.complete',resourceType:'file',resourceId:'file-a',outcome:'success'});
+  const report=await repo.getDocumentReport(['owner'],{from:now-1000,to:now+1000},now);
+  assert.equal(report.totals.activeDocuments,1);assert.equal(report.totals.activeUsers,1);
+  assert.equal(report.totals.storageBytes,'100');assert.equal(report.totals.quotaBytes,'1000');
+  assert.equal(report.totals.quotaUsagePercent,10);assert.equal(report.totals.uploads,1);
+  const isolated=await repo.getDocumentReport(['someone-else'],{from:now-1000,to:now+1000},now);
+  assert.equal(isolated.totals.activeDocuments,0);assert.equal(isolated.totals.storageBytes,'0');
 });
