@@ -1030,6 +1030,8 @@ export class PostgresRepo implements Repo {
         AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_documents,
       (SELECT count(*)::int FROM users u WHERE u.status='active' AND ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS active_users,
       (SELECT COALESCE(sum(uu.used_bytes),0)::bigint FROM user_usage uu JOIN users u ON u.id=uu.user_id WHERE ($1::uuid[] IS NULL OR uu.user_id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS storage_bytes,
+      (SELECT COALESCE(sum(u.quota_bytes),0)::bigint FROM users u WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quota_bytes,
+      (SELECT CASE WHEN COALESCE(sum(u.quota_bytes),0)>0 THEN round(COALESCE(sum(uu.used_bytes),0)*100.0/sum(u.quota_bytes),1) ELSE NULL END FROM users u JOIN user_usage uu ON uu.user_id=u.id WHERE ($1::uuid[] IS NULL OR u.id=ANY($1::uuid[])) AND ($4::uuid IS NULL OR u.org_unit_id=$4)) AS quota_usage_percent,
       (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
         AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) AND a.action ILIKE '%upload%') AS uploads,
       (SELECT count(*)::int FROM audit_events a WHERE a.occurred_at BETWEEN to_timestamp($2::bigint/1000.0) AND to_timestamp($3::bigint/1000.0)
@@ -1062,7 +1064,7 @@ export class PostgresRepo implements Repo {
       AND ($1::uuid[] IS NULL OR a.actor_id=ANY($1::uuid[])) GROUP BY date_trunc('day',a.occurred_at) ORDER BY date_trunc('day',a.occurred_at)`,
       [scope,filters.from,filters.to]);
     const x=totals.rows[0]??{};
-    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:Number(x.active_documents??0),activeUsers:Number(x.active_users??0),storageBytes:String(x.storage_bytes??0),
+    return {generatedAt:now,from:filters.from,to:filters.to,totals:{activeDocuments:Number(x.active_documents??0),activeUsers:Number(x.active_users??0),storageBytes:String(x.storage_bytes??0),quotaBytes:String(x.quota_bytes??0),quotaUsagePercent:x.quota_usage_percent==null?null:Number(x.quota_usage_percent),
       uploads:Number(x.uploads??0),downloads:Number(x.downloads??0),shares:Number(x.shares??0),auditEvents:Number(x.audit_events??0),
       quarantinedVersions:Number(x.quarantined_versions??0),reviewBacklog:Number(x.review_backlog??0),expiringDocuments:Number(x.expiring_documents??0)},
       byType:typeRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),byOrgUnit:unitRows.rows.map(r=>({label:str(r.label),count:Number(r.count)})),
