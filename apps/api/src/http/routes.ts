@@ -143,13 +143,16 @@ export function registerRoutes(r: Router): void {
     if (token.length < 32 || token.length > 128) return sendError(ctx.res, 400, 'invalid_reset_token');
     if (password.length > 128) return sendError(ctx.res, 422, 'weak_password');
     const tokenHash = hashToken(token);
-    // Check policy before consuming the one-time token, so a typo does not burn the link.
-    const tokenOwner = await ctx.app.deps.repo.consumePasswordResetToken(tokenHash, ctx.app.deps.now());
-    if (!tokenOwner) return sendError(ctx.res, 400, 'invalid_reset_token');
-    const user = await ctx.app.deps.repo.getUser(tokenOwner);
+    // Validate first, then atomically consume the token; weak-password retries must not burn a valid link.
+    const now = ctx.app.deps.now();
+    const reset = await ctx.app.deps.repo.getPasswordResetToken(tokenHash, now);
+    if (!reset) return sendError(ctx.res, 400, 'invalid_reset_token');
+    const user = await ctx.app.deps.repo.getUser(reset.userId);
     if (!user || user.status !== 'active') return sendError(ctx.res, 400, 'invalid_reset_token');
     const issues = checkPasswordPolicy(password, user.email);
     if (issues.length) return sendError(ctx.res, 422, 'weak_password', { errors: issues.map((code) => ({ field: 'newPassword', code })) });
+    const tokenOwner = await ctx.app.deps.repo.consumePasswordResetToken(tokenHash, now);
+    if (tokenOwner !== user.id) return sendError(ctx.res, 400, 'invalid_reset_token');
     await ctx.app.deps.repo.updateUser({ ...user, passwordHash: await hashPassword(password), mustChangePassword: false, failedLoginCount: 0, lockedUntil: null });
     await ctx.app.deps.repo.revokeUserSessions(user.id, null, ctx.app.deps.now());
     await ctx.app.deps.repo.audit({ at: ctx.app.deps.now(), actorId: user.id, action: 'password.reset.complete', outcome: 'success' });
