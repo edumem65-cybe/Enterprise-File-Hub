@@ -50,7 +50,7 @@ export function registerDownload(r: Router): void {
       if (!app.loginLimiter.allow(`public-share:${clientIp(req, app.config.trustProxy)}`, now)) return sendError(res, 429, 'too_many_attempts');
       const header = req.headers.authorization ?? '';
       if (!header.startsWith('Basic ')) {
-        res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Secure file share ${link.id}", charset="UTF-8"', 'Cache-Control': 'no-store' });
+        res.writeHead(401, { 'WWW-Authenticate': `Basic realm="Secure file share ${link.id}", charset="UTF-8"`, 'Cache-Control': 'no-store' });
         return void res.end();
       }
       let password = '';
@@ -63,7 +63,7 @@ export function registerDownload(r: Router): void {
         return sendError(res, 401, 'share_password_required');
       }
       if (!(await verifyPassword(password, link.passwordHash))) {
-        res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Secure file share", charset="UTF-8"', 'Cache-Control': 'no-store' });
+        res.writeHead(401, { 'WWW-Authenticate': `Basic realm="Secure file share ${link.id}", charset="UTF-8"`, 'Cache-Control': 'no-store' });
         return void res.end();
       }
     }
