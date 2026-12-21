@@ -15,6 +15,10 @@ export interface AppConfig {
   metricsToken: string | null;
   uploadsEnabled: boolean; // when false, new uploads are refused with 503 uploads_disabled
   officeRendererUrl?: string | null; // private Gotenberg service; null disables Office previews
+  mailApiUrl?: string | null;
+  mailApiKey?: string | null;
+  mailFrom?: string | null;
+  publicAppUrl?: string | null;
 }
 
 export interface App {
