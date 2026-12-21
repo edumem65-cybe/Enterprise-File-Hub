@@ -287,3 +287,22 @@ test('batch version purge requires a reason and caps the selection', async () =>
   assert.deepEqual(await purgeVersionBatch(w.deps, w.userA1, fileId, ['v1'], 'no'), { ok: false, code: 'purge_reason_required' });
   assert.deepEqual(await purgeVersionBatch(w.deps, w.userA1, fileId, Array.from({ length: 51 }, (_, i) => String(i)), 'approved cleanup'), { ok: false, code: 'invalid_selection' });
 });
+
+
+test('version purge requires MANAGE_VERSIONS rather than the broader DELETE permission', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  const current = (await w.repo.listVersions(fileId))[0]!;
+  const old = { ...current, id: 'shared-old-version', versionNo: 1, blobKey: 'shared-old-version-blob', createdAt: w.clock.now - 1000 };
+  await w.repo.insertVersion(old);
+  const file = await w.repo.getFile(fileId);
+  assert.ok(file);
+  await w.repo.updateFile({ ...file, currentVersionId: current.id });
+  await w.repo.insertShare({ id: 'delete-only-share', resourceType: 'file', resourceId: fileId, principalId: w.userA2, permissions: ['DELETE'], expiresAt: null, revokedAt: null, createdBy: w.userA1, createdAt: w.clock.now });
+  assert.deepEqual(await purgeVersionBatch(w.deps, w.userA2, fileId, [old.id], 'approved historical cleanup'), { ok: false, code: 'not_found' });
+  await w.repo.insertShare({ id: 'manage-versions-share', resourceType: 'file', resourceId: fileId, principalId: w.userA2, permissions: ['MANAGE_VERSIONS'], expiresAt: null, revokedAt: null, createdBy: w.userA1, createdAt: w.clock.now });
+  const result = await purgeVersionBatch(w.deps, w.userA2, fileId, [old.id], 'approved historical cleanup');
+  assert.ok(result.ok, result.ok ? '' : result.code);
+  assert.deepEqual(result.value.purged, [old.id]);
+  assert.equal(await w.repo.getVersion(old.id), undefined);
+});
