@@ -42,7 +42,8 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [reviewer, setReviewer] = useState('');
   const [reviewSteps,setReviewSteps]=useState<string[][]>([['']]);
   const [dueAt, setDueAt] = useState('');
-  const [newComment, setNewComment] = useState('');\n  const [inboxComment,setInboxComment]=useState('');
+  const [newComment, setNewComment] = useState('');
+  const [inboxComment,setInboxComment]=useState('');
 
   const loadInbox = async () => setInbox(await api<Review[]>('/api/v1/reviews/inbox'));
   const loadCatalog = async () => {
