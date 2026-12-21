@@ -92,7 +92,13 @@ export class MemoryRepo implements Repo {
     return this.folders.get(id);
   }
   async folderPermissions(userId: string, folderId: string): Promise<ReadonlySet<ContentPermission>> {
-    return this.folderAcl.get(`${userId}|${folderId}`) ?? new Set();
+    const permissions = new Set<ContentPermission>(this.folderAcl.get(`${userId}|${folderId}`) ?? []);
+    for (const share of this.shareRecords.values()) {
+      if (share.resourceType === 'folder' && share.resourceId === folderId && share.principalId === userId && share.revokedAt === null && (share.expiresAt === null || share.expiresAt > Date.now())) {
+        for (const permission of share.permissions) permissions.add(permission);
+      }
+    }
+    return permissions;
   }
   async sharePermissions(userId: string, fileId: string): Promise<ReadonlySet<ContentPermission>> {
     const permissions = new Set<ContentPermission>(this.shares.get(`${userId}|${fileId}`) ?? []);
@@ -220,6 +226,10 @@ export class MemoryRepo implements Repo {
       sizeBytes:current?.sizeBytes??null,scanState:current?.scanState??null,versionCount:versions.length,updatedAt:this.trashedAt.get(f.id)??0};
   }
   async listFiles(folderId:string):Promise<FileListItem[]>{return [...this.files.values()].filter(f=>f.folderId===folderId&&f.status==='active').map(f=>this.fileItem(f));}
+  async listSharedFolders(userId:string):Promise<FolderFull[]>{
+    const ids=new Set([...this.shareRecords.values()].filter(s=>s.resourceType==='folder'&&s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&(s.permissions.includes('VIEW')||s.permissions.includes('UPLOAD'))).map(s=>s.resourceId));
+    return [...ids].map(id=>this.folderDetails.get(id)).filter((f):f is FolderFull=>!!f);
+  }
   async listSharedFiles(userId:string):Promise<FileListItem[]>{
     const grants=[...this.shareRecords.values()].filter(s=>s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));
     const ids=new Set<string>();

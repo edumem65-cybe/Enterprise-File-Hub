@@ -221,6 +221,7 @@ export function registerRoutes(r: Router): void {
     sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
   });
 
+  r.add('GET', '/api/v1/shared-folders', A, async (ctx) => sendResult(ctx.res, await files.listSharedFolders(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(folderDto)));
   r.add('GET', '/api/v1/shared-files', A, async (ctx) => sendResult(ctx.res, await files.listSharedFiles(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));
 
   // ------------------------------------------------------------ trash
@@ -229,6 +230,13 @@ export function registerRoutes(r: Router): void {
   r.add('DELETE', '/api/v1/trash/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);
+  });
+
+  r.add('GET', '/api/v1/folders/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listFolderShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
+  r.add('POST', '/api/v1/folders/:id/shares', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const expires = body.expiresAt === null || body.expiresAt === undefined ? null : Number(body.expiresAt);
+    sendResult(ctx.res, await files.createFolderShare(ctx.app.deps, me(ctx).id, { folderId: ctx.params.id as string, targetUserId: str(body.targetUserId) ?? '', permissions: Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [], expiresAt: expires !== null && Number.isFinite(expires) ? expires : null }), 201);
   });
 
   // ------------------------------------------------------------ shares

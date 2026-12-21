@@ -288,7 +288,17 @@ export class PostgresRepo implements Repo {
             OR (a.principal_type = 'group' AND a.principal_id IN (SELECT group_id FROM group_members WHERE user_id = $1)))`,
       [userId, folderId],
     );
-    return new Set(r.rows.map((x) => x.permission as ContentPermission));
+    const permissions = new Set(r.rows.map((x) => x.permission as ContentPermission));
+    const shared = await this.db().query(
+      `SELECT DISTINCT unnest(s.permissions) AS permission FROM shares s
+        WHERE s.resource_type='folder' AND s.resource_id=$2 AND s.revoked_at IS NULL
+          AND (s.expires_at IS NULL OR s.expires_at>now())
+          AND ((s.principal_type='user' AND s.principal_id=$1)
+            OR (s.principal_type='group' AND s.principal_id IN (SELECT group_id FROM group_members WHERE user_id=$1)))`,
+      [userId, folderId],
+    );
+    for (const row of shared.rows) permissions.add(row.permission as ContentPermission);
+    return permissions;
   }
 
   // Active (not revoked, not expired) shares on the file or directly on its folder, to the user or one of their groups.
@@ -481,6 +491,15 @@ export class PostgresRepo implements Repo {
     return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],
       currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
+  async listSharedFolders(userId:string):Promise<FolderFull[]>{
+    const r=await this.db().query(`SELECT DISTINCT f.id,f.parent_id,f.owner_id,f.name,f.path_ids
+      FROM shares s JOIN folders f ON f.id=s.resource_id AND f.deleted_at IS NULL
+      WHERE s.resource_type='folder' AND s.principal_type='user' AND s.principal_id=$1
+        AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now())
+        AND (s.permissions @> ARRAY['VIEW']::text[] OR s.permissions @> ARRAY['UPLOAD']::text[])
+      ORDER BY lower(f.name)`,[userId]);
+    return r.rows.map(x=>({id:str(x.id),parentId:(x.parent_id as string|null)??null,ownerId:str(x.owner_id),name:str(x.name),pathIds:str(x.path_ids)}));
   }
   async listSharedFiles(userId:string):Promise<FileListItem[]>{
     const r=await this.db().query(`SELECT DISTINCT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
