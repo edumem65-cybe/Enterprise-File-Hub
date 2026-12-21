@@ -262,6 +262,21 @@ export interface MetricsSnapshot {
   usedBytes: bigint;
 }
 
+export interface DocumentTypeRecord {
+  id: string; orgUnitId: string | null; code: string; name: string; description: string | null;
+  numberingPrefix: string; numberingNext: number; numberingWidth: number; requiresReview: boolean;
+  defaultValidityDays: number | null; isActive: boolean; createdBy: string | null;
+}
+export interface DocumentMetadataDefinitionRecord {
+  id: string; documentTypeId: string; fieldKey: string; label: string;
+  valueType: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multi_select';
+  isRequired: boolean; isSearchable: boolean; options: string[]; sortOrder: number;
+}
+export interface DocumentTagRecord { id: string; orgUnitId: string | null; name: string; normalizedName: string; color: string; createdBy: string | null; }
+export interface DocumentReviewRecord { id: string; fileId: string; versionId: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; currentStep: number; submittedAt: number; completedAt: number | null; dueAt: number | null; }
+export interface DocumentReviewStepRecord { id: string; reviewId: string; stepNo: number; reviewerId: string; decision: 'pending' | 'approved' | 'rejected' | 'skipped'; comment: string | null; decidedAt: number | null; }
+export interface DocumentWorkflowEventRecord { id: string; reviewId: string; actorId: string | null; action: 'submitted' | 'approved' | 'rejected' | 'commented' | 'cancelled' | 'reassigned'; fromStatus: string | null; toStatus: string | null; comment: string | null; occurredAt: number; }
+
 // Persistence port. The PostgreSQL adapter implements it; tests use the in-memory one.
 export interface Repo {
   getUser(id: string): Promise<UserRecord | undefined>;
@@ -323,6 +338,22 @@ export interface Repo {
   insertOrgUnit(o: OrgUnitRecord): Promise<void>;
   listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
   upsertQuotaProfile(p: QuotaProfileRecord): Promise<void>;
+
+  // document management catalog and workflow
+  listDocumentTypes(orgUnitId: string | null): Promise<DocumentTypeRecord[]>;
+  saveDocumentType(type: DocumentTypeRecord): Promise<void>;
+  listDocumentMetadataDefinitions(documentTypeId: string): Promise<DocumentMetadataDefinitionRecord[]>;
+  saveDocumentMetadataDefinition(definition: DocumentMetadataDefinitionRecord): Promise<void>;
+  listDocumentTags(orgUnitId: string | null): Promise<DocumentTagRecord[]>;
+  saveDocumentTag(tag: DocumentTagRecord): Promise<void>;
+  setFileDocumentDetails(fileId: string, typeId: string | null, documentNumber: string | null, documentStatus: string, validUntil: number | null, metadata: Record<string, unknown>): Promise<void>;
+  listFileDocumentDetails(fileId: string): Promise<{ documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> } | undefined>;
+  insertDocumentReview(review: DocumentReviewRecord, steps: DocumentReviewStepRecord[]): Promise<void>;
+  getDocumentReview(id: string): Promise<DocumentReviewRecord | undefined>;
+  listDocumentReviews(fileId: string, reviewerId: string | null): Promise<{ review: DocumentReviewRecord; steps: DocumentReviewStepRecord[]; events: DocumentWorkflowEventRecord[] }[]>;
+  decideDocumentReviewStep(reviewId: string, reviewerId: string, decision: 'approved' | 'rejected', comment: string | null, at: number): Promise<boolean>;
+  appendDocumentWorkflowEvent(event: DocumentWorkflowEventRecord): Promise<void>;
+  listDocumentExpiry(before: number, after: number, limit: number): Promise<{ fileId: string; name: string; ownerId: string; validUntil: number }[]>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
