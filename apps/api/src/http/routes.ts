@@ -633,7 +633,7 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/files/:id/document', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
     const [details,tags,comments,aiSuggestion]=await Promise.all([ctx.app.deps.repo.listFileDocumentDetails(access.file.id),ctx.app.deps.repo.listFileDocumentTags(access.file.id),ctx.app.deps.repo.listDocumentComments(access.file.id),ctx.app.deps.repo.getDocumentAISuggestion(access.file.id)]);
-    sendJson(ctx.res,200,{details:details??null,tags,comments,aiSuggestion:aiSuggestion??null});
+    sendJson(ctx.res,200,{details:details??null,tags,comments,aiSuggestion:me(ctx).role==='user'?null:(aiSuggestion??null)});
   });
   r.add('PUT', '/api/v1/files/:id/document', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
@@ -675,7 +675,8 @@ export function registerRoutes(r: Router): void {
     const type=(await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null)).find(x=>x.id===suggestion.suggestedTypeId);
     if(!type)return sendError(ctx.res,409,'suggested_type_unavailable');
     const validUntil=current?.validUntil??(type.defaultValidityDays?ctx.app.deps.now()+type.defaultValidityDays*86_400_000:null);
-    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,type.id,current?.documentNumber??null,current?.documentStatus??'draft',validUntil,current?.metadata??{});
+    const definitions=await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id);const metadata=Object.fromEntries(Object.entries(current?.metadata??{}).filter(([key])=>definitions.some(d=>d.fieldKey===key)));
+    await ctx.app.deps.repo.setFileDocumentDetails(access.file.id,type.id,current?.documentNumber??null,current?.documentStatus??'draft',validUntil,metadata);
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:me(ctx).id,action:'document_ai_suggestion_accepted',resourceType:'file',resourceId:access.file.id,outcome:'success',metadata:{suggestedTypeId:type.id,confidence:suggestion.confidence}});
     sendJson(ctx.res,200,{applied:true,documentTypeId:type.id});
   });
