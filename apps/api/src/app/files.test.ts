@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -207,4 +207,29 @@ test('batch trash restore rejects empty and oversized selections',async()=>{
   const w=await setup();
   assert.deepEqual(await restoreTrashBatch(w.deps,w.userA1,[]),{ok:false,code:'invalid_selection'});
   assert.deepEqual(await restoreTrashBatch(w.deps,w.userA1,Array.from({length:101},(_,i)=>String(i))),{ok:false,code:'invalid_selection'});
+});
+
+
+test('batch permanent deletion preserves legal holds and reports partial outcomes', async () => {
+  const w = await setup();
+  const first = await makeCleanFile(w);
+  const other = await createFolder(w.deps, w.userA1, null, 'other-purge-target');
+  assert.ok(other.ok);
+  const second = await makeCleanFile(w, other.value.folderId);
+  assert.ok((await trashFile(w.deps, w.userA1, first)).ok);
+  assert.ok((await trashFile(w.deps, w.userA1, second)).ok);
+  assert.ok((await setLegalHold(w.deps, w.admin, first, true, 'legal preservation order')).ok);
+  const result = await purgeTrashBatch(w.deps, w.admin, [first, second, first], 'approved bulk cleanup');
+  assert.ok(result.ok, result.ok ? '' : result.code);
+  assert.deepEqual(result.value.purged, [second]);
+  assert.deepEqual(result.value.failed, [{ fileId: first, code: 'legal_hold' }]);
+  assert.ok(await w.repo.getFile(first));
+  assert.equal(await w.repo.getFile(second), undefined);
+  assert.ok(w.repo.auditLog.some(e => e.action === 'trash.purge_batch' && e.outcome === 'error'));
+});
+
+test('batch permanent deletion rejects invalid reason and oversized selection', async () => {
+  const w = await setup();
+  assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, ['file-1'], 'no'), { ok: false, code: 'invalid_selection' });
+  assert.deepEqual(await purgeTrashBatch(w.deps, w.admin, Array.from({ length: 101 }, (_, i) => String(i)), 'approved cleanup'), { ok: false, code: 'invalid_selection' });
 });
