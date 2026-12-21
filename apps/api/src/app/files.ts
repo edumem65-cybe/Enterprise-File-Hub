@@ -779,7 +779,7 @@ export async function requestFileAccess(
   const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD']);
   const requested = [...new Set(permissions)] as ContentPermission[];
   if (requested.length === 0 || requested.some((p) => !allowed.has(p))) return fail('invalid_permissions');
-  const missing = [];
+  const missing: ContentPermission[] = [];
   for (const permission of requested) if (await fileAccess(deps, actor, fileId, permission) === undefined) missing.push(permission);
   if (missing.length === 0) return fail('already_has_access');
   const existing = await deps.repo.listAccessRequests([], actorId, 100);
