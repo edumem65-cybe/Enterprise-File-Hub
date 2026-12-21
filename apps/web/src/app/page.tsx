@@ -353,12 +353,36 @@ export default function Home() {
     if (!reason?.trim() || reason.trim().length < 5) return;
     if (!window.confirm(t('این فایل‌ها و همه نسخه‌هایشان برای همیشه حذف می‌شوند. ادامه می‌دهید؟'))) return;
     void run(async () => {
+      const selectedTrash = [...trash];
       const result = await api<{ purged: string[]; failed: Array<{ fileId: string; code: string }> }>('/api/v1/trash/purge-batch', { method: 'POST', body: json({ fileIds: selectedTrashIds, reason: reason.trim() }) });
       setSelectedTrashIds([]);
       setTrash(await api<TrashItem[]>('/api/v1/trash'));
       await refreshUsage();
-      if (result.failed.length) throw new Error(locale === 'fa' ? `${result.purged.length} فایل حذف شد؛ ${result.failed.length} مورد به دلیل محدودیت نگهداری یا مجوز حذف نشد.` : `${result.purged.length} files deleted; ${result.failed.length} were blocked by retention or permissions.`);
-    }, t('فایل‌های انتخاب‌شده برای همیشه حذف شدند'));
+      if (result.failed.length) {
+        const reasonFa: Record<string, string> = {
+          legal_hold: 'تحت نگهداری قانونی است',
+          immutable_retention: 'دارای نسخه قفل‌شده در دوره نگهداری است',
+          admin_required: 'حذف دائمی فقط برای مدیر ارشد مجاز است',
+          retention_protected: 'سیاست نگهداری مانع حذف است',
+          purge_reason_required: 'دلیل حذف معتبر ثبت نشده است',
+          not_found: 'فایل یافت نشد یا قبلاً حذف شده است',
+          unauthorized: 'مجوز حذف وجود ندارد',
+          invalid_state: 'وضعیت فایل اجازه حذف نمی‌دهد',
+        };
+        const details = result.failed.slice(0, 5).map((item) => {
+          const name = selectedTrash.find((file) => file.fileId === item.fileId)?.name ?? item.fileId.slice(0, 8);
+          const why = locale === 'fa' ? (reasonFa[item.code] ?? item.code) : t(item.code);
+          return name + ': ' + why;
+        });
+        const remaining = result.failed.length - details.length;
+        const summary = locale === 'fa'
+          ? `${result.purged.length} فایل حذف شد؛ ${result.failed.length} فایل حذف نشد.`
+          : `${result.purged.length} files deleted; ${result.failed.length} files could not be deleted.`;
+        setNotice({ text: summary + ' ' + details.join(' | ') + (remaining > 0 ? (locale === 'fa' ? ` و ${remaining} مورد دیگر` : ` and ${remaining} more`) : ''), kind: 'info' });
+      } else {
+        setNotice({ text: t('فایل‌های انتخاب‌شده برای همیشه حذف شدند'), kind: 'success' });
+      }
+    });
   };
 
   const nav = [
