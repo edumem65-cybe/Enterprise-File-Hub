@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { checkPasswordPolicy, hashPassword, verifyPassword } from '../auth/password.ts';
 import { canManageUser, userScope } from '../policy/access-policy.ts';
 import type { Usage } from '../policy/quota.ts';
+import type { ContentPermission } from '../policy/types.ts';
 import { parseCsv } from '../users/csv.ts';
 import type { FieldError } from '../users/user-input.ts';
 import { validateNewUser } from '../users/user-input.ts';
-import type { Deps, GroupRecord, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
+import type { Deps, CustomRoleRecord, GroupRecord, OrgUnitRecord, QuotaProfileRecord, UserRecord } from './ports.ts';
 import { activeActor, createUser, fail } from './use-cases.ts';
 import type { Result } from './use-cases.ts';
 
@@ -256,5 +257,50 @@ export async function revokeManagedUserSession(deps: Deps, actorId: string, targ
   if (session === undefined || session.userId !== targetId) return fail('not_found');
   if (session.revokedAt === null) await deps.repo.revokeSession(sessionId, deps.now());
   await deps.repo.audit({ at: deps.now(), actorId, action: 'user.session.revoke', resourceType: 'session', resourceId: sessionId, outcome: 'success', metadata: { userId: targetId } });
+  return { ok: true, value: null };
+}
+
+
+const CUSTOMIZABLE_PERMISSIONS: ReadonlySet<string> = new Set(['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL']);
+
+export async function listCustomRoleProfiles(deps: Deps, actorId: string): Promise<Result<CustomRoleRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user' || !actor.orgUnitId) return fail('forbidden');
+  return { ok: true, value: await deps.repo.listCustomRoles(actor.orgUnitId) };
+}
+
+export async function createCustomRoleProfile(
+  deps: Deps, actorId: string, name: string, baseRole: string, permissions: string[],
+): Promise<Result<{ roleId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (actor.role === 'user' || !actor.orgUnitId) return fail('forbidden');
+  const clean = name.normalize('NFC').trim();
+  if (!clean || clean.length > 100) return fail('validation', [{ field: 'name', code: 'invalid' }]);
+  if (baseRole !== 'user' && baseRole !== 'region_manager') return fail('invalid_base_role');
+  if (actor.role === 'region_manager' && baseRole !== 'user') return fail('forbidden');
+  const perms = [...new Set(permissions)] as ContentPermission[];
+  if (perms.some((p) => !CUSTOMIZABLE_PERMISSIONS.has(p))) return fail('invalid_permissions');
+  const existing = await deps.repo.listCustomRoles(actor.orgUnitId);
+  if (existing.some((r) => r.name.toLocaleLowerCase() === clean.toLocaleLowerCase())) return fail('name_taken');
+  const role: CustomRoleRecord = { id: deps.newId(), name: clean, orgUnitId: actor.orgUnitId, baseRole, permissions: perms };
+  await deps.repo.insertCustomRole(role, actorId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'role.custom.create', resourceType: 'custom_role', resourceId: role.id, outcome: 'success', metadata: { name: clean, baseRole, permissions: perms.join(',') } });
+  return { ok: true, value: { roleId: role.id } };
+}
+
+export async function assignCustomRoleProfile(deps: Deps, actorId: string, targetId: string, roleId: string | null): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.role === 'super_admin' || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  if (roleId !== null) {
+    if (!actor.orgUnitId) return fail('forbidden');
+    const role = (await deps.repo.listCustomRoles(actor.orgUnitId)).find((r) => r.id === roleId);
+    if (role === undefined || role.baseRole !== target.role) return fail('invalid_custom_role');
+  }
+  await deps.repo.assignCustomRole(targetId, roleId, actorId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.custom_role.assign', resourceType: 'user', resourceId: targetId, outcome: 'success', metadata: { roleId } });
   return { ok: true, value: null };
 }
