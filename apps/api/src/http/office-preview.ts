@@ -10,7 +10,8 @@ export function isOfficePreviewCandidate(fileName: string, detectedMime: string)
 }
 
 export class OfficePreviewError extends Error {
-  constructor(readonly reason: 'busy' | 'too_large' | 'conversion_failed') { super(reason); }
+  readonly reason: 'busy' | 'too_large' | 'conversion_failed';
+  constructor(reason: 'busy' | 'too_large' | 'conversion_failed') { super(reason); this.reason = reason; }
 }
 
 export async function convertOfficeToPdf(rendererUrl: string, fileName: string, source: Uint8Array, fetcher: typeof fetch = fetch): Promise<Buffer> {
