@@ -16,7 +16,7 @@ test('login page switches locale before authentication and reports rejected cred
   await page.getByLabel('Work email').fill('person@example.test');
   await page.getByLabel('Password').fill('not-the-password');
   await page.getByRole('button', { name: 'Sign in securely' }).click();
-  await expect(page.getByText('The email or password is incorrect.')).toBeVisible();
+  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
 });
 
 test('authenticated user reaches the empty file workspace', async ({ page }) => {
