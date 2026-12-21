@@ -103,7 +103,7 @@ export function registerDownload(r: Router): void {
       'Content-Type': mime,
       'Content-Disposition': attachmentHeader(file.name).replace(/^attachment/, 'inline'),
       'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'",
       'X-Frame-Options': 'SAMEORIGIN',
       'Referrer-Policy': 'no-referrer',
       'Accept-Ranges': 'bytes',
