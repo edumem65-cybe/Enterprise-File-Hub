@@ -416,7 +416,7 @@ export class PostgresRepo implements Repo {
   async getSession(id:string):Promise<SessionRecord|undefined>{
     const r=await this.db().query('SELECT * FROM sessions WHERE id=$1',[id]);const x=r.rows[0];if(!x)return undefined;
     return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),csrfSecret:str(x.csrf_secret),
-      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at)};
+      createdAt:ms(x.created_at) as number,lastSeenAt:ms(x.last_seen_at) as number,expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),ipAddress:(x.ip_address as string|null)??null,userAgent:(x.user_agent as string|null)??null,deviceLabel:(x.device_label as string|null)??null};
   }
   async listSessions(userId:string):Promise<SessionRecord[]>{
     const r=await this.db().query('SELECT * FROM sessions WHERE user_id=$1 ORDER BY created_at DESC',[userId]);
