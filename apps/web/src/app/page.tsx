@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } from '@/lib/api';
 import { translate, type Locale } from '@/lib/i18n';
+import { useLocale } from '@/components/locale-provider';
 import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
 import { UsersAdmin } from '@/components/users-admin';
@@ -82,7 +83,7 @@ export default function Home() {
   const [dragActive, setDragActive] = useState(false);
   const [appearance, setAppearance] = useState<'light' | 'dark'>('light');
   const [layoutDirection, setLayoutDirection] = useState<'rtl' | 'ltr'>('rtl');
-  const [locale, setLocale] = useState<Locale>('fa');
+  const { locale, setLocale } = useLocale();
   const t = (value: string) => translate(value, locale);
   const formatBytes = (value: string | number | bigint): string => bytes(value, locale);
   const formatNum = (value: number): string => num(value, locale);
@@ -92,10 +93,8 @@ export default function Home() {
   useEffect(() => {
     const savedTheme = window.localStorage.getItem('filehub:theme');
     const savedDirection = window.localStorage.getItem('filehub:direction');
-    const savedLocale = window.localStorage.getItem('filehub:locale');
     if (savedTheme === 'light' || savedTheme === 'dark') setAppearance(savedTheme);
     if (savedDirection === 'rtl' || savedDirection === 'ltr') setLayoutDirection(savedDirection);
-    if (savedLocale === 'fa' || savedLocale === 'en') setLocale(savedLocale);
   }, []);
 
   useEffect(() => {
@@ -104,7 +103,6 @@ export default function Home() {
     document.documentElement.dir = layoutDirection;
     window.localStorage.setItem('filehub:theme', appearance);
     window.localStorage.setItem('filehub:direction', layoutDirection);
-    window.localStorage.setItem('filehub:locale', locale);
   }, [appearance, layoutDirection, locale]);
 
   const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);

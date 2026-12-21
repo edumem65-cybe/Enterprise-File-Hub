@@ -1,9 +1,12 @@
 'use client';
+import { translate } from '@/lib/i18n';
+import { useLocale } from '@/components/locale-provider';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, json } from '@/lib/api';
 import type { IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
+import { Dialog } from '@/components/ui-primitives';
 
 // Full user administration. The server decides what each role may see and change (region scope, self-protection);
 // this screen only offers the actions that the server accepts for the current role.
@@ -19,15 +22,15 @@ type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
 const GB = 1024 ** 3;
-const fa = (n: number | string) => new Intl.NumberFormat('fa-IR').format(Number(n));
-const bytes = (n: number | string | null | undefined) => {
-  if (n === null || n === undefined) return 'بدون محدودیت';
+const fa = (n: number | string, locale: 'fa' | 'en' = 'fa') => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(Number(n));
+const bytes = (n: number | string | null | undefined, locale: 'fa' | 'en' = 'fa') => {
+  if (n === null || n === undefined) return locale === 'fa' ? 'بدون محدودیت' : 'Unlimited';
   const value = Number(n);
-  if (value < 1024) return `${fa(value)} بایت`;
-  const units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+  if (value < 1024) return `${fa(value, locale)} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
+  const units = locale === 'fa' ? ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['KB', 'MB', 'GB', 'TB'];
   let size = value / 1024, i = 0;
   while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
+  return `${new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
 };
 const msg = (e: unknown) => (e instanceof ApiError ? e.code : e instanceof Error ? e.message : 'خطای نامشخص');
 
@@ -50,10 +53,12 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles'>(null);
   const [target, setTarget] = useState<AdminUser | null>(null);
   const [busy, setBusy] = useState(false);
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const isSuper = actor.role === 'super_admin';
   const canCreate = creatableRoles(actor.role).length > 0;
 
-  const say = (text: string, kind: 'error' | 'success' = 'success') => setNotice({ text, kind });
+  const say = (text: string, kind: 'error' | 'success' = 'success') => setNotice({ text: t(text), kind });
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -108,24 +113,24 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h3>مدیریت کاربران</h3>
-          <div className="muted">{isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما'} · {fa(visible.length)} مورد</div>
+          <h3>{t("مدیریت کاربران")}</h3>
+          <div className="muted">{t(isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
         </div>
         <div className="toolbar">
           <input className="input search" placeholder="جست‌وجوی نام یا ایمیل…" value={query} onChange={(e) => setQuery(e.target.value)} />
           <select className="input" style={{ width: 'auto' }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label="فیلتر نقش">
-            <option value="all">همه‌ی نقش‌ها</option>
+            <option value="all">{t("همه‌ی نقش‌ها")}</option>
             {Object.entries(roleNames).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <select className="input" style={{ width: 'auto' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="فیلتر وضعیت">
-            <option value="all">همه‌ی وضعیت‌ها</option>
-            <option value="active">فعال</option>
-            <option value="disabled">غیرفعال</option>
+            <option value="all">{t("همه‌ی وضعیت‌ها")}</option>
+            <option value="active">{t("فعال")}</option>
+            <option value="disabled">{t("غیرفعال")}</option>
           </select>
-          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>قالب‌های سهمیه</button>}
-          {isSuper && <button className="btn" onClick={() => setDialog('org')}>واحد سازمانی جدید</button>}
-          {canCreate && <button className="btn" onClick={() => setDialog('import')}>ورود از CSV</button>}
-          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>＋ کاربر جدید</button>}
+          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>{t("قالب‌های سهمیه")}</button>}
+          {isSuper && <button className="btn" onClick={() => setDialog('org')}>{t("واحد سازمانی جدید")}</button>}
+          {canCreate && <button className="btn" onClick={() => setDialog('import')}>{t("ورود از CSV")}</button>}
+          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>{t("＋ کاربر جدید")}</button>}
         </div>
       </div>
 
@@ -133,7 +138,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 
       <div className="table-wrap">
         <table>
-          <thead><tr><th>کاربر</th><th>نقش</th><th>مدیر مستقیم</th><th>واحد</th><th>مصرف و سهمیه</th><th>فایل‌ها</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <thead><tr><th>{t("کاربر")}</th><th>{t("نقش")}</th><th>{t("مدیر مستقیم")}</th><th>{t("واحد")}</th><th>{t("مصرف و سهمیه")}</th><th>{t("فایل‌ها")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead>
           <tbody>
             {visible.map((u) => {
               const quota = u.quotaBytes === null ? null : Number(u.quotaBytes);
@@ -142,37 +147,37 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
               const manage = canManage(u);
               return (
                 <tr key={u.id}>
-                  <td><div>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> (شما)</span>}</div><div className="muted" dir="ltr">{u.email}</div></td>
-                  <td>{roleNames[u.role] ?? u.role}</td>
+                  <td><div>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</div><div className="muted" dir="ltr">{u.email}</div></td>
+                  <td>{t(roleNames[u.role] ?? u.role)}</td>
                   <td>{u.orgUnit ?? '—'}</td>
                   <td style={{ minWidth: 190 }}>
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
                       <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
                     </div>
-                    <div className="muted">{bytes(used)} از {bytes(quota)}</div>
+                    <div className="muted">{bytes(used, locale)} از {bytes(quota, locale)}</div>
                   </td>
-                  <td>{fa(u.usage.fileCount)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles)}</td>
+                  <td>{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
                   <td>
-                    {u.status === 'active' ? <span className="status clean">فعال</span> : <span className="status failed">غیرفعال</span>}
-                    {u.mustChangePassword && <div className="muted">نیاز به تغییر رمز</div>}
-                    {u.locked && <div className="muted" style={{ color: 'var(--red)' }}>قفل موقت</div>}
+                    {u.status === 'active' ? <span className="status clean">{t("فعال")}</span> : <span className="status failed">{t("غیرفعال")}</span>}
+                    {u.mustChangePassword && <div className="muted">{t("نیاز به تغییر رمز")}</div>}
+                    {u.locked && <div className="muted" style={{ color: 'var(--red)' }}>{t("قفل موقت")}</div>}
                   </td>
                   <td>
                     {manage ? (
                       <div className="actions">
-                        {u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>سهمیه</button>}
+                        {u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>{t("سهمیه")}</button>}
                         <button className="btn small" disabled={busy} onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button>
-                        <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>بازنشانی رمز</button>
+                        <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>{t("بازنشانی رمز")}</button>
                       </div>
-                    ) : <span className="muted">فقط مشاهده</span>}
+                    ) : <span className="muted">{t("فقط مشاهده")}</span>}
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        {!loading && !visible.length && <div className="empty">کاربری با این مشخصات پیدا نشد.</div>}
-        {loading && <div className="empty">در حال بارگذاری…</div>}
+        {!loading && !visible.length && <div className="empty">{t("کاربری با این مشخصات پیدا نشد.")}</div>}
+        {loading && <div className="empty">{t("در حال بارگذاری…")}</div>}
       </div>
 
       {dialog === 'create' && <CreateUserDialog actor={actor} orgUnits={orgUnits} profiles={profiles} managers={users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager')} onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); onIssued(issued); void reload(); }} />}
@@ -187,15 +192,16 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true">
-        <div className="modal-head"><h3>{title}</h3><button className="btn small" onClick={onClose}>بستن</button></div>
+      <Dialog title={title} onClose={onClose}>
         <div className="modal-body">{children}</div>
-      </section>
+      </Dialog>
     </div>
   );
 }
 
 function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone }: { actor: Actor; orgUnits: OrgUnit[]; profiles: Profile[]; managers: AdminUser[]; onClose: () => void; onDone: (i: IssuedPassword) => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const roles = creatableRoles(actor.role);
   const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', employee_code: '', job_title: '', role: 'user', parent_id: actor.id, org_unit: orgUnits[0]?.name ?? '', quota_profile: '', quota_gb: '5', max_files: '1000' });
   const [error, setError] = useState('');
@@ -220,36 +226,38 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
   return (
     <Modal title="ایجاد کاربر جدید" onClose={onClose}>
       <form onSubmit={submit}>
-        {error && <div className="notice error">{error}</div>}
+        {error && <div className="notice error">{t(error)}</div>}
         <div className="form-grid">
-          <label className="field">نام<input className="input" required value={form.first_name} onChange={set('first_name')} /></label>
-          <label className="field">نام خانوادگی<input className="input" required value={form.last_name} onChange={set('last_name')} /></label>
-          <label className="field">ایمیل<input className="input" required type="email" dir="ltr" value={form.email} onChange={set('email')} /></label>
-          <label className="field">موبایل (اختیاری)<input className="input" dir="ltr" value={form.phone} onChange={set('phone')} /></label>
-          <label className="field">نقش<select className="input" value={form.role} onChange={set('role')}>{roles.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
-          {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">مدیر مستقیم<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">انتخاب مدیر</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}
-          <label className="field">واحد سازمانی<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
-          <label className="field">کد پرسنلی (اختیاری)<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
-          <label className="field">عنوان شغلی (اختیاری)<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
+          <label className="field">{t("نام")}<input className="input" required value={form.first_name} onChange={set('first_name')} /></label>
+          <label className="field">{t("نام خانوادگی")}<input className="input" required value={form.last_name} onChange={set('last_name')} /></label>
+          <label className="field">{t("ایمیل")}<input className="input" required type="email" dir="ltr" value={form.email} onChange={set('email')} /></label>
+          <label className="field">{t("موبایل (اختیاری)")}<input className="input" dir="ltr" value={form.phone} onChange={set('phone')} /></label>
+          <label className="field">{t("نقش")}<select className="input" value={form.role} onChange={set('role')}>{roles.map((r) => <option key={r} value={r}>{roleNames[r]}</option>)}</select></label>
+          {actor.role === 'super_admin' && form.role !== 'super_admin' && <label className="field">{t("مدیر مستقیم")}<select className="input" required value={form.parent_id} onChange={set('parent_id')}><option value="">{t("انتخاب مدیر")}</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}</select></label>}
+          <label className="field">{t("واحد سازمانی")}<select className="input" required value={form.org_unit} onChange={set('org_unit')}>{orgUnits.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
+          <label className="field">{t("کد پرسنلی (اختیاری)")}<input className="input" dir="ltr" value={form.employee_code} onChange={set('employee_code')} /></label>
+          <label className="field">{t("عنوان شغلی (اختیاری)")}<input className="input" value={form.job_title} onChange={set('job_title')} /></label>
           {form.role !== 'super_admin' && <label className="field" style={{ gridColumn: '1 / -1' }}>قالب سهمیه
             <select className="input" value={form.quota_profile} onChange={set('quota_profile')}>
-              <option value="">سهمیه‌ی دستی</option>
-              {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes)}، {fa(p.maxFiles)} فایل)</option>)}
+              <option value="">{t("سهمیه‌ی دستی")}</option>
+              {profiles.map((p) => <option key={p.name} value={p.name}>{p.name} ({bytes(p.quotaBytes, locale)}، {fa(p.maxFiles, locale)} فایل)</option>)}
             </select>
           </label>}
           {form.role !== 'super_admin' && !form.quota_profile && <>
-            <label className="field">حجم کل (گیگابایت)<input className="input" required dir="ltr" value={form.quota_gb} onChange={set('quota_gb')} /></label>
-            <label className="field">حداکثر تعداد فایل<input className="input" required dir="ltr" value={form.max_files} onChange={set('max_files')} /></label>
+            <label className="field">{t("حجم کل (گیگابایت)")}<input className="input" required dir="ltr" value={form.quota_gb} onChange={set('quota_gb')} /></label>
+            <label className="field">{t("حداکثر تعداد فایل")}<input className="input" required dir="ltr" value={form.max_files} onChange={set('max_files')} /></label>
           </>}
         </div>
-        <p className="muted">حساب با گذرواژه موقت ایجاد می‌شود و در اولین ورود باید گذرواژه تغییر کند. مدیر مستقیم، محدوده مشاهده و مدیریت حساب را تعیین می‌کند.</p>
-        <div className="modal-actions"><button className="btn primary" disabled={working}>{working ? 'در حال ایجاد…' : 'ایجاد حساب'}</button><button type="button" className="btn" onClick={onClose}>انصراف</button></div>
+        <p className="muted">{t("حساب با گذرواژه موقت ایجاد می‌شود و در اولین ورود باید گذرواژه تغییر کند. مدیر مستقیم، محدوده مشاهده و مدیریت حساب را تعیین می‌کند.")}</p>
+        <div className="modal-actions"><button className="btn primary" disabled={working}>{working ? 'در حال ایجاد…' : 'ایجاد حساب'}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
   );
 }
 
 function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: IssuedPassword | null) => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<{ line: number; ok: boolean; email?: string; temporaryPassword?: string; code?: string; errors?: { field: string; code: string }[] }[] | null>(null);
   const [error, setError] = useState('');
@@ -268,7 +276,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
 
   const created = rows?.filter((r) => r.ok) ?? [];
   const failed = rows?.filter((r) => !r.ok) ?? [];
-  const issued: IssuedPassword | null = created.length ? { title: `${fa(created.length)} کاربر ساخته شد`, rows: created.map((r) => ({ label: r.email ?? '', password: r.temporaryPassword ?? '' })) } : null;
+  const issued: IssuedPassword | null = created.length ? { title: `${fa(created.length, locale)} کاربر ساخته شد`, rows: created.map((r) => ({ label: r.email ?? '', password: r.temporaryPassword ?? '' })) } : null;
 
   return (
     <Modal title="ورود گروهی کاربران از CSV" onClose={onClose}>
@@ -278,14 +286,14 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
         </div>
         {error && <div className="notice error">{error}</div>}
         <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <div className="modal-actions"><button className="btn primary" disabled={!file || working} onClick={() => void run()}>{working ? 'در حال بررسی…' : 'ورود فایل'}</button><button className="btn" onClick={onClose}>انصراف</button></div>
+        <div className="modal-actions"><button className="btn primary" disabled={!file || working} onClick={() => void run()}>{working ? 'در حال بررسی…' : 'ورود فایل'}</button><button className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </>}
       {rows && <>
-        <div className={`notice ${failed.length ? '' : 'success'}`}>{fa(created.length)} ردیف ساخته شد، {fa(failed.length)} ردیف ناموفق.</div>
-        {failed.length > 0 && <div className="table-wrap" style={{ maxHeight: 260, overflow: 'auto' }}><table><thead><tr><th>ردیف</th><th>خطا</th></tr></thead><tbody>{failed.map((r) => <tr key={r.line}><td>{fa(r.line)}</td><td>{r.errors?.map((x) => x.field).join('، ') || r.code}</td></tr>)}</tbody></table></div>}
+        <div className={`notice ${failed.length ? '' : 'success'}`}>{fa(created.length, locale)} ردیف ساخته شد، {fa(failed.length, locale)} ردیف ناموفق.</div>
+        {failed.length > 0 && <div className="table-wrap" style={{ maxHeight: 260, overflow: 'auto' }}><table><thead><tr><th>{t("ردیف")}</th><th>{t("خطا")}</th></tr></thead><tbody>{failed.map((r) => <tr key={r.line}><td>{fa(r.line, locale)}</td><td>{r.errors?.map((x) => x.field).join('، ') || r.code}</td></tr>)}</tbody></table></div>}
         <div className="modal-actions">
-          {issued && <button className="btn primary" onClick={() => onDone(issued)}>نمایش گذرواژه‌های موقت</button>}
-          <button className="btn" onClick={() => onDone(null)}>بستن</button>
+          {issued && <button className="btn primary" onClick={() => onDone(issued)}>{t("نمایش گذرواژه‌های موقت")}</button>}
+          <button className="btn" onClick={() => onDone(null)}>{t("بستن")}</button>
         </div>
       </>}
     </Modal>
@@ -293,6 +301,8 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (i: Is
 }
 
 function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [gb, setGb] = useState(user.quotaBytes ? (Number(user.quotaBytes) / GB).toString() : '5');
   const [files, setFiles] = useState(String(user.maxFiles ?? 1000));
   const [error, setError] = useState('');
@@ -314,19 +324,21 @@ function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () 
     <Modal title={`سهمیه‌ی ${user.firstName} ${user.lastName}`} onClose={onClose}>
       <form onSubmit={save}>
         {error && <div className="notice error">{error}</div>}
-        <div className="muted" style={{ marginBottom: 12 }}>مصرف فعلی: {bytes(used)} · فایل‌ها: {fa(user.usage.fileCount)}</div>
+        <div className="muted" style={{ marginBottom: 12 }}>مصرف فعلی: {bytes(used, locale)} · فایل‌ها: {fa(user.usage.fileCount, locale)}</div>
         <div className="form-grid">
-          <label className="field">حجم کل (گیگابایت)<input className="input" required dir="ltr" value={gb} onChange={(e) => setGb(e.target.value)} /></label>
-          <label className="field">حداکثر تعداد فایل<input className="input" required dir="ltr" value={files} onChange={(e) => setFiles(e.target.value)} /></label>
+          <label className="field">{t("حجم کل (گیگابایت)")}<input className="input" required dir="ltr" value={gb} onChange={(e) => setGb(e.target.value)} /></label>
+          <label className="field">{t("حداکثر تعداد فایل")}<input className="input" required dir="ltr" value={files} onChange={(e) => setFiles(e.target.value)} /></label>
         </div>
-        {below && <div className="notice error" style={{ marginTop: 12 }}>سهمیه‌ی جدید از مصرف فعلی کمتر است. کاربر تا کم شدن مصرف، آپلود جدید نخواهد داشت.</div>}
-        <div className="modal-actions"><button className="btn primary" disabled={working}>ذخیره سهمیه</button><button type="button" className="btn" onClick={onClose}>انصراف</button></div>
+        {below && <div className="notice error" style={{ marginTop: 12 }}>{t("سهمیه‌ی جدید از مصرف فعلی کمتر است. کاربر تا کم شدن مصرف، آپلود جدید نخواهد داشت.")}</div>}
+        <div className="modal-actions"><button className="btn primary" disabled={working}>{t("ذخیره سهمیه")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
   );
 }
 
 function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const submit = async (e: React.FormEvent) => {
@@ -338,14 +350,16 @@ function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     <Modal title="واحد سازمانی جدید" onClose={onClose}>
       <form onSubmit={submit}>
         {error && <div className="notice error">{error}</div>}
-        <label className="field">نام واحد<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <div className="modal-actions"><button className="btn primary">ایجاد واحد</button><button type="button" className="btn" onClick={onClose}>انصراف</button></div>
+        <label className="field">{t("نام واحد")}<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <div className="modal-actions"><button className="btn primary">{t("ایجاد واحد")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
   );
 }
 
 function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
   const [gb, setGb] = useState('5');
   const [files, setFiles] = useState('1000');
@@ -359,16 +373,16 @@ function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; on
   };
   return (
     <Modal title="قالب‌های سهمیه" onClose={onClose}>
-      {profiles.length > 0 && <div className="table-wrap" style={{ marginBottom: 16 }}><table><thead><tr><th>نام</th><th>حجم</th><th>فایل</th></tr></thead><tbody>{profiles.map((p) => <tr key={p.name}><td>{p.name}</td><td>{bytes(p.quotaBytes)}</td><td>{fa(p.maxFiles)}</td></tr>)}</tbody></table></div>}
+      {profiles.length > 0 && <div className="table-wrap" style={{ marginBottom: 16 }}><table><thead><tr><th>{t("نام")}</th><th>{t("حجم")}</th><th>{t("فایل")}</th></tr></thead><tbody>{profiles.map((p) => <tr key={p.name}><td>{p.name}</td><td>{bytes(p.quotaBytes, locale)}</td><td>{fa(p.maxFiles, locale)}</td></tr>)}</tbody></table></div>}
       <form onSubmit={save}>
         {error && <div className="notice error">{error}</div>}
         <div className="form-grid">
-          <label className="field">نام قالب<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="field">حجم (گیگابایت)<input className="input" required dir="ltr" value={gb} onChange={(e) => setGb(e.target.value)} /></label>
-          <label className="field">حداکثر تعداد فایل<input className="input" required dir="ltr" value={files} onChange={(e) => setFiles(e.target.value)} /></label>
+          <label className="field">{t("نام قالب")}<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="field">{t("حجم (گیگابایت)")}<input className="input" required dir="ltr" value={gb} onChange={(e) => setGb(e.target.value)} /></label>
+          <label className="field">{t("حداکثر تعداد فایل")}<input className="input" required dir="ltr" value={files} onChange={(e) => setFiles(e.target.value)} /></label>
         </div>
-        <p className="muted">اگر نام تکراری باشد، قالب قبلی به‌روز می‌شود. تغییر قالب روی کاربران موجود اثری ندارد.</p>
-        <div className="modal-actions"><button className="btn primary">ذخیره قالب</button><button type="button" className="btn" onClick={onClose}>بستن</button></div>
+        <p className="muted">{t("اگر نام تکراری باشد، قالب قبلی به‌روز می‌شود. تغییر قالب روی کاربران موجود اثری ندارد.")}</p>
+        <div className="modal-actions"><button className="btn primary">{t("ذخیره قالب")}</button><button type="button" className="btn" onClick={onClose}>{t("بستن")}</button></div>
       </form>
     </Modal>
   );

@@ -1,4 +1,7 @@
 'use client';
+import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
+
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
@@ -40,6 +43,8 @@ const bytes = (n: number | string) => {
 };
 
 export function ScanCenter({ isManager }: { isManager: boolean }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [sessions, setSessions] = useState<Status[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantined[]>([]);
   const [error, setError] = useState('');
@@ -71,15 +76,15 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
       <section className="panel" style={{ marginBottom: 18 }}>
         <div className="panel-head">
           <div>
-            <h3>آپلودهای در حال انجام</h3>
-            <div className="muted">وضعیت سرور برای نشست‌های باز. هر ۱۵ ثانیه به‌روز می‌شود.</div>
+            <h3>{t("آپلودهای در حال انجام")}</h3>
+            <div className="muted">{t("وضعیت سرور برای نشست‌های باز. هر ۱۵ ثانیه به‌روز می‌شود.")}</div>
           </div>
-          <button className="btn" onClick={() => void load()}>بروزرسانی</button>
+          <button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button>
         </div>
         {error && <div className="notice error" style={{ margin: 16 }}>{error}</div>}
         <div className="table-wrap">
           <table>
-            <thead><tr><th>فایل</th><th>وضعیت</th><th>پیشرفت</th><th>نتیجه‌ی بررسی</th></tr></thead>
+            <thead><tr><th>{t("فایل")}</th><th>{t("وضعیت")}</th><th>{t("پیشرفت")}</th><th>{t("نتیجه‌ی بررسی")}</th></tr></thead>
             <tbody>
               {sessions.map((s) => {
                 const pct = Number(s.size) > 0 ? Math.min(100, Math.round((Number(s.offset) / Number(s.size)) * 100)) : 0;
@@ -100,8 +105,8 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
               })}
             </tbody>
           </table>
-          {!loading && !sessions.length && <div className="empty">آپلود فعالی ندارید.</div>}
-          {loading && <div className="empty">در حال بارگذاری…</div>}
+          {!loading && !sessions.length && <div className="empty">{t("آپلود فعالی ندارید.")}</div>}
+          {loading && <div className="empty">{t("در حال بارگذاری…")}</div>}
         </div>
       </section>
 
@@ -109,13 +114,13 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
         <section className="panel">
           <div className="panel-head">
             <div>
-              <h3>قرنطینه و فایل‌های ردشده</h3>
-              <div className="muted">فقط مشخصات نمایش داده می‌شود؛ این فایل‌ها برای هیچ‌کس قابل دانلود نیستند.</div>
+              <h3>{t("قرنطینه و فایل‌های ردشده")}</h3>
+              <div className="muted">{t("فقط مشخصات نمایش داده می‌شود؛ این فایل‌ها برای هیچ‌کس قابل دانلود نیستند.")}</div>
             </div>
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>فایل</th><th>حجم</th><th>وضعیت</th><th>دلیل</th></tr></thead>
+              <thead><tr><th>{t("فایل")}</th><th>{t("حجم")}</th><th>{t("وضعیت")}</th><th>{t("دلیل")}</th></tr></thead>
               <tbody>
                 {quarantine.map((q) => (
                   <tr key={q.versionId}>
@@ -127,7 +132,7 @@ export function ScanCenter({ isManager }: { isManager: boolean }) {
                 ))}
               </tbody>
             </table>
-            {!quarantine.length && <div className="empty">موردی در قرنطینه نیست.</div>}
+            {!quarantine.length && <div className="empty">{t("موردی در قرنطینه نیست.")}</div>}
           </div>
         </section>
       )}
