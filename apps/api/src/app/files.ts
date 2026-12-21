@@ -247,10 +247,12 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
   const source = await folderAccess(deps, actor, folderId, 'VIEW');
   if (source === undefined) return fail('not_found');
   let targetOwner = actor;
+  let targetAdmin = false;
   if (targetFolderId !== null) {
     const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
     if (target === undefined) return fail('not_found');
     targetOwner = target.owner;
+    targetAdmin = target.admin;
   }
   type Plan = { folder: FolderFull; files: FileListItem[]; children: Plan[] };
   let count = 0;
@@ -310,6 +312,8 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
     if (message.startsWith('copy_folder:')) return fail(message.slice('copy_folder:'.length));
     throw error;
   }
+  await auditAdmin(deps, actor, source.admin, 'folder', folderId);
+  if (targetAdmin && targetFolderId !== null) await auditAdmin(deps, actor, true, 'folder', targetFolderId);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.copy', resourceType: 'folder', resourceId: createdRootId, outcome: 'success', metadata: { sourceFolderId: folderId, targetFolderId } });
   return { ok: true, value: { folderId: createdRootId } };
 }

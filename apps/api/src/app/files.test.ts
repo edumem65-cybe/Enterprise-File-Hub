@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -161,4 +161,22 @@ test('copy folder duplicates nested structure and clean files under destination 
   assert.equal(copiedFiles[0]?.name,'contract.pdf');
   assert.notEqual(copiedFiles[0]?.id,fileId);
   assert.ok(w.repo.auditLog.some(e=>e.action==='folder.copy'&&e.resourceId===copied.value.folderId));
+});
+
+test('version comparison requires view access and two clean versions of the same file',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const original=(await w.repo.listVersions(fileId))[0]!;
+  await w.repo.updateVersion({ ...original, detectedMime: 'text/plain' });
+  const next={ ...original, id: 'version-two', versionNo: 2, blobKey: 'second-text-blob', sizeBytes: 12n, sha256: 'b'.repeat(64), detectedMime: 'text/plain', createdAt: w.clock.now+1000 };
+  await w.repo.insertVersion(next);
+  const file=await w.repo.getFile(fileId);
+  assert.ok(file);
+  await w.repo.updateFile({ ...file, currentVersionId: next.id });
+  const allowed=await authorizedVersionPair(w.deps,w.userA1,fileId,original.id,next.id);
+  assert.ok(allowed.ok,allowed.ok?'':allowed.code);
+  assert.equal(allowed.value.left.versionNo,1);
+  assert.equal(allowed.value.right.versionNo,2);
+  assert.deepEqual(await authorizedVersionPair(w.deps,w.userA2,fileId,original.id,next.id),{ok:false,code:'not_found'});
+  assert.deepEqual(await authorizedVersionPair(w.deps,w.userA1,fileId,original.id,original.id),{ok:false,code:'same_version'});
 });
