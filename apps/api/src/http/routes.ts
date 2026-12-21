@@ -160,7 +160,8 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/custom-roles', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : [];
-    sendResult(ctx.res, await admin.createCustomRoleProfile(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.baseRole) ?? '', permissions), 201);
+    const denyPermissions = Array.isArray(body.denyPermissions) ? body.denyPermissions.filter((p): p is string => typeof p === 'string') : [];
+    sendResult(ctx.res, await admin.createCustomRoleProfile(ctx.app.deps, me(ctx).id, str(body.name) ?? '', str(body.baseRole) ?? '', permissions, denyPermissions), 201);
   });
   r.add('PUT', '/api/v1/users/:id/custom-role', A, async (ctx) => {
     const body = await readJson(ctx.req);
