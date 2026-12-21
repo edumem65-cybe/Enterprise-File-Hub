@@ -115,9 +115,9 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');const document=await api<{comments:{id:string;authorId:string;body:string;createdAt:number}[]}>(`/api/v1/files/${selectedFile}/document`);setComments(document.comments);setNotice('نظر ثبت شد.');}
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
-  const runSearch = async (q=query) => {
+  const runSearch = async (q=query, saved?:Record<string,unknown>) => {
     if(q.trim().length<2){setError('برای جست‌وجو حداقل دو نویسه وارد کنید.');return;}
-    try{const params=new URLSearchParams({q:q.trim(),limit:'50'});if(selectedType)params.set('typeId',selectedType);if(searchStatus)params.set('status',searchStatus);if(searchTag)params.set('tagId',searchTag);if(searchOwner)params.set('ownerId',searchOwner);if(searchFrom)params.set('from',new Date(searchFrom+'T00:00:00').toISOString());if(searchTo)params.set('to',new Date(searchTo+'T23:59:59').toISOString());setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
+    try{const params=new URLSearchParams({q:q.trim(),limit:'50'});const typeId=String(saved?.typeId??selectedType);const status=String(saved?.status??searchStatus);const tagId=String(saved?.tagId??searchTag);const ownerId=String(saved?.ownerId??searchOwner);const from=String(saved?.from??searchFrom);const to=String(saved?.to??searchTo);if(typeId)params.set('typeId',typeId);if(status)params.set('status',status);if(tagId)params.set('tagId',tagId);if(ownerId)params.set('ownerId',ownerId);if(from)params.set('from',from.includes('T')?from:new Date(from+'T00:00:00').toISOString());if(to)params.set('to',to.includes('T')?to:new Date(to+'T23:59:59').toISOString());setSearchResults(await api<SearchResult[]>(`/api/v1/search/documents?${params}`));}
     catch(e){setError(e instanceof Error?e.message:'جست‌وجو ناموفق بود');}
   };
   const saveCurrentSearch = async () => {
@@ -125,7 +125,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
     try{await api('/api/v1/saved-searches',{method:'POST',body:JSON.stringify({name,querySpec:{q:query.trim(),...(selectedType?{typeId:selectedType}:{}),...(searchStatus?{status:searchStatus}:{}),...(searchTag?{tagId:searchTag}:{}),...(searchOwner?{ownerId:searchOwner}:{}),...(searchFrom?{from:searchFrom}:{}),...(searchTo?{to:searchTo}:{})},isShared:canManage})});setSavedSearches(await api<SavedSearch[]>('/api/v1/saved-searches'));setNotice('جست‌وجو ذخیره شد.');}
     catch(e){setError(e instanceof Error?e.message:'ذخیره جست‌وجو ناموفق بود');}
   };
-  const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSelectedType(String(s.querySpec.typeId??''));setSearchStatus(String(s.querySpec.status??''));setSearchTag(String(s.querySpec.tagId??''));setSearchOwner(String(s.querySpec.ownerId??''));setSearchFrom(String(s.querySpec.from??''));setSearchTo(String(s.querySpec.to??''));void runSearch(q);};
+  const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSelectedType(String(s.querySpec.typeId??''));setSearchStatus(String(s.querySpec.status??''));setSearchTag(String(s.querySpec.tagId??''));setSearchOwner(String(s.querySpec.ownerId??''));setSearchFrom(String(s.querySpec.from??''));setSearchTo(String(s.querySpec.to??''));void runSearch(q,s.querySpec);};
 
   return <section className="panel">
     <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
