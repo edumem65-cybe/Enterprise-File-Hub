@@ -8,12 +8,12 @@ type DocType = { id: string; code: string; name: string; requiresReview: boolean
 type Tag = { id: string; name: string; color: string };
 type UserChoice = { id: string; email: string; firstName: string; lastName: string; role: string };
 type Definition = { id: string; fieldKey: string; label: string; valueType: string; isRequired: boolean; options: string[] };
-type Review = { review: { id: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
+type Review = { fileName?: string; review: { id: string; fileId?: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
 type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
 type SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };
 type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
 
-export function DocumentManagementPanel({ files, canManage }: { files: FileChoice[]; canManage: boolean }) {
+export function DocumentManagementPanel({ files, canManage, actorId }: { files: FileChoice[]; canManage: boolean; actorId: string }) {
   const [types, setTypes] = useState<DocType[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [users, setUsers] = useState<UserChoice[]>([]);
@@ -23,6 +23,8 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   const [definitions, setDefinitions] = useState<Definition[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [inbox, setInbox] = useState<Review[]>([]);
+  const [comments, setComments] = useState<{id:string;authorId:string;body:string;createdAt:number}[]>([]);
   const [expiry, setExpiry] = useState<{fileId:string;name:string;validUntil:number}[]>([]);\n  const [query, setQuery] = useState('');\n  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);\n  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -37,6 +39,7 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   const [dueAt, setDueAt] = useState('');
   const [newComment, setNewComment] = useState('');
 
+  const loadInbox = async () => setInbox(await api<Review[]>('/api/v1/reviews/inbox'));
   const loadCatalog = async () => {
     const [t, g] = await Promise.all([api<DocType[]>('/api/v1/document-types'), api<Tag[]>('/api/v1/document-tags')]);
     setTypes(t); setTags(g);
@@ -45,13 +48,13 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
     if (!id) { setDetails(null); setReviews([]); setTagIds([]); return; }
     const [d, r] = await Promise.all([api<{details:Details|null;tags:Tag[];comments:unknown[]}>(`/api/v1/files/${id}/document`), api<Review[]>(`/api/v1/files/${id}/reviews`)]);
     setDetails(d.details ?? {documentTypeId:null,documentNumber:null,documentStatus:'draft',validUntil:null,metadata:{}});
-    setTagIds(d.tags.map(x=>x.id)); setReviews(r);
+    setTagIds(d.tags.map(x=>x.id)); setReviews(r); setComments(d.comments as {id:string;authorId:string;body:string;createdAt:number}[]);
     setSelectedType(d.details?.documentTypeId ?? '');
     if (d.details?.documentTypeId) setDefinitions(await api<Definition[]>(`/api/v1/document-types/${d.details.documentTypeId}/metadata-definitions`));
     else setDefinitions([]);
   };
   useEffect(() => {
-    void Promise.all([loadCatalog(), canManage ? api<UserChoice[]>('/api/v1/users?limit=100').then(setUsers) : Promise.resolve(),
+    void Promise.all([loadCatalog(), loadInbox(), canManage ? api<UserChoice[]>('/api/v1/users?limit=100').then(setUsers) : Promise.resolve(),
       canManage ? api<{fileId:string;name:string;validUntil:number}[]>('/api/v1/document-expiry?days=90').then(setExpiry) : Promise.resolve(), api<SavedSearch[]>('/api/v1/saved-searches').then(setSavedSearches)])
       .catch(e=>setError(e instanceof Error?e.message:'خطا در دریافت اطلاعات'));
   }, [canManage]);
@@ -95,7 +98,7 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   };
   const addComment = async () => {
     if(!selectedFile||!newComment.trim())return;
-    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setNotice('نظر ثبت شد.');}
+    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setComments(await api<{id:string;authorId:string;body:string;createdAt:number}>(`/api/v1/files/${selectedFile}/document/comments`));setNotice('نظر ثبت شد.');}
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
   const currentType = useMemo(()=>types.find(t=>t.id===selectedType),[types,selectedType]);
@@ -114,6 +117,11 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
   return <section className="panel">
     <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
     {error&&<div className="notice error">{error}</div>}{notice&&<div className="notice success">{notice}</div>}
+    {inbox.length>0&&<div style={{padding:16,borderBottom:'1px solid var(--line)'}}><strong>کارتابل بررسی اسناد</strong>
+      {inbox.map(r=><div key={r.review.id} className="upload-row"><div><strong>{r.fileName}</strong><div className="muted">نسخه {r.review.versionId} · مرحله {r.review.currentStep} · {r.review.status}</div></div>
+        <div className="actions"><button className="btn small primary" onClick={()=>void api('/api/v1/reviews/'+r.review.id+'/decision',{method:'POST',body:JSON.stringify({decision:'approved'})}).then(loadInbox).then(()=>setNotice('مرحله تأیید شد.')).catch(e=>setError(e instanceof Error?e.message:'خطا'))}>تأیید</button>
+        <button className="btn small danger" onClick={()=>void api('/api/v1/reviews/'+r.review.id+'/decision',{method:'POST',body:JSON.stringify({decision:'rejected'})}).then(loadInbox).then(()=>setNotice('سند رد شد.')).catch(e=>setError(e instanceof Error?e.message:'خطا'))}>رد</button></div></div>)}
+    </div>}
     {canManage&&<div className="form-grid" style={{padding:16,borderBottom:'1px solid var(--line)'}}>
       <form onSubmit={createType} className="panel" style={{padding:12,margin:0}}><strong>تعریف نوع سند</strong><label className="field">نام<input className="input" value={typeName} onChange={e=>setTypeName(e.target.value)} required /></label><label className="field">کد انگلیسی<input className="input" value={typeCode} onChange={e=>setTypeCode(e.target.value)} pattern="[a-zA-Z0-9_-]{2,40}" required /></label><button className="btn primary" disabled={busy}>ایجاد نوع سند</button></form>
       <form onSubmit={createTag} className="panel" style={{padding:12,margin:0}}><strong>تعریف برچسب</strong><label className="field">نام برچسب<input className="input" value={tagName} onChange={e=>setTagName(e.target.value)} required /></label><button className="btn" disabled={busy}>افزودن برچسب</button></form>
@@ -147,7 +155,9 @@ export function DocumentManagementPanel({ files, canManage }: { files: FileChoic
         <div className="form-grid"><label className="field">بررسی‌کننده مرحله اول<select className="input" value={reviewer} onChange={e=>setReviewer(e.target.value)}><option value="">انتخاب بررسی‌کننده</option>{users.map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName} · {u.email}</option>)}</select></label><label className="field">مهلت بررسی<input className="input" type="datetime-local" value={dueAt} onChange={e=>setDueAt(e.target.value)} /></label></div>
         <label className="field">توضیح ارسال<input className="input" value={comment} onChange={e=>setComment(e.target.value)} /></label>
         <button className="btn" disabled={!reviewer} onClick={()=>void submitReview()}>ارسال برای بررسی</button>
-        {reviews.map(r=><div key={r.review.id} className="notice" style={{marginTop:10}}><strong>درخواست {r.review.status} · مرحله {r.review.currentStep}</strong><div className="muted">نسخه ثابت: {r.review.versionId}</div><div className="muted">{r.steps.map(s=>`مرحله ${s.stepNo}: ${s.reviewerId} (${s.decision})`).join('، ')}</div>{r.steps.some(s=>s.reviewerId===users.find(u=>u.id===s.reviewerId)?.id&&s.decision==='pending')&&r.review.status==='pending'&&<div className="actions"><button className="btn small primary" onClick={()=>void decide(r.review.id,'approved')}>تأیید</button><button className="btn small danger" onClick={()=>void decide(r.review.id,'rejected')}>رد</button></div>}</div>)}
+        {reviews.map(r=><div key={r.review.id} className="notice" style={{marginTop:10}}><strong>درخواست {r.review.status} · مرحله {r.review.currentStep}</strong><div className="muted">نسخه ثابت: {r.review.versionId}</div><div className="muted">{r.steps.map(s=>`مرحله ${s.stepNo}: ${s.reviewerId} (${s.decision})`).join('، ')}</div>{r.steps.some(s=>s.reviewerId===actorId&&s.stepNo===r.review.currentStep&&s.decision==='pending')&&r.review.status==='pending'&&<div className="actions"><button className="btn small primary" onClick={()=>void decide(r.review.id,'approved')}>تأیید</button><button className="btn small danger" onClick={()=>void decide(r.review.id,'rejected')}>رد</button></div>}</div>)}
+        <h4 style={{marginTop:16}}>سوابق نظرها</h4>
+        {comments.map(x=><div key={x.id} className="upload-row"><div><strong>{x.authorId}</strong><div>{x.body}</div><div className="muted">{new Intl.DateTimeFormat('fa-IR',{dateStyle:'medium',timeStyle:'short'}).format(x.createdAt)}</div></div></div>)}
         <h4 style={{marginTop:16}}>ثبت نظر</h4><div className="toolbar"><input className="input" value={newComment} onChange={e=>setNewComment(e.target.value)} placeholder="نظر یا توضیح..." /><button className="btn small" onClick={()=>void addComment()}>ثبت نظر</button></div>
       </div>}
       {canManage&&<div className="panel" style={{padding:14,marginTop:14}}><strong>اسناد نزدیک به انقضا (۹۰ روز آینده)</strong>{expiry.map(x=><div key={x.fileId} className="upload-row"><span>{x.name}</span><span>{new Intl.DateTimeFormat('fa-IR').format(x.validUntil)}</span></div>)}{!expiry.length&&<div className="muted">سند نزدیک به انقضایی یافت نشد.</div>}</div>}
