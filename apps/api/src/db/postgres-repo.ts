@@ -182,10 +182,11 @@ export class PostgresRepo implements Repo {
       `UPDATE users SET first_name = $2, last_name = $3, email = $4, status = $5, quota_bytes = $6, max_files = $7,
               password_hash = $8, must_change_password = $9, failed_login_count = $10,
               locked_until = CASE WHEN $11::bigint IS NULL THEN NULL ELSE to_timestamp($11::bigint / 1000.0) END,
-              account_expires_at = CASE WHEN $12::bigint IS NULL THEN NULL ELSE to_timestamp($12::bigint / 1000.0) END
+              account_expires_at = CASE WHEN $12::bigint IS NULL THEN NULL ELSE to_timestamp($12::bigint / 1000.0) END,
+              managed_by = $13
         WHERE id = $1`,
       [u.id, u.firstName, u.lastName, u.email, u.status, u.quotaBytes?.toString() ?? null, u.maxFiles, u.passwordHash,
-        u.mustChangePassword, u.failedLoginCount, u.lockedUntil, u.accountExpiresAt],
+        u.mustChangePassword, u.failedLoginCount, u.lockedUntil, u.accountExpiresAt, u.managedBy],
     );
   }
 
