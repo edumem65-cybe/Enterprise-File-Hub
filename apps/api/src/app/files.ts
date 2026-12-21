@@ -257,7 +257,7 @@ export async function listTrash(deps: Deps, actorId: string): Promise<Result<Tra
   return { ok: true, value: await deps.repo.listTrash(await scopeOwnerIds(deps, actor)) };
 }
 
-export async function searchFiles(deps: Deps, actorId: string, q: string): Promise<Result<FileListItem[]>> {
+export async function listSharedFiles(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {\n  const actor = await activeActor(deps, actorId);\n  if (actor === undefined) return fail('unauthorized');\n  const candidates = await deps.repo.listSharedFiles(actorId);\n  const allowed: FileListItem[] = [];\n  for (const item of candidates) {\n    const access = await fileAccess(deps, actor, item.id, 'VIEW');\n    if (access !== undefined) allowed.push(item);\n  }\n  return { ok: true, value: allowed };\n}\n\nexport async function searchFiles(deps: Deps, actorId: string, q: string): Promise<Result<FileListItem[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
   if (q.trim().length < 2) return fail('query_too_short');
