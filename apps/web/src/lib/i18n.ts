@@ -347,7 +347,11 @@ const english: Record<string, string> = {
   "فایل‌های انتخاب‌شده برای همیشه حذف شدند":"Selected files were permanently deleted",
   'حداکثر ۱۰۰ فایل را می‌توانید هم‌زمان انتخاب کنید.':'You can select up to 100 files at a time.',
   "دریافت گروهی نسخه‌های انتخاب‌شده":"Download selected versions",
-  "برای مقایسه دو نسخه و برای دریافت گروهی تا ۵۰ نسخه انتخاب کنید.":"Select two versions to compare, or up to 50 to download together."
+  "برای مقایسه دو نسخه و برای دریافت گروهی تا ۵۰ نسخه انتخاب کنید.":"Select two versions to compare, or up to 50 to download together.",
+  "دلیل حذف نسخه‌های تاریخی (حداقل ۵ نویسه):":"Reason for deleting historical versions (at least 5 characters):",
+  "نسخه‌های انتخاب‌شده برای همیشه حذف می‌شوند؛ نسخه جاری، نسخه‌های قفل‌شده و حداقل نسخه‌های نگهداری‌شده محافظت می‌شوند. ادامه می‌دهید؟":"Selected versions will be permanently deleted. The current, immutable and minimum retained versions remain protected. Continue?",
+  "حذف نسخه‌های انتخاب‌شده":"Delete selected versions",
+  "نسخه‌های انتخاب‌شده حذف شدند":"Selected versions were deleted"
 };
 
 export function translate(value: string, locale: Locale): string {
