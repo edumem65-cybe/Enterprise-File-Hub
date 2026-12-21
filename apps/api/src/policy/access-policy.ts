@@ -79,7 +79,7 @@ export function canManageUser(actor: Actor, target: UserRef, action: UserAction)
 
 export interface ContentAccessInput {
   actor: Actor;
-  owner: { id: string; managedBy: string | null };
+  owner: { id: string; managedBy: string | null; role?: Role; status?: 'active' | 'disabled' };
   permission: ContentPermission;
   // Effective permissions of the actor on the folder (user + groups, after ACL inheritance).
   aclPermissions?: ReadonlySet<ContentPermission>;
@@ -101,7 +101,8 @@ export function decideContentAccess(input: ContentAccessInput): AccessDecision {
     const inScope = actor.role === 'super_admin' || (actor.role === 'region_manager' && owner.managedBy === actor.id);
     if (inScope) return { allowed: true, via: 'admin_scope', audit: true };
   }
-  if (actor.customPermissions?.includes(permission)) return { allowed: true, via: 'custom_role', audit: true };
+  const ownerInCustomRoleScope = canShareWith(actor, { id: owner.id, managedBy: owner.managedBy, role: owner.role ?? 'user', status: owner.status ?? 'active' });
+  if (ownerInCustomRoleScope && actor.customPermissions?.includes(permission)) return { allowed: true, via: 'custom_role', audit: true };
   if (input.aclPermissions?.has(permission)) return { allowed: true, via: 'acl', audit: false };
   if (input.sharePermissions?.has(permission)) return { allowed: true, via: 'share', audit: false };
   return { allowed: false, reason: 'no_grant' };
