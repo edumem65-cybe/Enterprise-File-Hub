@@ -17,7 +17,8 @@ export type AdminUser = {
   id: string; role: string; managedBy: string | null; status: string; email: string; firstName: string; lastName: string;
   orgUnit?: string | null; quotaBytes: string | null; maxFiles: number | null; mustChangePassword: boolean; locked: boolean; usage: Usage;
 };
-type OrgUnit = { id: string; name: string };
+type OrgUnit = { id: string; name: string; parentId?: string | null };
+type OrgGroup = { id: string; name: string; orgUnit: string; memberIds: string[] };
 type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -45,12 +46,13 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [orgUnits, setOrgUnits] = useState<OrgUnit[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [groups, setGroups] = useState<OrgGroup[]>([]);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
-  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer'>(null);
+  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups'>(null);
   const [target, setTarget] = useState<AdminUser | null>(null);
   const [busy, setBusy] = useState(false);
   const { locale } = useLocale();
@@ -65,6 +67,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     try {
       const [u, o] = await Promise.all([api<AdminUser[]>('/api/v1/users?limit=100'), api<OrgUnit[]>('/api/v1/org-units')]);
       setUsers(u); setOrgUnits(o);
+      if (actor.role !== 'user') setGroups(await api<OrgGroup[]>('/api/v1/groups'));
       if (isSuper) setProfiles(await api<Profile[]>('/api/v1/quota-profiles'));
     } catch (e) { say(msg(e), 'error'); }
     finally { setLoading(false); }
@@ -129,6 +132,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
           </select>
           {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>{t("قالب‌های سهمیه")}</button>}
           {isSuper && <button className="btn" onClick={() => setDialog('org')}>{t("واحد سازمانی جدید")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}>{t("گروه‌های سازمانی")}</button>}
           {canCreate && <button className="btn" onClick={() => setDialog('import')}>{t("ورود از CSV")}</button>}
           {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>{t("＋ کاربر جدید")}</button>}
         </div>
@@ -186,7 +190,8 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       {dialog === 'import' && <ImportDialog onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); if (issued) onIssued(issued); void reload(); }} />}
       {dialog === 'limits' && target && <LimitsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { setDialog(null); setTarget(null); say('سهمیه به‌روز شد'); void reload(); }} />}
       {dialog === 'transfer' && target && <TransferManagerDialog user={target} managers={users.filter((u) => u.status === 'active' && (u.role === 'super_admin' || (target.role === 'user' && u.role === 'region_manager')))} onClose={() => { setDialog(null); setTarget(null); }} onDone={async (managerId) => { await act(() => api(`/api/v1/users/${target.id}/manager`, { method: 'POST', body: json({ managerId }) }), 'مدیر مستقیم کاربر تغییر کرد'); setDialog(null); setTarget(null); }} />}
-      {dialog === 'org' && <OrgDialog onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
+      {dialog === 'org' && <OrgDialog orgUnits={orgUnits} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
+      {dialog === 'groups' && <GroupsDialog groups={groups} users={users.filter((u) => canManage(u))} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('گروه سازمانی به‌روز شد'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
     </section>
   );
@@ -339,14 +344,15 @@ function LimitsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () 
   );
 }
 
-function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function OrgDialog({ orgUnits, onClose, onDone }: { orgUnits: OrgUnit[]; onClose: () => void; onDone: () => void }) {
   const { locale } = useLocale();
   const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
+  const [parentId, setParentId] = useState('');
   const [error, setError] = useState('');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setError('');
-    try { await api('/api/v1/org-units', { method: 'POST', body: json({ name }) }); onDone(); }
+    try { await api('/api/v1/org-units', { method: 'POST', body: json({ name, parentId: parentId || null }) }); onDone(); }
     catch (err) { setError(msg(err)); }
   };
   return (
@@ -354,6 +360,7 @@ function OrgDialog({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       <form onSubmit={submit}>
         {error && <div className="notice error">{error}</div>}
         <label className="field">{t("نام واحد")}<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">{t("واحد بالادست (اختیاری)")}<select className="input" value={parentId} onChange={(e) => setParentId(e.target.value)}><option value="">{t("واحد ریشه")}</option>{orgUnits.map((o) => <option key={o.id} value={o.id}>{o.parentId ? '↳ ' : ''}{o.name}</option>)}</select></label>
         <div className="modal-actions"><button className="btn primary">{t("ایجاد واحد")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
@@ -419,6 +426,44 @@ function TransferManagerDialog({ user, managers, onClose, onDone }: { user: Admi
         </label>
         <div className="notice">{t("انتقال فقط در چارچوب سلسله‌مراتب مجاز انجام می‌شود و در گزارش حسابرسی ثبت خواهد شد.")}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !managerId}>{t("تأیید انتقال")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+
+function GroupsDialog({ groups, users, onClose, onDone }: { groups: OrgGroup[]; users: AdminUser[]; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const [selectedGroup, setSelectedGroup] = useState('');
+  const [name, setName] = useState('');
+  const [members, setMembers] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState(false);
+  const current = groups.find((g) => g.id === selectedGroup);
+  useEffect(() => { setMembers(current?.memberIds ?? []); setName(current?.name ?? ''); }, [selectedGroup, current?.name]);
+  const toggle = (id: string) => setMembers((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setWorking(true);
+    try {
+      if (current) await api(`/api/v1/groups/${current.id}/members`, { method: 'PUT', body: json({ memberIds: members }) });
+      else await api('/api/v1/groups', { method: 'POST', body: json({ name, memberIds: members }) });
+      onDone();
+    } catch (e) { setError(msg(e)); }
+    finally { setWorking(false); }
+  };
+  return (
+    <Modal title={t("گروه‌های سازمانی")} onClose={onClose}>
+      <div className="field"><label>{t("گروه موجود")}</label><select className="input" value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}><option value="">{t("ایجاد گروه جدید")}</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
+      <form onSubmit={save}>
+        {!current && <label className="field">{t("نام گروه")}<input className="input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>}
+        <div className="muted" style={{ margin: '12px 0' }}>{t("اعضای گروه؛ فقط کاربران مجاز در محدوده مدیریتی شما قابل انتخاب هستند.")}</div>
+        <div style={{ maxHeight: 280, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 10 }}>
+          {users.map((u) => <label key={u.id} style={{ display: 'flex', gap: 8, padding: '6px 0' }}><input type="checkbox" checked={members.includes(u.id)} onChange={() => toggle(u.id)} />{u.firstName} {u.lastName} — {u.email}</label>)}
+          {!users.length && <div className="muted">{t("کاربری برای افزودن وجود ندارد.")}</div>}
+        </div>
+        {error && <div className="notice error">{error}</div>}
+        <div className="modal-actions"><button className="btn primary" disabled={working || (!current && !name.trim())}>{current ? t("ذخیره اعضا") : t("ایجاد گروه")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
   );
