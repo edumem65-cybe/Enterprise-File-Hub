@@ -470,6 +470,17 @@ export class MemoryRepo implements Repo {
       .sort((a,b)=>a.submittedAt-b.submittedAt).map(review=>({review,steps:[...this.documentReviewSteps.values()].filter(s=>s.reviewId===review.id).sort((a,b)=>a.stepNo-b.stepNo),
         events:this.documentWorkflowEvents.filter(e=>e.reviewId===review.id).sort((a,b)=>a.occurredAt-b.occurredAt)}));
   }
+  async listAssignedDocumentReviews(reviewerId:string){
+    return [...this.documentReviews.values()].filter(r=>r.status==='pending'&&[...this.documentReviewSteps.values()].some(s=>s.reviewId===r.id&&s.reviewerId===reviewerId&&s.stepNo===r.currentStep&&s.decision==='pending'))
+      .sort((a,b)=>(a.dueAt??Number.MAX_SAFE_INTEGER)-(b.dueAt??Number.MAX_SAFE_INTEGER)).map(review=>({review,fileName:this.files.get(review.fileId)?.name??'',
+        steps:[...this.documentReviewSteps.values()].filter(s=>s.reviewId===review.id).sort((a,b)=>a.stepNo-b.stepNo),events:this.documentWorkflowEvents.filter(e=>e.reviewId===review.id).sort((a,b)=>a.occurredAt-b.occurredAt)}));
+  }
+  async reassignDocumentReviewStep(reviewId:string,stepNo:number,reviewerId:string,comment:string|null):Promise<boolean>{
+    const review=this.documentReviews.get(reviewId);if(!review||review.status!=='pending'||review.currentStep!==stepNo)return false;
+    const step=[...this.documentReviewSteps.values()].find(s=>s.reviewId===reviewId&&s.stepNo===stepNo&&s.decision==='pending');if(!step)return false;
+    if([...this.documentReviewSteps.values()].some(s=>s.reviewId===reviewId&&s.stepNo===stepNo&&s.reviewerId===reviewerId&&s.id!==step.id))return false;
+    this.documentReviewSteps.set(step.id,{...step,reviewerId,comment,decision:'pending',decidedAt:null});return true;
+  }
   async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
     const review=this.documentReviews.get(reviewId);if(!review||review.status!=='pending')return false;
     const current=[...this.documentReviewSteps.values()].find(s=>s.reviewId===reviewId&&s.reviewerId===reviewerId&&s.stepNo===review.currentStep&&s.decision==='pending');
