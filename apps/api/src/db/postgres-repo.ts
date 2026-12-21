@@ -25,6 +25,7 @@ import type {
   FileGovernance,
   RetentionPolicyRecord,
   GroupRecord,
+  CustomRoleRecord,
   PublicShareLinkRecord,
   AccessRequestRecord,
 } from '../app/ports.ts';
