@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -24,6 +24,7 @@ export class MemoryRepo implements Repo {
   quotaProfiles = new Map<string, QuotaProfileRecord>();
   folderDetails = new Map<string, FolderFull>();
   shareRecords = new Map<string, ShareRecord>();
+  publicShareLinks = new Map<string, PublicShareLinkRecord>();
   trashedAt = new Map<string, number>();
   favorites = new Map<string, number>();
   recent = new Map<string, { at: number; count: number }>();
@@ -275,6 +276,11 @@ export class MemoryRepo implements Repo {
   async getShare(id:string):Promise<ShareRecord|undefined>{return this.shareRecords.get(id);}
   async listShares(resourceType:'file'|'folder',resourceId:string):Promise<ShareRecord[]>{return [...this.shareRecords.values()].filter(s=>s.resourceType===resourceType&&s.resourceId===resourceId);}
   async revokeShare(id:string,at:number):Promise<void>{const s=this.shareRecords.get(id);if(s)this.shareRecords.set(id,{...s,revokedAt:at});}
+  async insertPublicShareLink(link:PublicShareLinkRecord):Promise<void>{this.publicShareLinks.set(link.id,link);}
+  async getPublicShareLinkByTokenHash(tokenHash:string):Promise<PublicShareLinkRecord|undefined>{return [...this.publicShareLinks.values()].find(x=>x.tokenHash===tokenHash);}
+  async listPublicShareLinks(fileId:string):Promise<PublicShareLinkRecord[]>{return [...this.publicShareLinks.values()].filter(x=>x.fileId===fileId);}
+  async getPublicShareLink(id:string):Promise<PublicShareLinkRecord|undefined>{return this.publicShareLinks.get(id);}
+  async revokePublicShareLink(id:string,at:number):Promise<void>{const link=this.publicShareLinks.get(id);if(link)this.publicShareLinks.set(id,{...link,revokedAt:at});}
 
   // ---- audit, quarantine and metrics
   async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{
