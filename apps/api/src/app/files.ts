@@ -819,7 +819,7 @@ export interface PurgeVersionBatchResult { purged: string[]; failed: Array<{ ver
 export async function purgeVersionBatch(deps: Deps, actorId: string, fileId: string, versionIds: string[], reason: string): Promise<Result<PurgeVersionBatchResult>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  const acc = await fileAccess(deps, actor, fileId, 'DELETE');
+  const acc = await fileAccess(deps, actor, fileId, 'MANAGE_VERSIONS');
   if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
   const ids = [...new Set(versionIds)];
   const cleanReason = reason.normalize('NFC').trim();

@@ -351,7 +351,9 @@ const english: Record<string, string> = {
   "دلیل حذف نسخه‌های تاریخی (حداقل ۵ نویسه):":"Reason for deleting historical versions (at least 5 characters):",
   "نسخه‌های انتخاب‌شده برای همیشه حذف می‌شوند؛ نسخه جاری، نسخه‌های قفل‌شده و حداقل نسخه‌های نگهداری‌شده محافظت می‌شوند. ادامه می‌دهید؟":"Selected versions will be permanently deleted. The current, immutable and minimum retained versions remain protected. Continue?",
   "حذف نسخه‌های انتخاب‌شده":"Delete selected versions",
-  "نسخه‌های انتخاب‌شده حذف شدند":"Selected versions were deleted"
+  "نسخه‌های انتخاب‌شده حذف شدند":"Selected versions were deleted",
+  "دلیل حذف نسخه‌های تاریخی": "Reason for deleting historical versions",
+  "حداقل ۵ نویسه؛ برای ثبت در گزارش حسابرسی": "At least 5 characters; recorded in the audit log",
 };
 
 export function translate(value: string, locale: Locale): string {
