@@ -3,7 +3,17 @@ set -euo pipefail
 export POSTGRES_PASSWORD=ci-only-postgres-password
 export KEYCLOAK_ADMIN_PASSWORD=ci-only-keycloak-password
 COMPOSE_FILE=infra/compose/docker-compose.dev.yml
-cleanup() { docker compose -f "$COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true; }
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo 'Office renderer failed; collecting container diagnostics before cleanup.'
+    docker compose -f "$COMPOSE_FILE" ps -a || true
+    docker compose -f "$COMPOSE_FILE" logs --no-color --tail=200 office-renderer || true
+    docker inspect "$(docker compose -f "$COMPOSE_FILE" ps -q office-renderer 2>/dev/null)" --format '{{json .State}}' 2>/dev/null || true
+  fi
+  docker compose -f "$COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true
+  exit "$status"
+}
 trap cleanup EXIT
 
 docker compose -f "$COMPOSE_FILE" up -d office-renderer
