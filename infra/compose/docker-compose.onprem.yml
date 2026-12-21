@@ -103,6 +103,24 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  office-renderer:
+    image: gotenberg/gotenberg:9
+    command: ['gotenberg', '--api-timeout=30s', '--api-body-limit=32MB', '--libreoffice-max-queue-size=2', '--libreoffice-restart-after=10']
+    restart: unless-stopped
+    init: true
+    expose:
+      - "3000"
+    networks:
+      - backend
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   api:
     image: ${FILEHUB_API_IMAGE:-filehub-api:1.0}
 
@@ -120,6 +138,7 @@ services:
 
     environment:
       DOCUMENT_EXTRACTOR_URL: http://tika:9998
+      OFFICE_RENDERER_URL: http://office-renderer:3000
 
     volumes:
       - ${FILEHUB_STORAGE_PATH:-/srv/uploader-files/filehub-storage}:/srv/uploader-files/filehub-storage:rw
@@ -139,6 +158,8 @@ services:
       clamav:
         condition: service_started
       tika:
+        condition: service_started
+      office-renderer:
         condition: service_started
 
     mem_limit: 1g
