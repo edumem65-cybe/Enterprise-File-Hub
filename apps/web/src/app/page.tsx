@@ -84,10 +84,10 @@ export default function Home() {
   const [layoutDirection, setLayoutDirection] = useState<'rtl' | 'ltr'>('rtl');
   const [locale, setLocale] = useState<Locale>('fa');
   const t = (value: string) => translate(value, locale);
-  const formatBytes = (value: string | number | bigint) => formatBytes(value, locale);
-  const formatNum = (value: number) => formatNum(value, locale);
-  const formatDate = (value?: number) => formatDate(value, locale);
-  const scanText = (value: string) => scanText(value, locale);
+  const formatBytes = (value: string | number | bigint): string => bytes(value, locale);
+  const formatNum = (value: number): string => num(value, locale);
+  const formatDate = (value?: number): string => date(value, locale);
+  const scanText = (value: string): string => scanLabel(value, locale);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem('filehub:theme');
