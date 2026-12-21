@@ -958,6 +958,7 @@ export class PostgresRepo implements Repo {
       WHERE id=$1::bigint`,[id,success,error,now]);
   }
   async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
+    await this.db().query(`UPDATE document_extraction_jobs j SET status='completed',locked_until=NULL,last_error='superseded by a newer current version',completed_at=to_timestamp($1::bigint/1000.0) FROM files f WHERE f.id=j.file_id AND f.current_version_id IS DISTINCT FROM j.version_id AND j.status IN ('queued','processing')`,[now]);
     await this.db().query(`INSERT INTO document_extraction_jobs(file_id,version_id)
       SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id AND f.current_version_id=v.id
       WHERE v.scan_state='clean' AND f.status='active'
