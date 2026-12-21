@@ -644,6 +644,15 @@ export function registerRoutes(r: Router): void {
     const tag={id:ctx.app.deps.newId(),orgUnitId:actor.orgUnitId??null,name,normalizedName:name.normalize('NFKC').toLocaleLowerCase(),color:(str(body.color)??'slate').slice(0,24),createdBy:actor.id};
     await ctx.app.deps.repo.saveDocumentTag(tag);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_tag_saved',resourceType:'document_tag',resourceId:tag.id,outcome:'success'});sendJson(ctx.res,201,tag);
   });
+  r.add('PUT', '/api/v1/document-tags/:id', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const tags=await ctx.app.deps.repo.listDocumentTags(actor.role==='super_admin'?null:(actor.orgUnitId??null));
+    const current=tags.find(x=>x.id===ctx.params.id);if(!current)return sendError(ctx.res,404,'document_tag_not_found');
+    const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();if(name.length<1||name.length>80)return sendError(ctx.res,400,'invalid_tag');
+    const tag={...current,name,normalizedName:name.normalize('NFKC').toLocaleLowerCase(),color:(str(body.color)??current.color).slice(0,24)};
+    await ctx.app.deps.repo.saveDocumentTag(tag);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_tag_updated',resourceType:'document_tag',resourceId:tag.id,outcome:'success'});
+    sendJson(ctx.res,200,tag);
+  });
   r.add('GET', '/api/v1/files/:id/document', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
     const [details,tags,comments,aiSuggestion]=await Promise.all([ctx.app.deps.repo.listFileDocumentDetails(access.file.id),ctx.app.deps.repo.listFileDocumentTags(access.file.id),ctx.app.deps.repo.listDocumentComments(access.file.id),ctx.app.deps.repo.getDocumentAISuggestion(access.file.id)]);
