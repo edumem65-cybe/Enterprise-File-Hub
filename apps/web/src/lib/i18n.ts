@@ -353,7 +353,7 @@ const english: Record<string, string> = {
   "حذف نسخه‌های انتخاب‌شده":"Delete selected versions",
   "نسخه‌های انتخاب‌شده حذف شدند":"Selected versions were deleted",
   "دلیل حذف نسخه‌های تاریخی": "Reason for deleting historical versions",
-  "حداقل ۵ نویسه؛ برای ثبت در گزارش حسابرسی": "At least 5 characters; recorded in the audit log",,
+  "حداقل ۵ نویسه؛ برای ثبت در گزارش حسابرسی": "At least 5 characters; recorded in the audit log" ,
   "مدت نگهداری به پایان نرسیده است":"The required retention period has not elapsed",
   "تحت نگهداری قانونی است":"A legal hold is active",
   "دارای نسخه قفل‌شده در دوره نگهداری است":"An immutable version is still protected",
