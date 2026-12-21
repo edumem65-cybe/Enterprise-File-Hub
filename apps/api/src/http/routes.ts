@@ -605,13 +605,13 @@ export function registerRoutes(r: Router): void {
     sendJson(ctx.res,201,record);
   });
   r.add('GET', '/api/v1/document-types/:id/metadata-definitions', A, async (ctx) => {
-    const type=(await ctx.app.deps.repo.listDocumentTypes(me(ctx).orgUnitId??null)).find(x=>x.id===ctx.params.id);
+    const type=(await ctx.app.deps.repo.listDocumentTypes(me(ctx).role==='super_admin'?null:(me(ctx).orgUnitId??null))).find(x=>x.id===ctx.params.id);
     if(!type)return sendError(ctx.res,404,'document_type_not_found');
     sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentMetadataDefinitions(type.id));
   });
   r.add('PUT', '/api/v1/document-types/:id/metadata-definitions', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
-    const type=(await ctx.app.deps.repo.listDocumentTypes(actor.orgUnitId??null)).find(x=>x.id===ctx.params.id);
+    const type=(await ctx.app.deps.repo.listDocumentTypes(actor.role==='super_admin'?null:(actor.orgUnitId??null))).find(x=>x.id===ctx.params.id);
     if(!type)return sendError(ctx.res,404,'document_type_not_found');
     const body=await readJson(ctx.req);const fieldKey=(str(body.fieldKey)??'').trim();const label=(str(body.label)??'').trim();
     const valueType=str(body.valueType);const allowed=['text','number','date','boolean','select','multi_select'];
