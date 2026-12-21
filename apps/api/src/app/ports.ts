@@ -105,6 +105,12 @@ export interface OrgUnitRecord {
   name: string;
 }
 
+export interface GroupRecord {
+  id: string;
+  name: string;
+  orgUnit: string;
+}
+
 export interface QuotaProfileRecord {
   name: string;
   quotaBytes: bigint;
@@ -144,7 +150,8 @@ export interface ShareRecord {
   id: string;
   resourceType: 'file' | 'folder';
   resourceId: string;
-  principalId: string; // a user; groups are not used in v1
+  principalId: string;
+  principalType?: 'user' | 'group';
   permissions: ContentPermission[];
   expiresAt: number | null;
   revokedAt: number | null;
@@ -251,6 +258,10 @@ export interface Repo {
   // users, organisation, quota profiles
   listUsers(scope: UserScope, q: string | undefined, limit: number, offset: number): Promise<UserRecord[]>;
   listManagedUserIds(managerId: string): Promise<string[]>;
+  listGroups(orgUnit: string): Promise<GroupRecord[]>;
+  insertGroup(group: GroupRecord): Promise<void>;
+  listGroupMemberIds(groupId: string): Promise<string[]>;
+  setGroupMembers(groupId: string, userIds: string[]): Promise<void>;
   listOrgUnits(): Promise<OrgUnitRecord[]>;
   insertOrgUnit(o: OrgUnitRecord): Promise<void>;
   listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
