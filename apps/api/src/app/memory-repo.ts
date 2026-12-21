@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -25,6 +25,7 @@ export class MemoryRepo implements Repo {
   folderDetails = new Map<string, FolderFull>();
   shareRecords = new Map<string, ShareRecord>();
   publicShareLinks = new Map<string, PublicShareLinkRecord>();
+  accessRequests = new Map<string, AccessRequestRecord>();
   trashedAt = new Map<string, number>();
   favorites = new Map<string, number>();
   recent = new Map<string, { at: number; count: number }>();
@@ -283,6 +284,14 @@ export class MemoryRepo implements Repo {
   async listPublicShareLinks(fileId:string):Promise<PublicShareLinkRecord[]>{return [...this.publicShareLinks.values()].filter(x=>x.fileId===fileId);}
   async getPublicShareLink(id:string):Promise<PublicShareLinkRecord|undefined>{return this.publicShareLinks.get(id);}
   async revokePublicShareLink(id:string,at:number):Promise<void>{const link=this.publicShareLinks.get(id);if(link)this.publicShareLinks.set(id,{...link,revokedAt:at});}
+  async insertAccessRequest(request:AccessRequestRecord):Promise<void>{this.accessRequests.set(request.id,request);}
+  async getAccessRequest(id:string):Promise<AccessRequestRecord|undefined>{return this.accessRequests.get(id);}
+  async listAccessRequests(ownerIds:string[]|null,requesterId:string|null,limit:number):Promise<AccessRequestRecord[]>{
+    return [...this.accessRequests.values()].filter(r=>(ownerIds===null||ownerIds.includes(r.ownerId))||(requesterId!==null&&r.requesterId===requesterId)).sort((a,b)=>b.createdAt-a.createdAt).slice(0,limit);
+  }
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<void>{
+    const request=this.accessRequests.get(id);if(request?.status==='pending')this.accessRequests.set(id,{...request,status,decidedBy,decidedAt:at});
+  }
 
   // ---- audit, quarantine and metrics
   async listAudit(actorIds:string[]|null,limit:number,beforeId:string|null):Promise<AuditRow[]>{
