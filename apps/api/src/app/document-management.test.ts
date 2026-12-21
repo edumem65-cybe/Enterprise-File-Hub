@@ -29,6 +29,19 @@ test('document catalog, typed metadata, tags and atomic numbering are persisted 
   assert.equal((await repo.listDocumentMetadataDefinitions('type-a'))[0]?.fieldKey,'contract_no');
 });
 
+test('typed metadata search only matches searchable definitions and exact fields', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  await repo.saveDocumentType({id:'type-a',orgUnitId:'org-a',code:'contract',name:'Contract',description:null,numberingPrefix:'C-',numberingNext:1,numberingWidth:4,requiresReview:false,defaultValidityDays:null,isActive:true,createdBy:'owner'});
+  await repo.saveDocumentMetadataDefinition({id:'def-a',documentTypeId:'type-a',fieldKey:'contract_no',label:'Contract number',valueType:'text',isRequired:false,isSearchable:true,options:[],sortOrder:0});
+  await repo.saveDocumentMetadataDefinition({id:'def-b',documentTypeId:'type-a',fieldKey:'private_note',label:'Private note',valueType:'text',isRequired:false,isSearchable:false,options:[],sortOrder:1});
+  await repo.setFileDocumentDetails('file-a','type-a',null,'draft',null,{contract_no:'CN-100',private_note:'secret'});
+  const found=await repo.searchDocuments(['owner'],'',{typeId:'type-a',metadataKey:'contract_no',metadataValue:'CN-100'},10);
+  assert.equal(found.length,1);assert.equal(found[0]?.file.id,'file-a');
+  const hidden=await repo.searchDocuments(['owner'],'',{metadataKey:'private_note',metadataValue:'secret'},10);
+  assert.equal(hidden.length,0);
+});
+
 test('multi-step reviews enforce reviewer order and pin the reviewed version', async () => {
   const repo=new MemoryRepo();for(const id of ['owner','reviewer-1','reviewer-2'])await repo.insertUser(makeUser(id,'org-a'));
   await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
