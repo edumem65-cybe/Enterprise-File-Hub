@@ -20,6 +20,8 @@ test('document catalog, typed metadata, tags and atomic numbering are persisted 
   await repo.saveDocumentTag({id:'tag-a',orgUnitId:'org-a',name:'مهم',normalizedName:'مهم',color:'amber',createdBy:'owner'});
   await repo.setFileDocumentDetails('file-a','type-a',null,'draft',null,{contract_no:'A-100'});
   await repo.attachFileDocumentTags('file-a',['tag-a'],'owner');
+  await repo.saveDocumentTag({id:'tag-a',orgUnitId:'org-a',name:'مهم و فوری',normalizedName:'مهم و فوری',color:'red',createdBy:'owner'});
+  assert.equal((await repo.listFileDocumentTags('file-a'))[0]?.name,'مهم و فوری');
   assert.equal(await repo.assignDocumentNumber('file-a','type-a'),'CTR-0001');
   await repo.insertFile(makeFile('file-b','owner','version-b'));
   assert.equal(await repo.assignDocumentNumber('file-b','type-a'),'CTR-0002');
