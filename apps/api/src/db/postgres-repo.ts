@@ -863,11 +863,11 @@ export class PostgresRepo implements Repo {
       const review=await this.db().query("SELECT id FROM document_reviews WHERE id=$1 AND status='pending' AND current_step=$2 FOR UPDATE",[reviewId,stepNo]);
       if(!review.rowCount)return false;
       const current=await this.db().query("SELECT id FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND decision='pending' FOR UPDATE",[reviewId,stepNo]);
-      if(!current.rowCount)return false;
-      const duplicate=await this.db().query("SELECT 1 FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND reviewer_id=$3 AND id<>$4",[reviewId,stepNo,reviewerId,current.rows[0].id]);
+      const currentId=current.rows[0]?.id;if(!currentId)return false;
+      const duplicate=await this.db().query("SELECT 1 FROM document_review_steps WHERE review_id=$1 AND step_no=$2 AND reviewer_id=$3 AND id<>$4",[reviewId,stepNo,reviewerId,currentId]);
       if(duplicate.rowCount)return false;
       const r=await this.db().query(`UPDATE document_review_steps SET reviewer_id=$3,decision='pending',comment=$4,decided_at=NULL
-        WHERE id=$1 AND decision='pending' RETURNING id`,[current.rows[0].id,stepNo,reviewerId,comment]);
+        WHERE id=$1 AND decision='pending' RETURNING id`,[currentId,stepNo,reviewerId,comment]);
       return (r.rowCount??0)>0;
     });
   }
