@@ -934,8 +934,8 @@ export class PostgresRepo implements Repo {
       [s.id,s.ownerId,s.orgUnitId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
   }
   async enqueueDocumentExpiryReminders(now:number):Promise<void>{
-    await this.db().query(`INSERT INTO document_expiry_reminders(file_id,valid_until,lead_days)
-      SELECT f.id,f.valid_until,d.lead_days FROM files f CROSS JOIN (VALUES (30),(7),(1)) AS d(lead_days)
+    await this.db().query(`INSERT INTO document_expiry_reminders(file_id,valid_until,lead_days,available_at)
+      SELECT f.id,f.valid_until,d.lead_days,to_timestamp($1::bigint/1000.0) FROM files f CROSS JOIN (VALUES (30),(7),(1)) AS d(lead_days)
       WHERE f.status='active' AND f.document_status NOT IN ('archived','expired') AND f.valid_until IS NOT NULL
         AND f.valid_until>to_timestamp($1::bigint/1000.0)
         AND f.valid_until<=to_timestamp(($1::bigint+d.lead_days::bigint*86400000)/1000.0)
