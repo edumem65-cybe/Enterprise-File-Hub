@@ -50,7 +50,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
-  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles'>(null);
+  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer'>(null);
   const [target, setTarget] = useState<AdminUser | null>(null);
   const [busy, setBusy] = useState(false);
   const { locale } = useLocale();
@@ -168,6 +168,8 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
                         {u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>{t("سهمیه")}</button>}
                         <button className="btn small" disabled={busy} onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button>
                         <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>{t("بازنشانی رمز")}</button>
+                        {isSuper && u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('transfer'); }}>{t("انتقال به مدیر دیگر")}</button>}
+                        <button className="btn small" disabled={busy} onClick={() => { if (window.confirm('تمام نشست‌های فعال این کاربر خاتمه یابد؟')) void act(() => api(`/api/v1/users/${u.id}/revoke-sessions`, { method: 'POST', body: '{}' }), 'همه نشست‌های کاربر خاتمه یافت'); }}>{t("خروج از همه دستگاه‌ها")}</button>
                       </div>
                     ) : <span className="muted">{t("فقط مشاهده")}</span>}
                   </td>
@@ -183,6 +185,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       {dialog === 'create' && <CreateUserDialog actor={actor} orgUnits={orgUnits} profiles={profiles} managers={users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager')} onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); onIssued(issued); void reload(); }} />}
       {dialog === 'import' && <ImportDialog onClose={() => setDialog(null)} onDone={(issued) => { setDialog(null); if (issued) onIssued(issued); void reload(); }} />}
       {dialog === 'limits' && target && <LimitsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { setDialog(null); setTarget(null); say('سهمیه به‌روز شد'); void reload(); }} />}
+      {dialog === 'transfer' && target && <TransferManagerDialog user={target} managers={users.filter((u) => u.status === 'active' && (u.role === 'super_admin' || (target.role === 'user' && u.role === 'region_manager')))} onClose={() => { setDialog(null); setTarget(null); }} onDone={async (managerId) => { await act(() => api(`/api/v1/users/${target.id}/manager`, { method: 'POST', body: json({ managerId }) }), 'مدیر مستقیم کاربر تغییر کرد'); setDialog(null); setTarget(null); }} />}
       {dialog === 'org' && <OrgDialog onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
     </section>
@@ -383,6 +386,39 @@ function ProfilesDialog({ profiles, onClose, onDone }: { profiles: Profile[]; on
         </div>
         <p className="muted">{t("اگر نام تکراری باشد، قالب قبلی به‌روز می‌شود. تغییر قالب روی کاربران موجود اثری ندارد.")}</p>
         <div className="modal-actions"><button className="btn primary">{t("ذخیره قالب")}</button><button type="button" className="btn" onClick={onClose}>{t("بستن")}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+
+function TransferManagerDialog({ user, managers, onClose, onDone }: { user: AdminUser; managers: AdminUser[]; onClose: () => void; onDone: (managerId: string) => Promise<void> }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const [managerId, setManagerId] = useState(user.managedBy ?? '');
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managerId || managerId === user.id) return;
+    setWorking(true); setError('');
+    try { await onDone(managerId); }
+    catch (e) { setError(msg(e)); }
+    finally { setWorking(false); }
+  };
+  return (
+    <Modal title={t("انتقال کاربر به مدیر دیگر")} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="muted">{user.firstName} {user.lastName} · {user.email}</p>
+        {error && <div className="notice error">{error}</div>}
+        <label className="field">{t("مدیر مستقیم جدید")}
+          <select className="input" required value={managerId} onChange={(e) => setManagerId(e.target.value)}>
+            <option value="">{t("انتخاب مدیر")}</option>
+            {managers.map((m) => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} — {roleNames[m.role]}</option>)}
+          </select>
+        </label>
+        <div className="notice">{t("انتقال فقط در چارچوب سلسله‌مراتب مجاز انجام می‌شود و در گزارش حسابرسی ثبت خواهد شد.")}</div>
+        <div className="modal-actions"><button className="btn primary" disabled={working || !managerId}>{t("تأیید انتقال")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
     </Modal>
   );
