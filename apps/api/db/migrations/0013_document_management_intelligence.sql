@@ -151,6 +151,7 @@ CREATE INDEX document_extraction_jobs_queue_idx
 CREATE TABLE saved_searches (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_unit_id uuid REFERENCES org_units(id) ON DELETE CASCADE,
   name text NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
   query_spec jsonb NOT NULL CHECK (jsonb_typeof(query_spec) = 'object'),
   is_shared boolean NOT NULL DEFAULT false,
