@@ -25,7 +25,7 @@ const fa = (n: number | string, locale: 'fa' | 'en' = 'fa') => new Intl.NumberFo
 const bytes = (n: number | string | null | undefined, locale: 'fa' | 'en' = 'fa') => {
   if (n === null || n === undefined) return locale === 'fa' ? 'بدون محدودیت' : 'Unlimited';
   const value = Number(n);
-  if (value < 1024) return `${fa(value, locale, locale)} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
+  if (value < 1024) return `${fa(value, locale)} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
   const units = locale === 'fa' ? ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['KB', 'MB', 'GB', 'TB'];
   let size = value / 1024, i = 0;
   while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
@@ -113,7 +113,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       <div className="panel-head">
         <div>
           <h3>{t("مدیریت کاربران")}</h3>
-          <div className="muted">{isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما'} · {fa(visible.length, locale)} مورد</div>
+          <div className="muted">{t(isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
         </div>
         <div className="toolbar">
           <input className="input search" placeholder="جست‌وجوی نام یا ایمیل…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -228,7 +228,7 @@ function CreateUserDialog({ actor, orgUnits, profiles, managers, onClose, onDone
   return (
     <Modal title="ایجاد کاربر جدید" onClose={onClose}>
       <form onSubmit={submit}>
-        {error && <div className="notice error">{error}</div>}
+        {error && <div className="notice error">{t(error)}</div>}
         <div className="form-grid">
           <label className="field">{t("نام")}<input className="input" required value={form.first_name} onChange={set('first_name')} /></label>
           <label className="field">{t("نام خانوادگی")}<input className="input" required value={form.last_name} onChange={set('last_name')} /></label>
