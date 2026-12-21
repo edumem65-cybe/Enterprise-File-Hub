@@ -68,6 +68,19 @@ export default function Home() {
   const [audit, setAudit] = useState<Audit[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [sortBy, setSortBy] = useState<'name' | 'date' | 'size' | 'type'>('date');
+  const [scanFilter, setScanFilter] = useState('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const [appearance, setAppearance] = useState<'light' | 'dark'>('light');
+  const [interfaceLanguage, setInterfaceLanguage] = useState<'fa' | 'en'>('fa');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+    document.documentElement.lang = interfaceLanguage;
+    document.documentElement.dir = interfaceLanguage === 'fa' ? 'rtl' : 'ltr';
+  }, [appearance, interfaceLanguage]);
 
   const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);
 
@@ -132,9 +145,7 @@ export default function Home() {
     await run(async () => { await api('/api/v1/folders', { method: 'POST', body: json({ parentId: folderId, name }) }); await loadBrowse(folderId); }, 'پوشه ساخته شد');
   };
 
-  const uploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(event.target.files ?? []);
-    event.target.value = '';
+  const uploadChosen = async (chosen: File[]) => {
     if (!chosen.length) return;
     let destination = folderId;
     if (!destination) {
@@ -271,6 +282,22 @@ export default function Home() {
   </form></main>;
 
   const isAdmin = user.role !== 'user';
+  const visibleFiles = [...(searchResults ?? browse?.files ?? [])]
+    .filter((file) => scanFilter === 'all' || file.scanState === scanFilter)
+    .sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name, interfaceLanguage) :
+      sortBy === 'size' ? Number(b.sizeBytes) - Number(a.sizeBytes) :
+      sortBy === 'type' ? (a.name.split('.').pop() ?? '').localeCompare(b.name.split('.').pop() ?? '') :
+      b.updatedAt - a.updatedAt);
+  const toggleSelected = (id: string) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const bulkTrash = async () => {
+    if (!selectedIds.length || !window.confirm(selectedIds.length + ' فایل به سطل زباله منتقل شوند؟')) return;
+    await run(async () => {
+      for (const id of selectedIds) await api('/api/v1/files/' + id, { method: 'DELETE' });
+      setSelectedIds([]);
+      await loadBrowse(folderId);
+      await refreshUsage();
+    }, 'فایل‌های انتخاب‌شده به سطل زباله منتقل شدند');
+  };
   const quotaTotal = Number(user.quotaBytes);
   const usedTotal = Number(usage?.usedBytes ?? 0) + Number(usage?.reservedBytes ?? 0);
   const remaining = Math.max(0, quotaTotal - usedTotal);
@@ -284,7 +311,7 @@ export default function Home() {
       <div className="side-footer"><div>{roleNames[user.role] ?? user.role}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
-      <header className="topbar"><h1>{pageTitle}</h1><div className="user-chip"><div className="avatar">{user.firstName.slice(0, 1)}</div><span>{user.firstName} {user.lastName}</span><button className="btn small" onClick={() => setModal('password')}>تغییر گذرواژه</button><button className="btn small" onClick={() => void logout()}>خروج</button></div></header>
+      <header className="topbar"><h1>{pageTitle}</h1><div className="user-chip"><button className="btn small" onClick={() => setInterfaceLanguage((v) => v === 'fa' ? 'en' : 'fa')} aria-label="تغییر زبان رابط">{interfaceLanguage === 'fa' ? 'EN' : 'فا'}</button><button className="btn small" onClick={() => setAppearance((v) => v === 'light' ? 'dark' : 'light')} aria-label="تغییر پوسته">{appearance === 'light' ? '◐' : '☀'}</button><div className="avatar">{user.firstName.slice(0, 1)}</div><span>{user.firstName} {user.lastName}</span><button className="btn small" onClick={() => setModal('password')}>تغییر گذرواژه</button><button className="btn small" onClick={() => void logout()}>خروج</button></div></header>
       <div className="content">
         {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : notice.kind === 'success' ? 'success' : ''}`}>{notice.text}<button className="btn small" style={{ float: 'left' }} onClick={() => setNotice(null)}>بستن</button></div>}
         {section === 'profile' && <>
@@ -315,7 +342,7 @@ export default function Home() {
         </>}
         {section === 'scan' && <ScanCenter isManager={isAdmin} />}
         {section === 'files' && <>
-          <div className="welcome"><div><h2>سلام {user.firstName} 👋</h2><div className="muted">فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.</div></div><div className="toolbar"><button className="btn" onClick={() => void createFolder()}>＋ پوشه جدید</button><label className="btn primary">↑ بارگذاری فایل<input type="file" multiple hidden onChange={uploadFiles} /></label></div></div>
+          <div className="welcome"><div><h2>سلام {user.firstName} 👋</h2><div className="muted">فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.</div></div><div className="toolbar"><button className="btn" onClick={() => void createFolder()}>＋ پوشه جدید</button><label className="btn primary">↑ بارگذاری فایل<input type="file" multiple hidden onChange={(event) => { const chosen = Array.from(event.target.files ?? []); event.target.value = ''; void uploadChosen(chosen); }} /></label></div></div>
           <div className="stats">
             <div className="stat"><small>فضای مصرف‌شده</small><strong>{bytes(usage?.usedBytes ?? 0)}</strong><div className="muted">از سهمیه {bytes(user.quotaBytes)}</div></div>
             <div className="stat"><small>تعداد فایل‌ها</small><strong>{num(usage?.fileCount ?? 0)}</strong><div className="muted">حداکثر {num(user.maxFiles)}</div></div>
@@ -331,11 +358,11 @@ export default function Home() {
               onError={showError}
             />
             <section className="panel">
-              <div className="panel-head"><div><h3>مرورگر فایل</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>فضای اصلی</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><input className="input search" placeholder="جست‌وجوی نام فایل…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>جست‌وجو</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>پاک کردن</button>}</div></div>
-              <div className="table-wrap"><table><thead><tr><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>نسخه‌ها</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
+              <div className="panel-head"><div><h3>مرورگر فایل</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>فضای اصلی</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><select className="input" aria-label="مرتب‌سازی" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}><option value="date">جدیدترین</option><option value="name">نام</option><option value="size">حجم</option><option value="type">نوع فایل</option></select><select className="input" aria-label="فیلتر وضعیت اسکن" value={scanFilter} onChange={(e) => setScanFilter(e.target.value)}><option value="all">همه وضعیت‌ها</option><option value="clean">سالم</option><option value="queued">در صف اسکن</option><option value="scanning">در حال اسکن</option><option value="rejected">رد شده</option><option value="failed">خطای اسکن</option></select><button className={viewMode === 'list' ? 'btn primary small' : 'btn small'} onClick={() => setViewMode('list')} aria-pressed={viewMode === 'list'}>☷ فهرست</button><button className={viewMode === 'grid' ? 'btn primary small' : 'btn small'} onClick={() => setViewMode('grid')} aria-pressed={viewMode === 'grid'}>▦ شبکه‌ای</button><input className="input search" placeholder="جست‌وجوی نام فایل…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>جست‌وجو</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>پاک کردن</button>}</div></div>
+              <div className="file-selection-bar">{selectedIds.length > 0 && <><span>{num(selectedIds.length)} فایل انتخاب شده</span><button className="btn small danger" onClick={() => void bulkTrash()}>انتقال انتخاب‌شده‌ها به زباله</button><button className="btn small" onClick={() => setSelectedIds([])}>لغو انتخاب</button></>}</div><div className="file-drop-zone" onDragOver={(e) => { e.preventDefault(); setDragActive(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false); }} onDrop={(e) => { e.preventDefault(); setDragActive(false); void uploadChosen(Array.from(e.dataTransfer.files)); }}><div className={dragActive ? 'drop-hint active' : 'drop-hint'}>فایل‌ها را اینجا رها کنید تا در پوشه جاری بارگذاری شوند</div>{viewMode === 'grid' && <div className="file-grid">{(browse?.folders ?? []).map((folder) => <button className="file-card folder-card" key={folder.id} onClick={() => void loadBrowse(folder.id)}><span className="file-card-icon">▰</span><strong>{folder.name}</strong><small>پوشه</small></button>)}{visibleFiles.map((file) => <article className="file-card" key={file.id}><label className="file-card-select"><input type="checkbox" checked={selectedIds.includes(file.id)} onChange={() => toggleSelected(file.id)} aria-label={'انتخاب ' + file.name} /></label><span className="file-card-icon">▤</span><strong title={file.name}>{file.name}</strong><small>{bytes(file.sizeBytes)} · {scanLabel(file.scanState)}</small><div className="actions"><button className="btn small" disabled={file.scanState !== 'clean' || !file.currentVersionId} onClick={() => void downloadVersion(file.currentVersionId ?? '')}>دریافت</button><button className="btn small" onClick={() => void openVersions(file)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(file)}>اشتراک</button></div></article>)}</div>}<div className="table-wrap" style={{ display: viewMode === 'list' ? 'block' : 'none' }}><table><thead><tr><th><span className="sr-only">انتخاب</span></th><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>نسخه‌ها</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
                 {!searchResults && (browse?.folders ?? []).map((f) => <tr key={f.id}><td><button className="file-name" style={{ border: 0, background: 'none' }} onClick={() => void loadBrowse(f.id)}><span className="file-icon folder-icon">▰</span>{f.name}</button></td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="actions"><button className="btn small" onClick={() => void openFolderShares(f)}>دسترسی</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید پوشه:', f.name); if (n) void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('پوشه خالی حذف شود؟') && void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); })}>حذف</button></div></td></tr>)}
-                {(searchResults ?? browse?.files ?? []).map((f) => <tr key={f.id}><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td>{date(f.updatedAt)}</td><td><div className="actions"><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(f)}>اشتراک</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>حذف</button></div></td></tr>)}
-              </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty">موردی برای نمایش وجود ندارد. برای شروع یک پوشه بسازید یا فایل بارگذاری کنید.</div> : null}</div>
+                {visibleFiles.map((f) => <tr key={f.id}><td><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={'انتخاب ' + f.name} /></td><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td>{date(f.updatedAt)}</td><td><div className="actions"><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(f)}>اشتراک</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>حذف</button></div></td></tr>)}
+              </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty"><div className="empty-icon">▤</div><strong>هنوز فایلی در این پوشه نیست</strong><p>برای شروع، فایل‌ها را بکشید و اینجا رها کنید یا یک پوشه بسازید.</p></div> : null}</div></div>
             </section>
           </div>
         </>}
