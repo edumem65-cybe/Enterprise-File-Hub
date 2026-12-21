@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, purgeTrashBatch, purgeVersionBatch, moveFile, purgeFile, listTrash, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -22,6 +22,8 @@ test('legal hold prevents permanent deletion until a separately audited release'
   const w=await setup();
   const fileId=await makeCleanFile(w);
   assert.ok((await trashFile(w.deps,w.userA1,fileId)).ok);
+  assert.ok((await saveRetentionPolicy(w.deps,w.admin,{name:'immediate-trash',trashDays:0,oldVersionDays:0,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:false})).ok);
+  assert.ok((await setRetentionPolicy(w.deps,w.admin,fileId,'immediate-trash')).ok);
   assert.ok((await setLegalHold(w.deps,w.admin,fileId,true,'court preservation order')).ok);
   const blocked=await purgeFile(w.deps,w.admin,fileId,'requested cleanup');
   assert.deepEqual(blocked,{ok:false,code:'legal_hold'});
@@ -48,6 +50,8 @@ test('immutable version deadline blocks purge until an audited release',async()=
   const w=await setup();
   const fileId=await makeCleanFile(w);
   assert.ok((await trashFile(w.deps,w.userA1,fileId)).ok);
+  assert.ok((await saveRetentionPolicy(w.deps,w.admin,{name:'immediate-immutable',trashDays:0,oldVersionDays:0,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:false})).ok);
+  assert.ok((await setRetentionPolicy(w.deps,w.admin,fileId,'immediate-immutable')).ok);
   const versions=await w.repo.listVersions(fileId);
   const until=w.clock.now+7*86_400_000;
   assert.ok((await setVersionImmutability(w.deps,w.admin,versions[0]!.id,until,'records retention order')).ok);
@@ -218,6 +222,9 @@ test('batch permanent deletion preserves legal holds and reports partial outcome
   const second = await makeCleanFile(w, other.value.folderId);
   assert.ok((await trashFile(w.deps, w.userA1, first)).ok);
   assert.ok((await trashFile(w.deps, w.userA1, second)).ok);
+  assert.ok((await saveRetentionPolicy(w.deps,w.admin,{name:'immediate-batch',trashDays:0,oldVersionDays:0,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:false})).ok);
+  assert.ok((await setRetentionPolicy(w.deps,w.admin,first,'immediate-batch')).ok);
+  assert.ok((await setRetentionPolicy(w.deps,w.admin,second,'immediate-batch')).ok);
   assert.ok((await setLegalHold(w.deps, w.admin, first, true, 'legal preservation order')).ok);
   const result = await purgeTrashBatch(w.deps, w.admin, [first, second, first], 'approved bulk cleanup');
   assert.ok(result.ok, result.ok ? '' : result.code);
@@ -305,4 +312,23 @@ test('version purge requires MANAGE_VERSIONS rather than the broader DELETE perm
   assert.ok(result.ok, result.ok ? '' : result.code);
   assert.deepEqual(result.value.purged, [old.id]);
   assert.equal(await w.repo.getVersion(old.id), undefined);
+});
+
+
+test('manual purge respects the minimum trash retention period and reports eligibility', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  assert.ok((await trashFile(w.deps, w.userA1, fileId)).ok);
+  const listed = await listTrash(w.deps, w.userA1);
+  assert.ok(listed.ok);
+  const item = listed.value.find(x => x.fileId === fileId);
+  assert.ok(item);
+  assert.equal(item.purgeEligible, false);
+  assert.ok(item.purgeBlockedBy?.includes('retention_period_active'));
+  assert.deepEqual(await purgeFile(w.deps, w.userA1, fileId, 'requested early cleanup'), { ok: false, code: 'retention_period_active' });
+  w.clock.now += 31 * 86_400_000;
+  const eligible = await listTrash(w.deps, w.userA1);
+  assert.ok(eligible.ok);
+  assert.equal(eligible.value.find(x => x.fileId === fileId)?.purgeEligible, true);
+  assert.ok((await purgeFile(w.deps, w.userA1, fileId, 'approved after retention')).ok);
 });
