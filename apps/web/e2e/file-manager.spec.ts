@@ -89,3 +89,32 @@ test('administrator can permanently delete selected Trash items with an audit re
   await page.getByRole('button', { name: /حذف دائمی انتخاب‌شده‌ها/ }).click();
   await expect(page.getByText('سطل زباله خالی است.')).toBeVisible();
 });
+
+
+test('user can download selected historical versions as one ZIP', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) }));
+  await page.route('**/api/v1/auth/login', (route) => route.fulfill(json({
+    user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false },
+    usage: { usedBytes: '10', reservedBytes: '0', fileCount: 1, reservedFiles: 0 }, csrfToken: 'test-csrf-token',
+  })));
+  await page.route('**/api/v1/folders', (route) => route.fulfill(json({
+    folder: null, breadcrumb: [], folders: [], files: [{ id: 'file-1', name: 'report.pdf', folderId: 'root', sizeBytes: '10', scanState: 'clean', versionCount: 2, currentVersionId: 'version-2', updatedAt: 1_700_000_000_000 }],
+  })));
+  await page.route('**/api/v1/files/file-1/versions', (route) => route.fulfill(json([
+    { id: 'version-1', versionNo: 1, sizeBytes: '8', scanState: 'clean', createdBy: 'user-1', current: false, createdAt: 1_699_000_000_000 },
+    { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
+  ])));
+  await page.route('**/files-versions-zip*', (route) => route.fulfill({ status: 200, headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="file-versions.zip"' }, body: 'zip-placeholder' }));
+  await page.goto('/');
+  await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
+  await page.getByLabel('گذرواژه').fill('a-strong-test-password');
+  await page.getByRole('button', { name: 'ورود امن' }).click();
+  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه 1' }).check();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه 2' }).check();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /دریافت گروهی نسخه‌های انتخاب‌شده/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('file-versions.zip');
+});
