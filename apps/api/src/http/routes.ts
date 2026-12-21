@@ -310,6 +310,19 @@ export function registerRoutes(r: Router): void {
   });
 
   // ------------------------------------------------------------ shares
+  r.add('POST', '/api/v1/files/:id/access-requests', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const permissions = Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === 'string') : ['VIEW'];
+    sendResult(ctx.res, await files.requestFileAccess(ctx.app.deps, me(ctx).id, ctx.params.id as string, permissions, str(body.reason) ?? ''), 201);
+  });
+  r.add('GET', '/api/v1/access-requests', A, async (ctx) =>
+    sendResult(ctx.res, await files.listFileAccessRequests(ctx.app.deps, me(ctx).id)),
+  );
+  r.add('POST', '/api/v1/access-requests/:id/decision', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.decideFileAccessRequest(ctx.app.deps, me(ctx).id, ctx.params.id as string, body.approved === true), 204);
+  });
+
   r.add('GET', '/api/v1/files/:id/shares', A, async (ctx) => sendResult(ctx.res, await files.listShares(ctx.app.deps, me(ctx).id, ctx.params.id as string), 200, (rows) => rows.map(shareDto)));
   r.add('POST', '/api/v1/files/:id/shares', A, async (ctx) => {
     const body = await readJson(ctx.req);
