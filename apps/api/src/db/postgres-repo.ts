@@ -944,15 +944,13 @@ export class PostgresRepo implements Repo {
   }
   async claimDocumentExpiryReminders(limit:number,now:number,leaseMs:number):Promise<DocumentExpiryReminderRecord[]>{
     const r=await this.db().query(`WITH picked AS (
-      SELECT id FROM document_expiry_reminders WHERE status IN ('queued','processing')
-        AND available_at<=to_timestamp($1::bigint/1000.0) AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
-        AND EXISTS(SELECT 1 FROM files f WHERE f.id=document_extraction_jobs.file_id AND f.current_version_id=document_extraction_jobs.version_id)
-      ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $2
+      SELECT d.id,d.file_id FROM document_expiry_reminders d WHERE d.status IN ('queued','processing')
+        AND d.available_at<=to_timestamp($1::bigint/1000.0) AND (d.locked_until IS NULL OR d.locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY d.available_at,d.id FOR UPDATE OF d SKIP LOCKED LIMIT $2
     )
     UPDATE document_expiry_reminders d SET status='processing',attempts=d.attempts+1,locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
-    FROM picked p JOIN files f ON f.id=(SELECT file_id FROM document_expiry_reminders WHERE id=p.id)
-    JOIN users u ON u.id=f.owner_id WHERE d.id=p.id
-    RETURNING d.id,d.file_id,d.valid_until,d.lead_days,d.attempts,f.display_name,u.email`,[now,limit,leaseMs]);
+    FROM picked p JOIN files f ON f.id=p.file_id JOIN users u ON u.id=f.owner_id
+    WHERE d.id=p.id RETURNING d.id,d.file_id,d.valid_until,d.lead_days,d.attempts,f.display_name,u.email`,[now,limit,leaseMs]);
     return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),validUntil:ms(x.valid_until) as number,leadDays:Number(x.lead_days),attempts:Number(x.attempts),fileName:str(x.display_name),email:str(x.email)}));
   }
   async completeDocumentExpiryReminder(id:string,success:boolean,error:string|null,now:number):Promise<void>{
