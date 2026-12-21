@@ -107,6 +107,8 @@ export interface OrgUnitRecord {
   parentId?: string | null;
 }
 
+export interface CustomRoleRecord { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: ContentPermission[]; }
+
 export interface GroupRecord {
   id: string;
   name: string;
@@ -292,6 +294,9 @@ export interface Repo {
   insertGroup(group: GroupRecord): Promise<void>;
   listGroupMemberIds(groupId: string): Promise<string[]>;
   setGroupMembers(groupId: string, userIds: string[]): Promise<void>;
+  listCustomRoles(orgUnitId: string): Promise<CustomRoleRecord[]>;
+  insertCustomRole(role: CustomRoleRecord, createdBy: string): Promise<void>;
+  assignCustomRole(userId: string, roleId: string | null, assignedBy: string): Promise<void>;
   listOrgUnits(): Promise<OrgUnitRecord[]>;
   insertOrgUnit(o: OrgUnitRecord): Promise<void>;
   listQuotaProfiles(): Promise<QuotaProfileRecord[]>;
