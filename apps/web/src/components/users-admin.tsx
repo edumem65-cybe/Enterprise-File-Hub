@@ -19,6 +19,7 @@ export type AdminUser = {
 };
 type OrgUnit = { id: string; name: string; parentId?: string | null };
 type OrgGroup = { id: string; name: string; orgUnit: string; memberIds: string[] };
+type UserSession = { id: string; createdAt: number; lastSeenAt: number; expiresAt: number; revokedAt: number | null };
 type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -52,7 +53,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
-  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups'>(null);
+  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups' | 'sessions'>(null);
   const [target, setTarget] = useState<AdminUser | null>(null);
   const [busy, setBusy] = useState(false);
   const { locale } = useLocale();
@@ -174,6 +175,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
                         <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>{t("بازنشانی رمز")}</button>
                         {isSuper && u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('transfer'); }}>{t("انتقال به مدیر دیگر")}</button>}
                         <button className="btn small" disabled={busy} onClick={() => { if (window.confirm('تمام نشست‌های فعال این کاربر خاتمه یابد؟')) void act(() => api(`/api/v1/users/${u.id}/revoke-sessions`, { method: 'POST', body: '{}' }), 'همه نشست‌های کاربر خاتمه یافت'); }}>{t("خروج از همه دستگاه‌ها")}</button>
+                        <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('sessions'); }}>{t("مدیریت نشست‌ها")}</button>
                       </div>
                     ) : <span className="muted">{t("فقط مشاهده")}</span>}
                   </td>
@@ -197,6 +199,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       }} />}
       {dialog === 'org' && <OrgDialog orgUnits={orgUnits} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
       {dialog === 'groups' && <GroupsDialog groups={groups} users={users.filter((u) => canManage(u))} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('گروه سازمانی به‌روز شد'); void reload(); }} />}
+      {dialog === 'sessions' && target && <SessionsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { say('نشست کاربر خاتمه یافت'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
     </section>
   );
@@ -470,6 +473,43 @@ function GroupsDialog({ groups, users, onClose, onDone }: { groups: OrgGroup[]; 
         {error && <div className="notice error">{error}</div>}
         <div className="modal-actions"><button className="btn primary" disabled={working || (!current && !name.trim())}>{current ? t("ذخیره اعضا") : t("ایجاد گروه")}</button><button type="button" className="btn" onClick={onClose}>{t("انصراف")}</button></div>
       </form>
+    </Modal>
+  );
+}
+
+
+function SessionsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const load = async () => {
+    setLoading(true); setError('');
+    try { setSessions(await api<UserSession[]>(`/api/v1/users/${user.id}/sessions`)); }
+    catch (e) { setError(msg(e)); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, [user.id]);
+  const revoke = async (session: UserSession) => {
+    if (!window.confirm(t("این نشست فوراً خاتمه داده شود؟"))) return;
+    setBusyId(session.id); setError('');
+    try {
+      await api(`/api/v1/users/${user.id}/sessions/${session.id}`, { method: 'DELETE' });
+      await load(); onDone();
+    } catch (e) { setError(msg(e)); }
+    finally { setBusyId(''); }
+  };
+  const fmt = (value: number) => new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  return (
+    <Modal title={t("نشست‌های فعال کاربر")} onClose={onClose}>
+      <p className="muted">{user.firstName} {user.lastName} — {user.email}</p>
+      {error && <div className="notice error">{error}</div>}
+      {loading ? <div className="muted">{t("در حال بارگذاری…")}</div> : <div className="table-wrap"><table><thead><tr><th>{t("ایجاد")}</th><th>{t("آخرین فعالیت")}</th><th>{t("انقضا")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead><tbody>
+        {sessions.map((session) => <tr key={session.id}><td>{fmt(session.createdAt)}</td><td>{fmt(session.lastSeenAt)}</td><td>{fmt(session.expiresAt)}</td><td>{session.revokedAt === null ? t("فعال") : t("خاتمه‌یافته")}</td><td>{session.revokedAt === null ? <button className="btn small danger" disabled={busyId === session.id} onClick={() => void revoke(session)}>{t("خاتمه نشست")}</button> : '—'}</td></tr>)}
+      </tbody></table>{!sessions.length && <div className="empty">{t("نشستی ثبت نشده است.")}</div>}</div>}
+      <div className="modal-actions"><button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button><button className="btn" onClick={onClose}>{t("بستن")}</button></div>
     </Modal>
   );
 }
