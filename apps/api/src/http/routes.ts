@@ -702,13 +702,22 @@ export function registerRoutes(r: Router): void {
     sendJson(ctx.res,201,{review,steps});
   });
   r.add('GET', '/api/v1/files/:id/reviews', A, async (ctx) => {
-    const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');if(!access)return sendError(ctx.res,404,'file_not_found');
-    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentReviews(access.file.id,null));
+    const actor=me(ctx);const access=await documentFileAccess(ctx,ctx.params.id as string,'VIEW');
+    const file=access?.file??await ctx.app.deps.repo.getFile(ctx.params.id as string);
+    if(!file||file.status!=='active')return sendError(ctx.res,404,'file_not_found');
+    if(access)sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentReviews(file.id,null));
+    else {
+      const own=await ctx.app.deps.repo.listDocumentReviews(file.id,actor.id);
+      if(!own.length)return sendError(ctx.res,404,'file_not_found');
+      sendJson(ctx.res,200,own);
+    }
   });
   r.add('POST', '/api/v1/reviews/:reviewId/decision', A, async (ctx) => {
     const body=await readJson(ctx.req);const actor=me(ctx);const review=await ctx.app.deps.repo.getDocumentReview(ctx.params.reviewId as string);
     if(!review)return sendError(ctx.res,404,'review_not_found');
-    const access=await documentFileAccess(ctx,review.fileId,'VIEW');if(!access)return sendError(ctx.res,404,'review_not_found');
+    const own=await ctx.app.deps.repo.listDocumentReviews(review.fileId,actor.id);
+    const assigned=own.find(x=>x.review.id===review.id&&x.steps.some(s=>s.reviewerId===actor.id&&s.stepNo===review.currentStep&&s.decision==='pending'));
+    if(!assigned)return sendError(ctx.res,404,'review_not_found');
     const decision=body.decision;if(decision!=='approved'&&decision!=='rejected')return sendError(ctx.res,400,'invalid_decision');
     const comment=(str(body.comment)??'').trim().slice(0,10000)||null;
     const ok=await ctx.app.deps.repo.decideDocumentReviewStep(review.id,actor.id,decision,comment,ctx.app.deps.now());
