@@ -357,3 +357,18 @@ test('file access requests are scoped, auditable, and create a share only after 
   assert.equal((await w.repo.getAccessRequest(requested.value.requestId))?.status, 'approved');
   assert.ok(w.repo.auditLog.some(e => e.action === 'share.access_request.approve'));
 });
+
+test('public share passwords are hashed and short passwords are rejected', async () => {
+  const w = await setup();
+  const fileId = await makeCleanFile(w);
+  assert.deepEqual(await createPublicShareLink(w.deps, w.userA1, fileId, w.clock.now + 60_000, 'short'), { ok: false, code: 'invalid_share_password' });
+  const created = await createPublicShareLink(w.deps, w.userA1, fileId, w.clock.now + 60_000, 'long-enough-share-password');
+  assert.ok(created.ok);
+  if (!created.ok) return;
+  const tokenHash = createHash('sha256').update(created.value.token).digest('hex');
+  const stored = await w.repo.getPublicShareLinkByTokenHash(tokenHash);
+  assert.ok(stored?.passwordHash);
+  assert.notEqual(stored.passwordHash, 'long-enough-share-password');
+  const listed = await listPublicShareLinks(w.deps, w.userA1, fileId);
+  assert.ok(listed.ok && listed.value[0]?.passwordProtected);
+});
