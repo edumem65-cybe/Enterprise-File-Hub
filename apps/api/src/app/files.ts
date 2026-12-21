@@ -289,6 +289,7 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
     if (suffix > 100) return fail('name_taken');
   }
   let createdRootId = '';
+  const copiedBlobKeys: string[] = [];
   try {
     await deps.repo.transaction(async () => {
       const root = await createFolder(deps, actorId, targetFolderId, rootName);
@@ -298,6 +299,9 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
         for (const file of node.files) {
           const copied = await copyFile(deps, actorId, file.id, destinationId, file.name);
           if (!copied.ok) throw new Error(`copy_folder:${copied.code}`);
+          const copiedFile = await deps.repo.getFile(copied.value.fileId);
+          const copiedVersion = copiedFile?.currentVersionId ? await deps.repo.getVersion(copiedFile.currentVersionId) : undefined;
+          if (copiedVersion !== undefined) copiedBlobKeys.push(copiedVersion.blobKey);
         }
         for (const child of node.children) {
           const childFolder = await createFolder(deps, actorId, destinationId, child.folder.name);
@@ -308,6 +312,7 @@ export async function copyFolder(deps: Deps, actorId: string, folderId: string, 
       await duplicate(plan, createdRootId);
     });
   } catch (error) {
+    await Promise.all(copiedBlobKeys.map((key) => deps.storage.remove('blobs', key).catch(() => undefined)));
     const message = error instanceof Error ? error.message : '';
     if (message.startsWith('copy_folder:')) return fail(message.slice('copy_folder:'.length));
     throw error;
