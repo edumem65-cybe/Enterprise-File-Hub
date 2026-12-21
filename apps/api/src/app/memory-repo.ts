@@ -516,8 +516,8 @@ export class MemoryRepo implements Repo {
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
   }
-  async listSavedSearches(ownerId:string):Promise<SavedSearchRecord[]>{
-    return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||x.isShared).sort((a,b)=>b.updatedAt-a.updatedAt);
+  async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
+    return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||(x.isShared&&x.orgUnitId===orgUnitId)).sort((a,b)=>b.updatedAt-a.updatedAt);
   }
   async listDocumentExpiry(before:number,after:number,limit:number){
     const out:{fileId:string;name:string;ownerId:string;validUntil:number}[]=[];
