@@ -96,3 +96,14 @@ test('management reports aggregate only the requested owner scope and include qu
   const isolated=await repo.getDocumentReport(['someone-else'],{from:now-1000,to:now+1000},now);
   assert.equal(isolated.totals.activeDocuments,0);assert.equal(isolated.totals.storageBytes,'0');
 });
+
+
+test('AI classification remains advisory and is hidden after a newer version', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));
+  await repo.saveDocumentType({id:'type-a',orgUnitId:'org-a',code:'policy',name:'Policy',description:null,numberingPrefix:'P-',numberingNext:1,numberingWidth:4,requiresReview:false,defaultValidityDays:null,isActive:true,createdBy:'owner'});
+  await repo.saveDocumentAISuggestion({fileId:'file-a',versionId:'version-a',suggestedTypeId:'type-a',confidence:0.92,explanation:'policy wording',model:'test-model',createdAt:100});
+  assert.equal((await repo.getDocumentAISuggestion('file-a'))?.confidence,0.92);
+  await repo.updateFile(makeFile('file-a','owner','version-b'));
+  assert.equal(await repo.getDocumentAISuggestion('file-a'),undefined);
+});
