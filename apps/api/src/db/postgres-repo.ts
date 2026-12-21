@@ -25,6 +25,7 @@ import type {
   FileGovernance,
   RetentionPolicyRecord,
   GroupRecord,
+  PublicShareLinkRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -624,6 +625,28 @@ export class PostgresRepo implements Repo {
   }
   async revokeShare(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE shares SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+
+  async insertPublicShareLink(link:PublicShareLinkRecord):Promise<void>{
+    await this.db().query(`INSERT INTO public_share_links(id,file_id,version_id,token_hash,password_hash,expires_at,revoked_at,created_by,created_at)
+      VALUES($1,$2,$3,$4,$5,to_timestamp($6::bigint/1000.0),CASE WHEN $7::bigint IS NULL THEN NULL ELSE to_timestamp($7::bigint/1000.0) END,$8,to_timestamp($9::bigint/1000.0))`,
+      [link.id,link.fileId,link.versionId,link.tokenHash,link.passwordHash,link.expiresAt,link.revokedAt,link.createdBy,link.createdAt]);
+  }
+  private toPublicShareLink(x:Record<string,unknown>):PublicShareLinkRecord{
+    return {id:str(x.id),fileId:str(x.file_id),versionId:str(x.version_id),tokenHash:str(x.token_hash).trim(),passwordHash:(x.password_hash as string|null)??null,
+      expiresAt:ms(x.expires_at) as number,revokedAt:ms(x.revoked_at),createdBy:str(x.created_by),createdAt:ms(x.created_at) as number};
+  }
+  async getPublicShareLinkByTokenHash(tokenHash:string):Promise<PublicShareLinkRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE token_hash=$1',[tokenHash]);return r.rows[0]?this.toPublicShareLink(r.rows[0]):undefined;
+  }
+  async listPublicShareLinks(fileId:string):Promise<PublicShareLinkRecord[]>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE file_id=$1 ORDER BY created_at DESC',[fileId]);return r.rows.map(x=>this.toPublicShareLink(x));
+  }
+  async getPublicShareLink(id:string):Promise<PublicShareLinkRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM public_share_links WHERE id=$1',[id]);return r.rows[0]?this.toPublicShareLink(r.rows[0]):undefined;
+  }
+  async revokePublicShareLink(id:string,at:number):Promise<void>{
+    await this.db().query('UPDATE public_share_links SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
   }
 
   // ---- audit, quarantine and metrics
