@@ -746,7 +746,7 @@ export class PostgresRepo implements Repo {
 
   // ---- document catalog, metadata, tags and review workflow
   async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
-    const r=await this.db().query(`SELECT * FROM document_types WHERE is_active=true AND (org_unit_id IS NULL OR org_unit_id=$1) ORDER BY name`,[orgUnitId]);
+    const r=await this.db().query(`SELECT * FROM document_types WHERE is_active=true AND ($1::uuid IS NULL OR org_unit_id IS NULL OR org_unit_id=$1) ORDER BY name`,[orgUnitId]);
     return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,code:str(x.code),name:str(x.name),description:(x.description as string|null)??null,
       numberingPrefix:str(x.numbering_prefix),numberingNext:Number(x.numbering_next),numberingWidth:Number(x.numbering_width),requiresReview:Boolean(x.requires_review),
       defaultValidityDays:x.default_validity_days==null?null:Number(x.default_validity_days),isActive:Boolean(x.is_active),createdBy:(x.created_by as string|null)??null}));
@@ -771,7 +771,7 @@ export class PostgresRepo implements Repo {
       [d.id,d.documentTypeId,d.fieldKey,d.label,d.valueType,d.isRequired,d.isSearchable,JSON.stringify(d.options),d.sortOrder]);
   }
   async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
-    const r=await this.db().query('SELECT * FROM document_tags WHERE org_unit_id IS NULL OR org_unit_id=$1 ORDER BY normalized_name',[orgUnitId]);
+    const r=await this.db().query('SELECT * FROM document_tags WHERE $1::uuid IS NULL OR org_unit_id IS NULL OR org_unit_id=$1 ORDER BY normalized_name',[orgUnitId]);
     return r.rows.map(x=>({id:str(x.id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),normalizedName:str(x.normalized_name),color:str(x.color),createdBy:(x.created_by as string|null)??null}));
   }
   async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
