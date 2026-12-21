@@ -337,6 +337,7 @@ export async function issueDownload(deps: Deps, actorId: string, versionId: stri
     await repo.audit({ at: deps.now(), actorId, action: 'admin_content_access', resourceType: 'version', resourceId: versionId, outcome: 'success', metadata: { owner: owner.id } });
   }
   await repo.audit({ at: deps.now(), actorId, action: 'download.authorized', resourceType: 'version', resourceId: versionId, outcome: 'success', metadata: { via: decision.via } });
+  await repo.recordRecent(actorId, file.id, deps.now());
   const iat = Math.floor(deps.now() / 1000);
   return { ok: true, value: { token: signDownloadToken({ versionId, userId: actorId, iat, exp: iat + 60 }, config.downloadSecret) } };
 }

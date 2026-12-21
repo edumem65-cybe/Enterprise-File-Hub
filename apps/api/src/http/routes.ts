@@ -185,6 +185,10 @@ export function registerRoutes(r: Router): void {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.createFolder(ctx.app.deps, me(ctx).id, str(body.parentId) ?? null, str(body.name) ?? ''), 201);
   });
+  r.add('POST', '/api/v1/folders/:id/copy', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.copyFolder(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.targetFolderId) ?? null), 201);
+  });
   r.add('PATCH', '/api/v1/folders/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const id = ctx.params.id as string;
@@ -201,9 +205,28 @@ export function registerRoutes(r: Router): void {
   r.add('DELETE', '/api/v1/folders/:id', A, async (ctx) => sendResult(ctx.res, await files.deleteFolder(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
 
   r.add('GET', '/api/v1/files/search', A, async (ctx) => sendResult(ctx.res, await files.searchFiles(ctx.app.deps, me(ctx).id, ctx.url.searchParams.get('q') ?? ''), 200, (rows) => rows.map(fileDto)));
+  r.add('GET', '/api/v1/favorites', A, async (ctx) => sendResult(ctx.res, await files.listFavorites(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));
+  r.add('PUT', '/api/v1/files/:id/favorite', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.setFavorite(ctx.app.deps, me(ctx).id, ctx.params.id as string, body.enabled === true), 204);
+  });
+  r.add('GET', '/api/v1/recent', A, async (ctx) => sendResult(ctx.res, await files.listRecent(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(fileDto)));
+  r.add('POST', '/api/v1/files/:id/copy', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.copyFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.targetFolderId) ?? null), 201);
+  });
   r.add('PATCH', '/api/v1/files/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
-    sendResult(ctx.res, await files.renameFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.name) ?? ''), 204);
+    const fileId = ctx.params.id as string;
+    if (typeof body.folderId === 'string') {
+      const moved = await files.moveFile(ctx.app.deps, me(ctx).id, fileId, body.folderId);
+      if (!moved.ok) return sendResult(ctx.res, moved);
+    }
+    if (typeof body.name === 'string') {
+      const renamed = await files.renameFile(ctx.app.deps, me(ctx).id, fileId, body.name);
+      if (!renamed.ok) return sendResult(ctx.res, renamed);
+    }
+    sendNoContent(ctx.res);
   });
   r.add('DELETE', '/api/v1/files/:id', A, async (ctx) => sendResult(ctx.res, await files.trashFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
 
@@ -219,6 +242,10 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/versions/:versionId/download-url', A, async (ctx) => {
     const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
     sendResult(ctx.res, result, 200, (v) => ({ url: `/files-download/${v.token}`, expiresInSeconds: 60 }));
+  });
+  r.add('POST', '/api/v1/versions/:versionId/preview-url', A, async (ctx) => {
+    const result = await issueDownload(ctx.app.deps, me(ctx).id, ctx.params.versionId as string);
+    sendResult(ctx.res, result, 200, (v) => ({ url: `/files-preview/${v.token}`, expiresInSeconds: 60 }));
   });
 
   r.add('GET', '/api/v1/shared-folders', A, async (ctx) => sendResult(ctx.res, await files.listSharedFolders(ctx.app.deps, me(ctx).id), 200, (rows) => rows.map(folderDto)));

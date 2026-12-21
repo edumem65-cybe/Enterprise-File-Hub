@@ -2,17 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, json, setCsrfToken, uploadTus, type UploadProgress } from '@/lib/api';
+import { translate, type Locale } from '@/lib/i18n';
 import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
 import { UsersAdmin } from '@/components/users-admin';
 import { ScanCenter } from '@/components/scan-center';
+import { Dialog, Dropdown, EmptyState, LoadingState, Pagination, StatusBadge, Toast } from '@/components/ui-primitives';
 import { FolderTree } from '@/components/folder-tree';
 import '@/components/tree.css';
 
 type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
 type Folder = { id: string; parentId: string | null; name: string };
-type FileItem = { id: string; name: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
+type FileItem = { id: string; name: string; folderId: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
 type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
 type Version = { id: string; versionNo: number; sizeBytes: string; scanState: string; createdBy: string; current: boolean; createdAt?: number };
 type Share = { id: string; principalId: string; permissions: string[]; expiresAt: number | null; createdAt: number };
@@ -22,18 +24,18 @@ type Audit = { id: string; action: string; actorId: string | null; resourceType:
 type Quarantine = { versionId: string; fileId: string; fileName: string; scanState: string; rejectReason?: string | null; createdAt?: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
-const bytes = (n: string | number | bigint) => {
+const bytes = (n: string | number | bigint, locale: Locale = 'fa') => {
   const value = Number(n);
   if (!Number.isFinite(value)) return '—';
-  if (value < 1024) return `${value} بایت`;
-  const units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+  if (value < 1024) return `${value} ${locale === 'fa' ? 'بایت' : 'bytes'}`;
+  const units = locale === 'fa' ? ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'] : ['KB', 'MB', 'GB', 'TB'];
   let size = value / 1024, i = 0;
   while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
-  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
+  return `${new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(size)} ${units[i]}`;
 };
-const num = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
-const date = (n?: number) => n ? new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(n)) : '—';
-const scanLabel = (s: string) => ({ clean: 'سالم', queued: 'در صف اسکن', scanning: 'در حال اسکن', rejected: 'رد شده', failed: 'خطای اسکن', skipped_limit: 'نیازمند بررسی' }[s] ?? s);
+const num = (n: number, locale: Locale = 'fa') => new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US').format(n);
+const date = (n?: number, locale: Locale = 'fa') => n ? new Intl.DateTimeFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(n)) : '—';
+const scanLabel = (s: string, locale: Locale = 'fa') => translate(({ clean: 'سالم', queued: 'در صف اسکن', scanning: 'در حال اسکن', rejected: 'رد شده', failed: 'خطای اسکن', skipped_limit: 'نیازمند بررسی' }[s] ?? s), locale);
 const scanClass = (s: string) => s === 'clean' ? 'clean' : ['queued', 'scanning'].includes(s) ? 'pending' : ['rejected', 'failed'].includes(s) ? s : '';
 const percent = (part: number, total: number) => total > 0 ? Math.min(100, Math.round((part / total) * 100)) : 0;
 
@@ -57,6 +59,8 @@ export default function Home() {
   const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   const [versions, setVersions] = useState<Version[]>([]);
+  const [compareVersionIds, setCompareVersionIds] = useState<string[]>([]);
+  const [versionDiff, setVersionDiff] = useState<{ leftVersionNo: number; rightVersionNo: number; diff: string; format: string } | null>(null);
   const [shares, setShares] = useState<Share[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [targetId, setTargetId] = useState('');
@@ -64,10 +68,44 @@ export default function Home() {
   const [shareExpiry, setShareExpiry] = useState('');
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [sharedFiles, setSharedFiles] = useState<FileItem[]>([]);
+  const [favoriteFiles, setFavoriteFiles] = useState<FileItem[]>([]);
+  const [recentFiles, setRecentFiles] = useState<FileItem[]>([]);
   const [sharedFolders, setSharedFolders] = useState<Folder[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [quarantine, setQuarantine] = useState<Quarantine[]>([]);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [sortBy, setSortBy] = useState<'name' | 'date' | 'size' | 'type'>('date');
+  const [filePage, setFilePage] = useState(1);
+  const [scanFilter, setScanFilter] = useState('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const [appearance, setAppearance] = useState<'light' | 'dark'>('light');
+  const [layoutDirection, setLayoutDirection] = useState<'rtl' | 'ltr'>('rtl');
+  const [locale, setLocale] = useState<Locale>('fa');
+  const t = (value: string) => translate(value, locale);
+  const formatBytes = (value: string | number | bigint): string => bytes(value, locale);
+  const formatNum = (value: number): string => num(value, locale);
+  const formatDate = (value?: number): string => date(value, locale);
+  const scanText = (value: string): string => scanLabel(value, locale);
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem('filehub:theme');
+    const savedDirection = window.localStorage.getItem('filehub:direction');
+    const savedLocale = window.localStorage.getItem('filehub:locale');
+    if (savedTheme === 'light' || savedTheme === 'dark') setAppearance(savedTheme);
+    if (savedDirection === 'rtl' || savedDirection === 'ltr') setLayoutDirection(savedDirection);
+    if (savedLocale === 'fa' || savedLocale === 'en') setLocale(savedLocale);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+    document.documentElement.lang = locale;
+    document.documentElement.dir = layoutDirection;
+    window.localStorage.setItem('filehub:theme', appearance);
+    window.localStorage.setItem('filehub:direction', layoutDirection);
+    window.localStorage.setItem('filehub:locale', locale);
+  }, [appearance, layoutDirection, locale]);
 
   const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);
 
@@ -92,6 +130,8 @@ export default function Home() {
     const data = await api<Browse>(path);
     setBrowse(data);
     setFolderId(id);
+    setFilePage(1);
+    setSelectedIds([]);
     setSearchResults(null);
   }, []);
 
@@ -123,7 +163,7 @@ export default function Home() {
 
   const searchFiles = async () => {
     if (search.trim().length < 2) return setNotice({ text: 'برای جست‌وجو حداقل دو نویسه وارد کنید.', kind: 'info' });
-    await run(async () => setSearchResults(await api<FileItem[]>(`/api/v1/files/search?q=${encodeURIComponent(search.trim())}`)));
+    await run(async () => { setSearchResults(await api<FileItem[]>(`/api/v1/files/search?q=${encodeURIComponent(search.trim())}`)); setFilePage(1); });
   };
 
   const createFolder = async () => {
@@ -132,9 +172,7 @@ export default function Home() {
     await run(async () => { await api('/api/v1/folders', { method: 'POST', body: json({ parentId: folderId, name }) }); await loadBrowse(folderId); }, 'پوشه ساخته شد');
   };
 
-  const uploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(event.target.files ?? []);
-    event.target.value = '';
+  const uploadChosen = async (chosen: File[]) => {
     if (!chosen.length) return;
     let destination = folderId;
     if (!destination) {
@@ -163,6 +201,8 @@ export default function Home() {
     await run(async () => {
       setSelectedFile(file);
       setVersions(await api<Version[]>(`/api/v1/files/${file.id}/versions`));
+      setCompareVersionIds([]);
+      setVersionDiff(null);
       setModal('versions');
     });
   };
@@ -219,11 +259,25 @@ export default function Home() {
       window.location.assign(result.url);
     });
   };
+  const previewVersion = async (versionId: string) => {
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) { setNotice({ text: 'برای پیش‌نمایش، باز شدن پنجره جدید را در مرورگر مجاز کنید.', kind: 'info' }); return; }
+    popup.opener = null;
+    await run(async () => {
+      try {
+        const result = await api<{ url: string }>(`/api/v1/versions/${versionId}/preview-url`, { method: 'POST', body: '{}' });
+        popup.location.assign(result.url);
+      } catch (error) { popup.close(); throw error; }
+    });
+  };
+  const canPreview = (name: string) => /\.(pdf|png|jpe?g|gif|webp|txt)$/i.test(name);
 
   const loadTrash = async () => { await run(async () => { setTrash(await api<TrashItem[]>('/api/v1/trash')); setSection('trash'); }); };
   const loadSection = async (tab: string) => {
     await run(async () => {
       if (tab === 'shared') { const [files, folders] = await Promise.all([api<FileItem[]>('/api/v1/shared-files'), api<Folder[]>('/api/v1/shared-folders')]); setSharedFiles(files); setSharedFolders(folders); }
+      if (tab === 'favorites') setFavoriteFiles(await api<FileItem[]>('/api/v1/favorites'));
+      if (tab === 'recent') setRecentFiles(await api<FileItem[]>('/api/v1/recent'));
       if (tab === 'audit') setAudit(await api<Audit[]>('/api/v1/audit'));
       if (tab === 'quarantine') setQuarantine(await api<Quarantine[]>('/api/v1/quarantine'));
       setSection(tab);
@@ -253,43 +307,67 @@ export default function Home() {
   const nav = [
     { id: 'files', label: 'فایل‌های من', icon: '▤' },
     { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄' },
+    { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★' },
+    { id: 'recent', label: 'فایل‌های اخیر', icon: '◷' },
     { id: 'scan', label: 'اسکن آپلودها', icon: '⛨' },
     { id: 'trash', label: 'سطل زباله', icon: '⌫' },
     { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉' },
     ...(user && user.role !== 'user' ? [{ id: 'users', label: 'مدیریت کاربران', icon: '♙' }, { id: 'audit', label: 'گزارش رویدادها', icon: '▧' }, { id: 'quarantine', label: 'قرنطینه', icon: '⚑' }] : []),
   ];
 
-  if (checking) return <div className="login-page"><div className="login-card">در حال بررسی نشست کاربری…</div></div>;
+  if (checking) return <div className="login-page"><div className="login-card"><LoadingState label="در حال بررسی نشست کاربری…" /></div></div>;
   if (!user) return <main className="login-page"><form className="login-card" onSubmit={login}>
-    <div className="brand"><span className="brand-mark">▣</span> هاب فایل سازمانی</div>
-    <h1>ورود به حساب کاربری</h1><p className="muted">برای دسترسی به فضای امن فایل‌های سازمانی وارد شوید.</p>
+    <div className="brand"><span className="brand-mark">▣</span> {t('هاب فایل سازمانی')}</div>
+    <h1>{t('ورود به حساب کاربری')}</h1><p className="muted">{t('برای دسترسی به فضای امن فایل‌های سازمانی وارد شوید.')}</p>
     {loginError && <div className="notice error">{loginError}</div>}
-    <label className="field">ایمیل سازمانی<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
-    <label className="field">گذرواژه<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    <label className="field">{t('ایمیل سازمانی')}<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
+    <label className="field">{t('گذرواژه')}<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     <button className="btn primary" disabled={loginBusy}>{loginBusy ? 'در حال ورود…' : 'ورود امن'}</button>
-    <div className="login-foot">ارتباط امن · کنترل دسترسی سازمانی · ثبت رویدادها</div>
+    <div className="login-foot">{t('ارتباط امن · کنترل دسترسی سازمانی · ثبت رویدادها')}</div>
   </form></main>;
 
   const isAdmin = user.role !== 'user';
+  const visibleFiles = [...(searchResults ?? browse?.files ?? [])]
+    .filter((file) => scanFilter === 'all' || file.scanState === scanFilter)
+    .sort((a, b) => sortBy === 'name' ? a.name.localeCompare(b.name, 'fa') :
+      sortBy === 'size' ? Number(b.sizeBytes) - Number(a.sizeBytes) :
+      sortBy === 'type' ? (a.name.split('.').pop() ?? '').localeCompare(b.name.split('.').pop() ?? '') :
+      b.updatedAt - a.updatedAt);
+  const pagedFiles = visibleFiles.slice((filePage - 1) * 20, filePage * 20);
+  const toggleSelected = (id: string) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const bulkTrash = async () => {
+    if (!selectedIds.length || !window.confirm(selectedIds.length + ' فایل به سطل زباله منتقل شوند؟')) return;
+    await run(async () => {
+      for (const id of selectedIds) await api('/api/v1/files/' + id, { method: 'DELETE' });
+      setSelectedIds([]);
+      await loadBrowse(folderId);
+      await refreshUsage();
+    }, 'فایل‌های انتخاب‌شده به سطل زباله منتقل شدند');
+  };
+  const bulkDownload = () => {
+    if (!selectedIds.length) return;
+    if (selectedIds.length > 50) { setNotice({ text: 'حداکثر ۵۰ فایل را می‌توانید هم‌زمان دریافت کنید.', kind: 'info' }); return; }
+    window.location.assign('/files-zip?ids=' + encodeURIComponent(selectedIds.join(',')));
+  };
   const quotaTotal = Number(user.quotaBytes);
   const usedTotal = Number(usage?.usedBytes ?? 0) + Number(usage?.reservedBytes ?? 0);
   const remaining = Math.max(0, quotaTotal - usedTotal);
   const filesLeft = Math.max(0, user.maxFiles - (usage?.fileCount ?? 0));
-  const pageTitle = ({ files: 'مدیریت فایل‌ها', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها';
+  const pageTitle = t(({ files: 'مدیریت فایل‌ها', favorites: 'علاقه‌مندی‌ها', recent: 'فایل‌های اخیر', scan: 'اسکن آپلودها', trash: 'سطل زباله', profile: 'پروفایل و سهمیه', users: 'مدیریت کاربران', audit: 'گزارش رویدادها', quarantine: 'مرکز قرنطینه' } as Record<string, string>)[section] ?? 'مدیریت فایل‌ها');
 
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">▣</span> هاب فایل سازمانی</div>
-      <div><div className="side-label">فضای کاری</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{item.label}</button>)}</nav></div>
-      <div className="side-footer"><div>{roleNames[user.role] ?? user.role}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
+      <div><div className="side-label">{t('فضای کاری')}</div><nav className="nav">{nav.map((item) => <button key={item.id} className={section === item.id ? 'active' : ''} onClick={() => item.id === 'trash' ? void loadTrash() : item.id === 'audit' || item.id === 'quarantine' || item.id === 'shared' || item.id === 'favorites' || item.id === 'recent' ? void loadSection(item.id) : item.id === 'files' ? (setSection('files'), void loadBrowse(null)) : setSection(item.id)}>{item.icon}　{t(item.label)}</button>)}</nav></div>
+      <div className="side-footer"><div>{t(roleNames[user.role] ?? user.role)}</div><div style={{ marginTop: 7 }}>{user.email}</div></div>
     </aside>
     <main className="main">
-      <header className="topbar"><h1>{pageTitle}</h1><div className="user-chip"><div className="avatar">{user.firstName.slice(0, 1)}</div><span>{user.firstName} {user.lastName}</span><button className="btn small" onClick={() => setModal('password')}>تغییر گذرواژه</button><button className="btn small" onClick={() => void logout()}>خروج</button></div></header>
+      <header className="topbar"><h1>{pageTitle}</h1><div className="user-chip"><button className="btn small" onClick={() => { const next = locale === 'fa' ? 'en' : 'fa'; setLocale(next); setLayoutDirection(next === 'fa' ? 'rtl' : 'ltr'); }} aria-label="Change language">{locale === 'fa' ? 'EN' : 'FA'}</button><button className="btn small" onClick={() => setLayoutDirection((v) => v === 'rtl' ? 'ltr' : 'rtl')} aria-label={t('تغییر جهت چیدمان')}>{layoutDirection === 'rtl' ? 'LTR' : 'RTL'}</button><button className="btn small" onClick={() => setAppearance((v) => v === 'light' ? 'dark' : 'light')} aria-label={t("تغییر پوسته")}>{appearance === 'light' ? '◐' : '☀'}</button><div className="avatar">{user.firstName.slice(0, 1)}</div><span>{user.firstName} {user.lastName}</span><button className="btn small" onClick={() => setModal('password')}>{t('تغییر گذرواژه')}</button><button className="btn small" onClick={() => void logout()}>{t('خروج')}</button></div></header>
       <div className="content">
-        {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : notice.kind === 'success' ? 'success' : ''}`}>{notice.text}<button className="btn small" style={{ float: 'left' }} onClick={() => setNotice(null)}>بستن</button></div>}
+        {notice && <Toast kind={notice.kind} onDismiss={() => setNotice(null)}>{t(notice.text)}</Toast>}
         {section === 'profile' && <>
           <section className="panel" style={{ marginBottom: 18 }}>
-            <div className="panel-head"><h3>مشخصات کاربر</h3></div>
+            <div className="panel-head"><h3>{t('مشخصات کاربر')}</h3></div>
             <div style={{ padding: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14 }}>
               {[
                 ['نام و نام خانوادگی', `${user.firstName} ${user.lastName}`],
@@ -297,31 +375,31 @@ export default function Home() {
                 ['نقش', roleNames[user.role] ?? user.role],
                 ['واحد سازمانی', user.orgUnit ?? '—'],
                 ['وضعیت حساب', user.status === 'active' ? 'فعال' : 'غیرفعال'],
-              ].map(([label, value]) => <div key={label} className="stat"><small>{label}</small><strong style={{ fontSize: 15 }}>{value}</strong></div>)}
+              ].map(([label, value]) => <div key={label} className="stat"><small>{t(label)}</small><strong style={{ fontSize: 15 }}>{t(value)}</strong></div>)}
             </div>
           </section>
           <section className="panel">
-            <div className="panel-head"><h3>حجم و سهمیه</h3><span className="muted">{percent(usedTotal, quotaTotal)}٪ استفاده شده</span></div>
+            <div className="panel-head"><h3>{t('حجم و سهمیه')}</h3><span className="muted">{percent(usedTotal, quotaTotal)}٪ استفاده شده</span></div>
             <div style={{ padding: 20 }}>
               <div className="progress" style={{ height: 12 }}><span style={{ width: `${percent(usedTotal, quotaTotal)}%` }} /></div>
               <div className="stats" style={{ marginTop: 18, marginBottom: 0 }}>
-                <div className="stat"><small>حجم کل سهمیه</small><strong>{bytes(quotaTotal)}</strong></div>
-                <div className="stat"><small>مصرف‌شده (شامل آپلودهای در حال انجام)</small><strong>{bytes(usedTotal)}</strong></div>
-                <div className="stat"><small>باقی‌مانده</small><strong>{bytes(remaining)}</strong></div>
+                <div className="stat"><small>{t('حجم کل سهمیه')}</small><strong>{formatBytes(quotaTotal)}</strong></div>
+                <div className="stat"><small>مصرف‌شده (شامل آپلودهای در حال انجام)</small><strong>{formatBytes(usedTotal)}</strong></div>
+                <div className="stat"><small>{t('باقی‌مانده')}</small><strong>{formatBytes(remaining)}</strong></div>
               </div>
-              <div className="muted" style={{ marginTop: 14 }}>تعداد فایل: {num(usage?.fileCount ?? 0)} از {num(user.maxFiles)} (باقی‌مانده: {num(filesLeft)})</div>
+              <div className="muted" style={{ marginTop: 14 }}>تعداد فایل: {formatNum(usage?.fileCount ?? 0)} از {formatNum(user.maxFiles)} (باقی‌مانده: {formatNum(filesLeft)})</div>
             </div>
           </section>
         </>}
         {section === 'scan' && <ScanCenter isManager={isAdmin} />}
         {section === 'files' && <>
-          <div className="welcome"><div><h2>سلام {user.firstName} 👋</h2><div className="muted">فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.</div></div><div className="toolbar"><button className="btn" onClick={() => void createFolder()}>＋ پوشه جدید</button><label className="btn primary">↑ بارگذاری فایل<input type="file" multiple hidden onChange={uploadFiles} /></label></div></div>
+          <div className="welcome"><div><h2>{locale === 'fa' ? `سلام ${user.firstName} 👋` : `Hello ${user.firstName} 👋`}</h2><div className="muted">{t('فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.')}</div></div><div className="toolbar"><button className="btn" onClick={() => void createFolder()}>＋ {t('پوشه جدید')}</button><label className="btn primary">↑ {t('بارگذاری فایل')}<input type="file" multiple hidden onChange={(event) => { const chosen = Array.from(event.target.files ?? []); event.target.value = ''; void uploadChosen(chosen); }} /></label></div></div>
           <div className="stats">
-            <div className="stat"><small>فضای مصرف‌شده</small><strong>{bytes(usage?.usedBytes ?? 0)}</strong><div className="muted">از سهمیه {bytes(user.quotaBytes)}</div></div>
-            <div className="stat"><small>تعداد فایل‌ها</small><strong>{num(usage?.fileCount ?? 0)}</strong><div className="muted">حداکثر {num(user.maxFiles)}</div></div>
-            <div className="stat"><small>فضای رزروشده برای آپلود</small><strong>{bytes(usage?.reservedBytes ?? 0)}</strong><div className="muted">آپلودهای در حال انجام</div></div>
+            <div className="stat"><small>{t('فضای مصرف‌شده')}</small><strong>{formatBytes(usage?.usedBytes ?? 0)}</strong><div className="muted">{t('از سهمیه')} {formatBytes(user.quotaBytes)}</div></div>
+            <div className="stat"><small>{t('تعداد فایل‌ها')}</small><strong>{formatNum(usage?.fileCount ?? 0)}</strong><div className="muted">{t('حداکثر')} {formatNum(user.maxFiles)}</div></div>
+            <div className="stat"><small>{t('فضای رزروشده برای آپلود')}</small><strong>{formatBytes(usage?.reservedBytes ?? 0)}</strong><div className="muted">{t('آپلودهای در حال انجام')}</div></div>
           </div>
-          {uploads.length > 0 && <div className="panel" style={{ marginBottom: 18 }}><div className="panel-head"><h3>وضعیت آپلودها</h3><button className="btn small" onClick={() => setUploads([])}>پاک کردن فهرست</button></div><div className="upload-list">{uploads.map((u, i) => <div className="upload-row" key={u.name + i}><div className="upload-row-head"><span>{u.name}</span><span>{u.state === 'complete' ? 'ارسال شد؛ در انتظار اسکن' : u.state === 'error' ? u.message : `${Math.round(u.sent / Math.max(u.total, 1) * 100)}٪`}</span></div><div className="progress"><span style={{ width: `${u.sent / Math.max(u.total, 1) * 100}%` }} /></div></div>)}</div></div>}
+          {uploads.length > 0 && <div className="panel" style={{ marginBottom: 18 }}><div className="panel-head"><h3>{t('وضعیت آپلودها')}</h3><button className="btn small" onClick={() => setUploads([])}>{t('پاک کردن فهرست')}</button></div><div className="upload-list">{uploads.map((u, i) => <div className="upload-row" key={u.name + i}><div className="upload-row-head"><span>{u.name}</span><span>{u.state === 'complete' ? 'ارسال شد؛ در انتظار اسکن' : u.state === 'error' ? u.message : `${Math.round(u.sent / Math.max(u.total, 1) * 100)}٪`}</span></div><div className="progress"><span style={{ width: `${u.sent / Math.max(u.total, 1) * 100}%` }} /></div></div>)}</div></div>}
           <div className="files-layout">
             <FolderTree
               selected={folderId}
@@ -329,33 +407,41 @@ export default function Home() {
               onChanged={() => { void loadBrowse(folderId).catch(showError); void refreshUsage(); }}
               onProgress={trackUpload}
               onError={showError}
+              onMoveFile={(fileId, targetFolderId) => void run(async () => {
+                await api('/api/v1/files/' + fileId, { method: 'PATCH', body: json({ folderId: targetFolderId }) });
+                await loadBrowse(folderId);
+              }, 'فایل به پوشه مقصد منتقل شد')}
+              onMoveFolder={(movingFolderId, parentId) => void run(async () => {
+                await api('/api/v1/folders/' + movingFolderId, { method: 'PATCH', body: json({ parentId }) });
+                await loadBrowse(folderId);
+              }, 'پوشه به مقصد منتقل شد')}
             />
             <section className="panel">
-              <div className="panel-head"><div><h3>مرورگر فایل</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>فضای اصلی</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><input className="input search" placeholder="جست‌وجوی نام فایل…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>جست‌وجو</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>پاک کردن</button>}</div></div>
-              <div className="table-wrap"><table><thead><tr><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>نسخه‌ها</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
-                {!searchResults && (browse?.folders ?? []).map((f) => <tr key={f.id}><td><button className="file-name" style={{ border: 0, background: 'none' }} onClick={() => void loadBrowse(f.id)}><span className="file-icon folder-icon">▰</span>{f.name}</button></td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="actions"><button className="btn small" onClick={() => void openFolderShares(f)}>دسترسی</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید پوشه:', f.name); if (n) void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('پوشه خالی حذف شود؟') && void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); })}>حذف</button></div></td></tr>)}
-                {(searchResults ?? browse?.files ?? []).map((f) => <tr key={f.id}><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td>{date(f.updatedAt)}</td><td><div className="actions"><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button><button className="btn small" onClick={() => void openShares(f)}>اشتراک</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>تغییر نام</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>حذف</button></div></td></tr>)}
-              </tbody></table>{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <div className="empty">موردی برای نمایش وجود ندارد. برای شروع یک پوشه بسازید یا فایل بارگذاری کنید.</div> : null}</div>
+              <div className="panel-head"><div><h3>{t('مرورگر فایل')}</h3><div className="breadcrumbs" style={{ marginTop: 9 }}><button onClick={() => void loadBrowse(null)}>{t('فضای اصلی')}</button>{browse?.breadcrumb.map((crumb) => <span key={crumb.id}> / <button onClick={() => void loadBrowse(crumb.id)}>{crumb.name}</button></span>)}</div></div><div className="toolbar"><Dropdown label="مرتب‌سازی" value={sortBy} onChange={(value) => { setSortBy(value as typeof sortBy); setFilePage(1); }} options={[{ value: 'date', label: t('جدیدترین') }, { value: 'name', label: t('نام') }, { value: 'size', label: t('حجم') }, { value: 'type', label: t('نوع فایل') }]} /><Dropdown label="فیلتر وضعیت اسکن" value={scanFilter} onChange={(value) => { setScanFilter(value); setFilePage(1); }} options={[{ value: 'all', label: t('همه وضعیت‌ها') }, { value: 'clean', label: t('سالم') }, { value: 'queued', label: t('در صف اسکن') }, { value: 'scanning', label: t('در حال اسکن') }, { value: 'rejected', label: t('رد شده') }, { value: 'failed', label: t('خطای اسکن') }]} /><button className={viewMode === 'list' ? 'btn primary small' : 'btn small'} onClick={() => setViewMode('list')} aria-pressed={viewMode === 'list'}>☷ فهرست</button><button className={viewMode === 'grid' ? 'btn primary small' : 'btn small'} onClick={() => setViewMode('grid')} aria-pressed={viewMode === 'grid'}>▦ شبکه‌ای</button><input className="input search" placeholder={t("جست‌وجوی نام فایل…")} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void searchFiles()} /><button className="btn" onClick={() => void searchFiles()}>{t('جست‌وجو')}</button>{searchResults && <button className="btn small" onClick={() => { setSearchResults(null); setSearch(''); }}>{t('پاک کردن')}</button>}</div></div>
+              <div className="file-selection-bar">{selectedIds.length > 0 && <><span>{formatNum(selectedIds.length)} فایل انتخاب شده</span><button className="btn small" onClick={bulkDownload}>{t('دریافت ZIP')}</button><button className="btn small danger" onClick={() => void bulkTrash()}>{t('انتقال انتخاب‌شده‌ها به زباله')}</button><button className="btn small" onClick={() => setSelectedIds([])}>{t('لغو انتخاب')}</button></>}</div><div className="file-drop-zone" onDragOver={(e) => { e.preventDefault(); setDragActive(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false); }} onDrop={(e) => { e.preventDefault(); setDragActive(false); void uploadChosen(Array.from(e.dataTransfer.files)); }}><div className={dragActive ? 'drop-hint active' : 'drop-hint'}>فایل‌ها را اینجا رها کنید تا در پوشه جاری بارگذاری شوند</div>{viewMode === 'grid' && <div className="file-grid">{(browse?.folders ?? []).map((folder) => <button className="file-card folder-card" key={folder.id} onClick={() => void loadBrowse(folder.id)}><span className="file-card-icon">▰</span><strong>{folder.name}</strong><small>{t('پوشه')}</small></button>)}{pagedFiles.map((file) => <article className="file-card" key={file.id} draggable onDragStart={(event) => { event.dataTransfer.setData('application/x-filehub-file', file.id); event.dataTransfer.effectAllowed = 'move'; }}><label className="file-card-select"><input type="checkbox" checked={selectedIds.includes(file.id)} onChange={() => toggleSelected(file.id)} aria-label={'انتخاب ' + file.name} /></label><span className="file-card-icon">▤</span><strong title={file.name}>{file.name}</strong><small>{formatBytes(file.sizeBytes)} · {scanText(file.scanState)}</small><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + file.id + '/favorite', { method: 'PUT', body: json({ enabled: true }) }); }, 'به علاقه‌مندی‌ها اضافه شد')}>★</button><button className="btn small" disabled={file.scanState !== 'clean' || !file.currentVersionId} onClick={() => void downloadVersion(file.currentVersionId ?? '')}>{t('دریافت')}</button>{canPreview(file.name) && <button className="btn small" disabled={file.scanState !== 'clean' || !file.currentVersionId} onClick={() => void previewVersion(file.currentVersionId ?? '')}>{t('پیش‌نمایش')}</button>}<button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + file.id + '/copy', { method: 'POST', body: json({ targetFolderId: folderId }) }); await loadBrowse(folderId); await refreshUsage(); }, 'یک کپی مستقل از فایل ساخته شد')}>{t('کپی')}</button><button className="btn small" onClick={() => void openVersions(file)}>{t('نسخه‌ها')}</button><button className="btn small" onClick={() => void openShares(file)}>{t('اشتراک')}</button></div></article>)}</div>}<div className="table-wrap" style={{ display: viewMode === 'list' ? 'block' : 'none' }}><table><thead><tr><th><span className="sr-only">انتخاب</span></th><th>نام</th><th>حجم</th><th>وضعیت امنیتی</th><th>{t('نسخه‌ها')}</th><th>آخرین تغییر</th><th>عملیات</th></tr></thead><tbody>
+                {!searchResults && (browse?.folders ?? []).map((f) => <tr key={f.id}><td><input type="checkbox" disabled aria-label="پوشه" /></td><td><button className="file-name" style={{ border: 0, background: 'none' }} onClick={() => void loadBrowse(f.id)}><span className="file-icon folder-icon">▰</span>{f.name}</button></td><td>—</td><td>—</td><td>—</td><td>—</td><td><div className="actions"><button className="btn small" onClick={() => void openFolderShares(f)}>دسترسی</button><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/folders/' + f.id + '/copy', { method: 'POST', body: json({ targetFolderId: folderId }) }); await loadBrowse(folderId); await refreshUsage(); }, 'کپی پوشه و محتویات آن ساخته شد')}>کپی پوشه</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید پوشه:', f.name); if (n) void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>{t('تغییر نام')}</button><button className="btn small danger" onClick={() => window.confirm('پوشه خالی حذف شود؟') && void run(async () => { await api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); })}>{t('حذف')}</button></div></td></tr>)}
+                {pagedFiles.map((f) => <tr key={f.id} draggable onDragStart={(event) => { event.dataTransfer.setData('application/x-filehub-file', f.id); event.dataTransfer.effectAllowed = 'move'; }}><td><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={'انتخاب ' + f.name} /></td><td><div className="file-name"><span className="file-icon">▤</span>{f.name}</div></td><td>{formatBytes(f.sizeBytes)}</td><td><StatusBadge state={f.scanState} label={scanText(f.scanState)} /></td><td>{formatNum(f.versionCount)}</td><td>{formatDate(f.updatedAt)}</td><td><div className="actions"><button className="btn small" title="افزودن به علاقه‌مندی‌ها" aria-label={'افزودن ' + f.name + ' به علاقه‌مندی‌ها'} onClick={() => void run(async () => { await api('/api/v1/files/' + f.id + '/favorite', { method: 'PUT', body: json({ enabled: true }) }); }, 'به علاقه‌مندی‌ها اضافه شد')}>★</button><button className="btn small" onClick={() => void downloadVersion(f.currentVersionId ?? '')} disabled={f.scanState !== 'clean' || !f.currentVersionId}>{t('دریافت')}</button>{canPreview(f.name) && <button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void previewVersion(f.currentVersionId ?? '')}>{t('پیش‌نمایش')}</button>}<button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + f.id + '/copy', { method: 'POST', body: json({ targetFolderId: folderId }) }); await loadBrowse(folderId); await refreshUsage(); }, 'یک کپی مستقل از فایل ساخته شد')}>{t('کپی')}</button><button className="btn small" onClick={() => void openVersions(f)}>{t('نسخه‌ها')}</button><button className="btn small" onClick={() => void openShares(f)}>{t('اشتراک')}</button><button className="btn small" onClick={() => { const n = window.prompt('نام جدید فایل:', f.name); if (n) void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: n }) }); await loadBrowse(folderId); }); }}>{t('تغییر نام')}</button><button className="btn small danger" onClick={() => window.confirm('فایل به سطل زباله منتقل شود؟') && void run(async () => { await api(`/api/v1/files/${f.id}`, { method: 'DELETE' }); await loadBrowse(folderId); await refreshUsage(); }, 'فایل به سطل زباله منتقل شد')}>{t('حذف')}</button></div></td></tr>)}
+              </tbody></table><Pagination page={filePage} pageSize={20} total={visibleFiles.length} onPageChange={setFilePage} />{!browse || (!(searchResults ?? browse.files).length && (!browse.folders.length || !!searchResults)) ? <EmptyState title="هنوز فایلی در این پوشه نیست" description="برای شروع، فایل‌ها را بکشید و اینجا رها کنید یا یک پوشه بسازید." /> : null}</div></div>
             </section>
           </div>
         </>}
-        {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>فایل‌های به‌اشتراک‌گذاشته‌شده با من</h3><div className="muted">فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.</div></div><button className="btn" onClick={() => void loadSection('shared')}>بروزرسانی</button></div><div className="table-wrap">{sharedFolders.length > 0 && <div className="upload-list"><strong>پوشه‌های مشترک</strong>{sharedFolders.map((folder) => <div className="upload-row" key={folder.id}><div className="upload-row-head"><span>{folder.name}</span><button className="btn small" onClick={() => { setSection('files'); void loadBrowse(folder.id); }}>باز کردن پوشه</button></div></div>)}</div>}<table><thead><tr><th>نام فایل</th><th>حجم</th><th>وضعیت</th><th>نسخه‌ها</th><th>عملیات</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanLabel(f.scanState)}</span></td><td>{num(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>دریافت</button><button className="btn small" onClick={() => void openVersions(f)}>نسخه‌ها</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">هنوز فایلی با شما به اشتراک گذاشته نشده است.</div>}</div></section>}
-        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>فایل‌های حذف‌شده</h3><button className="btn" onClick={() => void loadTrash()}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{bytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>بازیابی</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>حذف دائمی</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">سطل زباله خالی است.</div>}</div></section>}
+        {section === 'shared' && <section className="panel"><div className="panel-head"><div><h3>{t('فایل‌های به‌اشتراک‌گذاشته‌شده با من')}</h3><div className="muted">فقط فایل‌هایی نمایش داده می‌شوند که مدیر یا مالک، دسترسی مشاهده آن‌ها را صریحاً به شما داده باشد.</div></div><button className="btn" onClick={() => void loadSection('shared')}>{t('بروزرسانی')}</button></div><div className="table-wrap">{sharedFolders.length > 0 && <div className="upload-list"><strong>{t('پوشه‌های مشترک')}</strong>{sharedFolders.map((folder) => <div className="upload-row" key={folder.id}><div className="upload-row-head"><span>{folder.name}</span><button className="btn small" onClick={() => { setSection('files'); void loadBrowse(folder.id); }}>{t('باز کردن پوشه')}</button></div></div>)}</div>}<table><thead><tr><th>{t('نام فایل')}</th><th>حجم</th><th>{t('وضعیت')}</th><th>{t('نسخه‌ها')}</th><th>عملیات</th></tr></thead><tbody>{sharedFiles.map((f) => <tr key={f.id}><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td><span className={`status ${scanClass(f.scanState)}`}>{scanText(f.scanState)}</span></td><td>{formatNum(f.versionCount)}</td><td><div className="actions"><button className="btn small" disabled={f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void downloadVersion(f.currentVersionId ?? '')}>{t('دریافت')}</button><button className="btn small" onClick={() => void openVersions(f)}>{t('نسخه‌ها')}</button></div></td></tr>)}</tbody></table>{!sharedFiles.length && <div className="empty">هنوز فایلی با شما به اشتراک گذاشته نشده است.</div>}</div></section>}
+        {(section === 'favorites' || section === 'recent') && <section className="panel"><div className="panel-head"><h3>{section === 'favorites' ? 'فایل‌های موردعلاقه' : 'آخرین فایل‌های بازشده'}</h3><button className="btn" onClick={() => void loadSection(section)}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('نام فایل')}</th><th>حجم</th><th>{t('وضعیت اسکن')}</th><th>عملیات</th></tr></thead><tbody>{(section === 'favorites' ? favoriteFiles : recentFiles).map((f) => <tr key={f.id}><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td><StatusBadge state={f.scanState ?? 'unknown'} label={scanText(f.scanState ?? 'unknown')} /></td><td><div className="actions"><button className="btn small" onClick={() => void loadBrowse(f.folderId).then(() => setSection('files'))}>{t('باز کردن پوشه')}</button><button className="btn small" onClick={() => void run(async () => { await api('/api/v1/files/' + f.id + '/favorite', { method: 'PUT', body: json({ enabled: section !== 'favorites' }) }); await loadSection(section); }, section === 'favorites' ? 'از علاقه‌مندی‌ها حذف شد' : 'به علاقه‌مندی‌ها اضافه شد')}>{section === 'favorites' ? 'حذف از علاقه‌مندی' : 'افزودن به علاقه‌مندی'}</button></div></td></tr>)}</tbody></table>{!(section === 'favorites' ? favoriteFiles : recentFiles).length && <EmptyState title={section === 'favorites' ? 'هنوز فایلی ذخیره نشده' : 'هنوز فایلی باز نشده'} description="فایل‌های انتخاب‌شده در این بخش نمایش داده می‌شوند." />}</div></section>}
+        {section === 'trash' && <section className="panel"><div className="panel-head"><h3>{t('فایل‌های حذف‌شده')}</h3><button className="btn" onClick={() => void loadTrash()}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('نام فایل')}</th><th>حجم</th><th>عملیات</th></tr></thead><tbody>{trash.map((f) => <tr key={f.fileId}><td>{f.name}</td><td>{formatBytes(f.sizeBytes)}</td><td><div className="actions"><button className="btn small" onClick={() => void run(async () => { await api(`/api/v1/trash/${f.fileId}/restore`, { method: 'POST', body: '{}' }); await loadTrash(); }, 'فایل بازیابی شد')}>{t('بازیابی')}</button><button className="btn small danger" onClick={() => purgeTrashItem(f)}>{t('حذف دائمی')}</button></div></td></tr>)}</tbody></table>{!trash.length && <div className="empty">{t('سطل زباله خالی است.')}</div>}</div></section>}
         {section === 'users' && isAdmin && <UsersAdmin actor={{ id: user.id, role: user.role }} onIssued={setIssued} />}
-        {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>رویدادهای ثبت‌شده</h3><button className="btn" onClick={() => void loadSection('audit')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>زمان</th><th>عملیات</th><th>بازیگر</th><th>منبع</th><th>نتیجه</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{date(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">رویدادی برای نمایش وجود ندارد.</div>}</div></section>}
-        {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>فایل‌های نیازمند بررسی امنیتی</h3><button className="btn" onClick={() => void loadSection('quarantine')}>بروزرسانی</button></div><div className="table-wrap"><table><thead><tr><th>نام فایل</th><th>وضعیت</th><th>علت</th><th>شناسه نسخه</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanLabel(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">موردی در قرنطینه وجود ندارد.</div>}</div></section>}
+        {section === 'audit' && isAdmin && <section className="panel"><div className="panel-head"><h3>{t('رویدادهای ثبت‌شده')}</h3><button className="btn" onClick={() => void loadSection('audit')}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('زمان')}</th><th>عملیات</th><th>{t('بازیگر')}</th><th>{t('منبع')}</th><th>{t('نتیجه')}</th></tr></thead><tbody>{audit.map((a, i) => <tr key={a.id ?? i}><td>{formatDate(a.at)}</td><td>{a.action}</td><td>{a.actorId}</td><td>{a.resourceType ?? '—'} {a.resourceId ?? ''}</td><td>{a.outcome}</td></tr>)}</tbody></table>{!audit.length && <div className="empty">{t('رویدادی برای نمایش وجود ندارد.')}</div>}</div></section>}
+        {section === 'quarantine' && isAdmin && <section className="panel"><div className="panel-head"><h3>{t('فایل‌های نیازمند بررسی امنیتی')}</h3><button className="btn" onClick={() => void loadSection('quarantine')}>{t('بروزرسانی')}</button></div><div className="table-wrap"><table><thead><tr><th>{t('نام فایل')}</th><th>{t('وضعیت')}</th><th>{t('علت')}</th><th>{t('شناسه نسخه')}</th></tr></thead><tbody>{quarantine.map((q) => <tr key={q.versionId}><td>{q.fileName}</td><td><span className={`status ${scanClass(q.scanState)}`}>{scanText(q.scanState)}</span></td><td>{q.rejectReason ?? '—'}</td><td>{q.versionId}</td></tr>)}</tbody></table>{!quarantine.length && <div className="empty">{t('موردی در قرنطینه وجود ندارد.')}</div>}</div></section>}
         <div className="muted" style={{ marginTop: 18 }}>تمام عملیات از API اصلی انجام می‌شوند؛ وضعیت فایل تا پایان اسکن امنیتی قابل دریافت نیست.</div>
       </div>
     </main>
-    {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}><section className="modal">
-      <div className="modal-head"><h3>{modal === 'versions' ? `نسخه‌های ${selectedFile?.name ?? ''}` : modal === 'shares' ? `اشتراک‌گذاری ${selectedFile?.name ?? ''}` : modal === 'folder-shares' ? `دسترسی پوشه ${selectedFolder?.name ?? ''}` : 'تغییر گذرواژه'}</h3><button className="btn small" onClick={() => setModal(null)}>بستن</button></div>
+    {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}><Dialog title={modal === 'versions' ? `{locale === 'fa' ? 'نسخه‌های ' : 'Versions of '}${selectedFile?.name ?? ''}` : modal === 'shares' ? `{locale === 'fa' ? 'اشتراک‌گذاری ' : 'Sharing '}${selectedFile?.name ?? ''}` : modal === 'folder-shares' ? `{locale === 'fa' ? 'دسترسی پوشه ' : 'Folder access: '}${selectedFolder?.name ?? ''}` : 'تغییر گذرواژه'} onClose={() => setModal(null)}>
       <div className="modal-body">
-        {modal === 'versions' && <><div className="table-wrap"><table><thead><tr><th>نسخه</th><th>حجم</th><th>وضعیت</th><th>جاری</th><th>عملیات</th></tr></thead><tbody>{versions.map((v) => <tr key={v.id}><td>نسخه {v.versionNo}</td><td>{bytes(v.sizeBytes)}</td><td>{scanLabel(v.scanState)}</td><td>{v.current ? 'بله' : 'خیر'}</td><td><div className="actions"><button className="btn small" disabled={v.scanState !== 'clean'} onClick={() => void downloadVersion(v.id)}>دریافت</button>{!v.current && <button className="btn small" onClick={() => window.confirm('این نسخه به‌عنوان نسخه جدید بازیابی شود؟') && void run(async () => { await api(`/api/v1/files/${selectedFile?.id}/versions/${v.id}/restore`, { method: 'POST', body: '{}' }); setVersions(await api<Version[]>(`/api/v1/files/${selectedFile?.id}/versions`)); await loadBrowse(folderId); }, 'نسخه بازیابی شد')}>بازیابی</button>}</div></td></tr>)}</tbody></table></div>{!versions.length && <div className="empty">نسخه‌ای وجود ندارد.</div>}</>}
+        {modal === 'versions' && <><div className="table-wrap"><table><thead><tr><th>مقایسه</th><th>نسخه</th><th>حجم</th><th>{t('وضعیت')}</th><th>جاری</th><th>عملیات</th></tr></thead><tbody>{versions.map((v) => <tr key={v.id}><td><input type="checkbox" checked={compareVersionIds.includes(v.id)} disabled={!compareVersionIds.includes(v.id) && compareVersionIds.length >= 2} onChange={(e) => setCompareVersionIds((old) => e.target.checked ? [...old, v.id].slice(-2) : old.filter((id) => id !== v.id))} aria-label={`انتخاب نسخه ${v.versionNo} برای مقایسه`} /></td><td>نسخه {v.versionNo}</td><td>{formatBytes(v.sizeBytes)}</td><td>{scanText(v.scanState)}</td><td>{v.current ? 'بله' : 'خیر'}</td><td><div className="actions"><button className="btn small" disabled={v.scanState !== 'clean'} onClick={() => void downloadVersion(v.id)}>{t('دریافت')}</button>{!v.current && <button className="btn small" onClick={() => window.confirm('این نسخه به‌عنوان نسخه جدید بازیابی شود؟') && void run(async () => { await api(`/api/v1/files/${selectedFile?.id}/versions/${v.id}/restore`, { method: 'POST', body: '{}' }); setVersions(await api<Version[]>(`/api/v1/files/${selectedFile?.id}/versions`)); await loadBrowse(folderId); }, 'نسخه بازیابی شد')}>{t('بازیابی')}</button>}</div></td></tr>)}</tbody></table></div>{compareVersionIds.length === 2 && <div className="panel" style={{ marginTop: 16, padding: 14 }}><strong>مقایسه نسخه‌ها</strong><div className="form-grid" style={{ marginTop: 10 }}>{compareVersionIds.map((id) => { const v = versions.find((item) => item.id === id); return v ? <div key={id}><b>نسخه {v.versionNo}</b><div className="muted">حجم: {formatBytes(v.sizeBytes)}</div><div className="muted">وضعیت: {scanText(v.scanState)}</div><div className="muted">ثبت: {formatDate(v.createdAt)}</div><div className="muted">شناسه: {v.id.slice(0, 8)}</div></div> : null; })}</div><button className="btn small" style={{ marginTop: 10 }} onClick={() => void run(async () => { const params = new URLSearchParams({ left: compareVersionIds[0]!, right: compareVersionIds[1]! }); setVersionDiff(await api<typeof versionDiff>(`/api/v1/files/${selectedFile?.id}/versions/compare?${params}`)); }, 'مقایسه محتوای متنی آماده شد')}>مقایسه محتوای متنی</button><div className="muted" style={{ marginTop: 8 }}>مقایسه محتوایی برای فایل‌های UTF-8 از نوع متن، CSV و JSON تا ۲۵۶ کیلوبایت برای هر نسخه پشتیبانی می‌شود.</div>{versionDiff && <pre className="version-diff" dir="auto">{versionDiff.diff}</pre>}</div>}{!versions.length && <div className="empty">نسخه‌ای وجود ندارد.</div>}</>}
         {modal === 'shares' && <><form onSubmit={createShare}><div className="form-grid"><label className="field">گیرنده اشتراک<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">انتخاب کاربر</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">انقضا (اختیاری)<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>مجوزها<div className="toolbar">{['VIEW', 'DOWNLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>ایجاد اشتراک</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>اشتراک‌های فعال</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === s.principalId)?.email ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/files/${selectedFile?.id}/shares`)); }, 'اشتراک لغو شد')}>لغو</button></div>)}{!shares.length && <div className="muted">اشتراک فعالی ثبت نشده است.</div>}</>}
         {modal === 'folder-shares' && <><form onSubmit={createFolderShare}><div className="notice">مجوزها برای تمام فایل‌های داخل این پوشه اعمال می‌شوند. مجوز بارگذاری به کاربر اجازه می‌دهد فایل جدید در این پوشه اضافه کند.</div><div className="form-grid"><label className="field">گیرنده دسترسی<select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)} required><option value="">انتخاب کاربر</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</option>)}</select></label><label className="field">انقضا (اختیاری)<input className="input" type="datetime-local" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} /></label></div><div className="field" style={{ marginTop: 15 }}>مجوزها<div className="toolbar">{['VIEW', 'DOWNLOAD', 'UPLOAD', 'EDIT_METADATA', 'DELETE', 'MANAGE_VERSIONS'].map((p) => <label key={p} style={{ fontSize: 12 }}><input type="checkbox" checked={sharePermissions.includes(p)} onChange={(e) => setSharePermissions((old) => e.target.checked ? [...old, p] : old.filter((x) => x !== p))} /> {p}</label>)}</div></div><div className="modal-actions"><button className="btn primary" disabled={!targetId || !sharePermissions.length}>ثبت دسترسی</button></div></form><hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} /><h4 style={{ fontSize: 13 }}>دسترسی‌های فعال</h4>{shares.map((s) => <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 0', borderBottom: '1px solid var(--line)', fontSize: 12 }}><span>{targets.find((t) => t.id === s.principalId)?.email ?? s.principalId} · {s.permissions.join(', ')}</span><button className="btn small danger" onClick={() => void run(async () => { await api(`/api/v1/shares/${s.id}`, { method: 'DELETE' }); setShares(await api<Share[]>(`/api/v1/folders/${selectedFolder?.id}/shares`)); }, 'دسترسی لغو شد')}>لغو</button></div>)}{!shares.length && <div className="muted">دسترسی فعالی ثبت نشده است.</div>}</>}
         {modal === 'password' && <form onSubmit={changePassword}><label className="field">گذرواژه فعلی<PasswordInput name="currentPassword" required /></label><label className="field" style={{ marginTop: 12 }}>گذرواژه جدید (حداقل ۱۲ نویسه)<PasswordInput name="newPassword" minLength={12} required /></label><div className="modal-actions"><button className="btn primary">ذخیره گذرواژه جدید</button></div></form>}
       </div>
-    </section></div>}
+    </Dialog></div>}
     {issued && <IssuedPasswordDialog data={issued} onClose={() => setIssued(null)} />}
   </div>;
 }

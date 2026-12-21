@@ -198,6 +198,155 @@ export async function renameFile(deps: Deps, actorId: string, fileId: string, ra
   return { ok: true, value: null };
 }
 
+export async function copyFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string | null, requestedName?: string): Promise<Result<{ fileId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
+  if (source === undefined || source.file.status !== 'active' || source.file.currentVersionId === null) return fail('not_found');
+  const version = await deps.repo.getVersion(source.file.currentVersionId);
+  if (version === undefined || version.scanState !== 'clean') return fail('not_available');
+  const destinationId = targetFolderId ?? source.file.folderId;
+  const target = await folderAccess(deps, actor, destinationId, 'UPLOAD');
+  if (target === undefined) return fail('not_found');
+  const owner = target.owner;
+  const targetAdmin = target.admin;
+  const base = requestedName ?? source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
+  let name: string = sanitizeFileName(base) ?? '';
+  if (name === '') return fail('invalid_name');
+  let suffix = 2;
+  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name))) {
+    name = sanitizeFileName(base.replace(/(\.[^.]+)?$/, ` - ${suffix++}$1`)) ?? base;
+    if (suffix > 100) return fail('name_taken');
+  }
+  const reserved = await deps.repo.reserveQuota(owner.id, version.sizeBytes, 1);
+  if (!reserved.ok) return fail(reserved.reason);
+  const newFileId = deps.newId();
+  const newVersionId = deps.newId();
+  const blobKey = newBlobKey();
+  try {
+    await deps.storage.copy('blobs', version.blobKey, blobKey);
+    await deps.repo.transaction(async () => {
+      await deps.repo.insertFile({ id: newFileId, folderId: destinationId, ownerId: owner.id, name, status: 'active', currentVersionId: newVersionId });
+      await deps.repo.insertVersion({ ...version, id: newVersionId, fileId: newFileId, versionNo: 1, blobKey, createdBy: actorId, createdAt: deps.now(), immutableUntil: null });
+      await deps.repo.commitReservation(owner.id, version.sizeBytes, 1);
+    });
+  } catch (error) {
+    await deps.storage.remove('blobs', blobKey).catch(() => undefined);
+    await deps.repo.releaseReservation(owner.id, version.sizeBytes, 1);
+    throw error;
+  }
+  await auditAdmin(deps, actor, source.admin, 'file', fileId);
+  if (targetAdmin) await auditAdmin(deps, actor, true, 'folder', destinationId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.copy', resourceType: 'file', resourceId: newFileId, outcome: 'success', metadata: { sourceFileId: fileId, targetFolderId: destinationId } });
+  return { ok: true, value: { fileId: newFileId } };
+}
+
+export async function copyFolder(deps: Deps, actorId: string, folderId: string, targetFolderId: string | null): Promise<Result<{ folderId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await folderAccess(deps, actor, folderId, 'VIEW');
+  if (source === undefined) return fail('not_found');
+  let targetOwner = actor;
+  let targetAdmin = false;
+  if (targetFolderId !== null) {
+    const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
+    if (target === undefined) return fail('not_found');
+    targetOwner = target.owner;
+    targetAdmin = target.admin;
+  }
+  type Plan = { folder: FolderFull; files: FileListItem[]; children: Plan[] };
+  let count = 0;
+  const inspect = async (id: string): Promise<Plan | null> => {
+    const access = await folderAccess(deps, actor, id, 'VIEW');
+    if (access === undefined || access.folder.ownerId !== source.folder.ownerId) return null;
+    const files = await deps.repo.listFiles(id);
+    const children = await deps.repo.listChildFolders(id, source.folder.ownerId);
+    count += 1 + files.length + children.length;
+    if (count > 500) return null;
+    for (const file of files) {
+      const fileAccessResult = await fileAccess(deps, actor, file.id, 'DOWNLOAD');
+      if (fileAccessResult === undefined || fileAccessResult.file.status !== 'active' || file.currentVersionId === null) return null;
+      const version = await deps.repo.getVersion(file.currentVersionId);
+      if (version === undefined || version.scanState !== 'clean') return null;
+    }
+    const nested: Plan[] = [];
+    for (const child of children) {
+      const plan = await inspect(child.id);
+      if (plan === null) return null;
+      nested.push(plan);
+    }
+    return { folder: access.folder, files, children: nested };
+  };
+  const plan = await inspect(folderId);
+  if (plan === null) return fail(count > 500 ? 'copy_too_large' : 'not_found');
+  const siblings = await deps.repo.listChildFolders(targetFolderId, targetOwner.id);
+  const base = sanitizeFileName(`${source.folder.name} - کپی`);
+  if (base === null) return fail('invalid_name');
+  let rootName = base;
+  let suffix = 2;
+  while (siblings.some((item) => sameName(item.name, rootName))) {
+    rootName = sanitizeFileName(`${base} - ${suffix++}`) ?? base;
+    if (suffix > 100) return fail('name_taken');
+  }
+  let createdRootId = '';
+  const copiedBlobKeys: string[] = [];
+  try {
+    await deps.repo.transaction(async () => {
+      const root = await createFolder(deps, actorId, targetFolderId, rootName);
+      if (!root.ok) throw new Error(`copy_folder:${root.code}`);
+      createdRootId = root.value.folderId;
+      const duplicate = async (node: Plan, destinationId: string): Promise<void> => {
+        for (const file of node.files) {
+          const copied = await copyFile(deps, actorId, file.id, destinationId, file.name);
+          if (!copied.ok) throw new Error(`copy_folder:${copied.code}`);
+          const copiedFile = await deps.repo.getFile(copied.value.fileId);
+          const copiedVersion = copiedFile?.currentVersionId ? await deps.repo.getVersion(copiedFile.currentVersionId) : undefined;
+          if (copiedVersion === undefined) throw new Error('copy_folder:copy_failed');
+          copiedBlobKeys.push(copiedVersion.blobKey);
+        }
+        for (const child of node.children) {
+          const childFolder = await createFolder(deps, actorId, destinationId, child.folder.name);
+          if (!childFolder.ok) throw new Error(`copy_folder:${childFolder.code}`);
+          await duplicate(child, childFolder.value.folderId);
+        }
+      };
+      await duplicate(plan, createdRootId);
+    });
+  } catch (error) {
+    await Promise.all(copiedBlobKeys.map((key) => deps.storage.remove('blobs', key).catch(() => undefined)));
+    const message = error instanceof Error ? error.message : '';
+    if (message.startsWith('copy_folder:')) return fail(message.slice('copy_folder:'.length));
+    throw error;
+  }
+  await auditAdmin(deps, actor, source.admin, 'folder', folderId);
+  if (targetAdmin && targetFolderId !== null) await auditAdmin(deps, actor, true, 'folder', targetFolderId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.copy', resourceType: 'folder', resourceId: createdRootId, outcome: 'success', metadata: { sourceFolderId: folderId, targetFolderId } });
+  return { ok: true, value: { folderId: createdRootId } };
+}
+
+export async function moveFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await fileAccess(deps, actor, fileId, 'EDIT_METADATA');
+  if (source === undefined || source.file.status !== 'active') return fail('not_found');
+  const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
+  if (target === undefined) return fail('not_found');
+  if (target.owner.id !== source.owner.id) return fail('cross_owner_move');
+  if (targetFolderId === source.file.folderId) return { ok: true, value: null };
+  const siblings = await deps.repo.listFiles(targetFolderId);
+  if (siblings.some((file) => sameName(file.name, source.file.name))) return fail('name_taken');
+  try {
+    await deps.repo.updateFile({ ...source.file, folderId: targetFolderId });
+  } catch (err) {
+    if (isUniqueViolation(err)) return fail('name_taken');
+    throw err;
+  }
+  await auditAdmin(deps, actor, source.admin, 'file', fileId);
+  await auditAdmin(deps, actor, target.admin, 'folder', targetFolderId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.move', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { fromFolderId: source.file.folderId, toFolderId: targetFolderId } });
+  return { ok: true, value: null };
+}
+
 export async function trashFile(deps: Deps, actorId: string, fileId: string): Promise<Result<null>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
@@ -288,6 +437,85 @@ export async function searchFiles(deps: Deps, actorId: string, q: string): Promi
 }
 
 // ---------------------------------------------------------------- versions
+
+export interface AuthorizedVersionPair { left: VersionRecord; right: VersionRecord; }
+
+export async function authorizedVersionPair(deps: Deps, actorId: string, fileId: string, leftId: string, rightId: string): Promise<Result<AuthorizedVersionPair>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  if (leftId === rightId) return fail('same_version');
+  const acc = await fileAccess(deps, actor, fileId, 'VIEW');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  const [left, right] = await Promise.all([deps.repo.getVersion(leftId), deps.repo.getVersion(rightId)]);
+  if (left === undefined || right === undefined || left.fileId !== fileId || right.fileId !== fileId) return fail('not_found');
+  if (left.scanState !== 'clean' || right.scanState !== 'clean') return fail('not_available');
+  const allowed = new Set(['text/plain', 'text/csv', 'application/json']);
+  const leftMime = (left.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+  const rightMime = (right.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+  if (!allowed.has(leftMime) || leftMime !== rightMime) return fail('comparison_not_supported');
+  if (left.sizeBytes > 262144n || right.sizeBytes > 262144n) return fail('comparison_too_large');
+  await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'version.compare', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { leftVersion: left.versionNo, rightVersion: right.versionNo } });
+  return { ok: true, value: { left, right } };
+}
+
+export interface DownloadBundleEntry { fileName: string; blobKey: string; sizeBytes: bigint; versionId: string; fileId: string; }
+
+export async function authorizedDownloadBundle(deps: Deps, actorId: string, fileIds: string[]): Promise<Result<DownloadBundleEntry[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const uniqueIds = [...new Set(fileIds)];
+  if (uniqueIds.length === 0 || uniqueIds.length > 50) return fail('invalid_selection');
+  const entries: DownloadBundleEntry[] = [];
+  let total = 0n;
+  for (const fileId of uniqueIds) {
+    const acc = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
+    if (acc === undefined || acc.file.status !== 'active' || acc.file.currentVersionId === null) return fail('not_found');
+    const version = await deps.repo.getVersion(acc.file.currentVersionId);
+    if (version === undefined || version.fileId !== fileId || version.scanState !== 'clean') return fail('not_available');
+    total += version.sizeBytes;
+    if (total > 4_000_000_000n) return fail('bundle_too_large');
+    entries.push({ fileName: acc.file.name, blobKey: version.blobKey, sizeBytes: version.sizeBytes, versionId: version.id, fileId });
+    await auditAdmin(deps, actor, acc.admin, 'file', fileId);
+    await deps.repo.recordRecent(actorId, fileId, deps.now());
+    await deps.repo.audit({ at: deps.now(), actorId, action: 'download.bundle_authorized', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  }
+  return { ok: true, value: entries };
+}
+
+export async function listFavorites(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const rows = await deps.repo.listFavorites(actorId);
+  const visible: FileListItem[] = [];
+  for (const row of rows) {
+    const acc = await fileAccess(deps, actor, row.id, 'VIEW');
+    if (acc?.file.status === 'active') visible.push(row);
+  }
+  return { ok: true, value: visible };
+}
+
+export async function setFavorite(deps: Deps, actorId: string, fileId: string, enabled: boolean): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const acc = await fileAccess(deps, actor, fileId, 'VIEW');
+  if (acc === undefined || acc.file.status !== 'active') return fail('not_found');
+  await deps.repo.setFavorite(actorId, fileId, enabled, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: enabled ? 'file.favorite' : 'file.unfavorite', resourceType: 'file', resourceId: fileId, outcome: 'success' });
+  return { ok: true, value: null };
+}
+
+export async function listRecent(deps: Deps, actorId: string): Promise<Result<FileListItem[]>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const rows = await deps.repo.listRecent(actorId, 50);
+  const visible: FileListItem[] = [];
+  for (const row of rows) {
+    const acc = await fileAccess(deps, actor, row.id, 'VIEW');
+    if (acc?.file.status === 'active') visible.push(row);
+  }
+  return { ok: true, value: visible };
+}
 
 export async function listVersions(deps: Deps, actorId: string, fileId: string): Promise<Result<VersionRecord[]>> {
   const actor = await activeActor(deps, actorId);

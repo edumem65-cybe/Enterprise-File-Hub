@@ -329,8 +329,8 @@ export class PostgresRepo implements Repo {
   }
 
   async updateFile(f: FileRecord): Promise<void> {
-    await this.db().query('UPDATE files SET display_name = $2, status = $3, current_version_id = $4, updated_at = now() WHERE id = $1', [
-      f.id, f.name, f.status, f.currentVersionId,
+    await this.db().query('UPDATE files SET folder_id = $2, display_name = $3, status = $4, current_version_id = $5, updated_at = now() WHERE id = $1', [
+      f.id, f.folderId, f.name, f.status, f.currentVersionId,
     ]);
   }
 
@@ -483,6 +483,28 @@ export class PostgresRepo implements Repo {
   }
 
   // ---- files, versions and trash
+  async setFavorite(userId:string,fileId:string,enabled:boolean,at:number):Promise<void>{
+    if(enabled) await this.db().query('INSERT INTO user_file_favorites(user_id,file_id,created_at) VALUES($1,$2,to_timestamp($3::bigint/1000.0)) ON CONFLICT(user_id,file_id) DO NOTHING',[userId,fileId,at]);
+    else await this.db().query('DELETE FROM user_file_favorites WHERE user_id=$1 AND file_id=$2',[userId,fileId]);
+  }
+  async listFavorites(userId:string):Promise<FileListItem[]>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
+      FROM user_file_favorites fav JOIN files f ON f.id=fav.file_id AND f.status='active'
+      LEFT JOIN file_versions v ON v.id=f.current_version_id WHERE fav.user_id=$1 ORDER BY fav.created_at DESC`,[userId]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
+  async recordRecent(userId:string,fileId:string,at:number):Promise<void>{
+    await this.db().query(`INSERT INTO user_file_recent(user_id,file_id,last_opened_at,open_count) VALUES($1,$2,to_timestamp($3::bigint/1000.0),1)
+      ON CONFLICT(user_id,file_id) DO UPDATE SET last_opened_at=EXCLUDED.last_opened_at,open_count=user_file_recent.open_count+1`,[userId,fileId,at]);
+  }
+  async listRecent(userId:string,limit:number):Promise<FileListItem[]>{
+    const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
+      (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
+      FROM user_file_recent rec JOIN files f ON f.id=rec.file_id AND f.status='active'
+      LEFT JOIN file_versions v ON v.id=f.current_version_id WHERE rec.user_id=$1 ORDER BY rec.last_opened_at DESC LIMIT $2`,[userId,limit]);
+    return r.rows.map(x=>({id:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),folderId:str(x.folder_id),status:x.status as FileListItem['status'],currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
+  }
   async listFiles(folderId:string):Promise<FileListItem[]>{
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,
       v.size_bytes,v.scan_state,(SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at

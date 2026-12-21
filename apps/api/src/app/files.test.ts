@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
-import { completeScan, finalizeUpload, receiveChunk, startUpload } from './use-cases.ts';
-import { purgeFile, saveRetentionPolicy, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
+import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
-async function makeCleanFile(w:Awaited<ReturnType<typeof setup>>):Promise<string>{
-  const started=await startUpload(w.deps,w.userA1,{folderId:'f-uA1',fileName:'contract.pdf',uploadLength:'10'});
+async function makeCleanFile(w:Awaited<ReturnType<typeof setup>>,folderId='f-uA1'):Promise<string>{
+  const started=await startUpload(w.deps,w.userA1,{folderId,fileName:'contract.pdf',uploadLength:'10'});
   assert.ok(started.ok);
   const sent=await receiveChunk(w.deps,w.userA1,started.value.sessionId,{contentType:CT,uploadOffset:'0',contentLength:'10'});
   assert.ok(sent.ok);
@@ -68,4 +68,115 @@ test('quarantine purge removes only a rejected version and preserves the clean c
   assert.equal(await w.repo.getVersion(rejected.id),undefined);
   assert.equal((await w.repo.getFile(fileId))?.currentVersionId,clean.id);
   assert.equal((await w.repo.listVersions(fileId)).length,1);
+});
+
+test('moving a file requires edit access to source and upload access to a same-owner destination',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const target=await createFolder(w.deps,w.userA1,null,'archive');
+  assert.ok(target.ok);
+  const moved=await moveFile(w.deps,w.userA1,fileId,target.value.folderId);
+  assert.ok(moved.ok);
+  assert.equal((await w.repo.getFile(fileId))?.folderId,target.value.folderId);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.move'&&e.resourceId===fileId));
+  const otherOwner=await createFolder(w.deps,w.userA2,null,'private');
+  assert.ok(otherOwner.ok);
+  assert.deepEqual(await moveFile(w.deps,w.userA1,fileId,otherOwner.value.folderId),{ok:false,code:'not_found'});
+});
+
+test('favorites are user-scoped and require continued view permission',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  assert.ok((await setFavorite(w.deps,w.userA1,fileId,true)).ok);
+  const ownFavorites=await listFavorites(w.deps,w.userA1); if(!ownFavorites.ok) throw new Error(ownFavorites.code);
+  const otherFavorites=await listFavorites(w.deps,w.userA2); if(!otherFavorites.ok) throw new Error(otherFavorites.code);
+  assert.equal(ownFavorites.value.length,1);
+  assert.equal(otherFavorites.value.length,0);
+  assert.ok((await setFavorite(w.deps,w.userA1,fileId,false)).ok);
+  const clearedFavorites=await listFavorites(w.deps,w.userA1); if(!clearedFavorites.ok) throw new Error(clearedFavorites.code);
+  assert.equal(clearedFavorites.value.length,0);
+});
+
+test('authorized download records a per-user recent file entry',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const version=(await w.repo.listVersions(fileId))[0]!;
+  assert.ok((await issueDownload(w.deps,w.userA1,version.id)).ok);
+  const ownRecent=await listRecent(w.deps,w.userA1); if(!ownRecent.ok) throw new Error(ownRecent.code);
+  const otherRecent=await listRecent(w.deps,w.userA2); if(!otherRecent.ok) throw new Error(otherRecent.code);
+  assert.equal(ownRecent.value[0]?.id,fileId);
+  assert.equal(otherRecent.value.length,0);
+});
+
+test('bulk ZIP authorization rejects inaccessible or unscanned files and limits selection size',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const allowed=await authorizedDownloadBundle(w.deps,w.userA1,[fileId,fileId]);
+  assert.ok(allowed.ok);
+  assert.equal(allowed.value.length,1);
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA2,[fileId]),{ok:false,code:'not_found'});
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,[]),{ok:false,code:'invalid_selection'});
+  assert.deepEqual(await authorizedDownloadBundle(w.deps,w.userA1,Array.from({length:51},(_,i)=>'file-'+i)),{ok:false,code:'invalid_selection'});
+});
+
+test('copy creates an independent clean file, charges destination quota and audits the source',async()=>{
+  const w=await setup();
+  const sourceId=await makeCleanFile(w);
+  const before=await w.repo.getUsage(w.userA1);
+  const destination=await createFolder(w.deps,w.userA1,null,'archive');
+  assert.ok(destination.ok);
+  const copied=await copyFile(w.deps,w.userA1,sourceId,destination.value.folderId);
+  assert.ok(copied.ok, copied.ok ? '' : copied.code);
+  const copy=await w.repo.getFile(copied.value.fileId);
+  assert.ok(copy);
+  assert.notEqual(copy.id,sourceId);
+  assert.equal(copy.name,'contract - کپی.pdf');
+  assert.equal(copy.status,'active');
+  const version=await w.repo.getVersion(copy.currentVersionId!);
+  assert.equal(version?.scanState,'clean');
+  assert.notEqual(version?.blobKey,(await w.repo.getVersion((await w.repo.getFile(sourceId))!.currentVersionId!))?.blobKey);
+  const after=await w.repo.getUsage(w.userA1);
+  assert.equal(after.fileCount,before.fileCount+1);
+  assert.equal(after.usedBytes,before.usedBytes+10n);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='file.copy'&&e.resourceId===copy.id));
+});
+
+test('copy folder duplicates nested structure and clean files under destination quota',async()=>{
+  const w=await setup();
+  const source=await createFolder(w.deps,w.userA1,null,'projects');
+  assert.ok(source.ok);
+  const nested=await createFolder(w.deps,w.userA1,source.value.folderId,'reports');
+  assert.ok(nested.ok);
+  const fileId=await makeCleanFile(w,nested.value.folderId);
+  const destination=await createFolder(w.deps,w.userA1,null,'archive');
+  assert.ok(destination.ok);
+  const copied=await copyFolder(w.deps,w.userA1,source.value.folderId,destination.value.folderId);
+  assert.ok(copied.ok,copied.ok?'':copied.code);
+  const root=await w.repo.getFolderFull(copied.value.folderId);
+  assert.equal(root?.name,'projects - کپی');
+  const child=(await w.repo.listChildFolders(copied.value.folderId,w.userA1))[0];
+  assert.equal(child?.name,'reports');
+  const copiedFiles=await w.repo.listFiles(child!.id);
+  assert.equal(copiedFiles.length,1);
+  assert.equal(copiedFiles[0]?.name,'contract.pdf');
+  assert.notEqual(copiedFiles[0]?.id,fileId);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='folder.copy'&&e.resourceId===copied.value.folderId));
+});
+
+test('version comparison requires view access and two clean versions of the same file',async()=>{
+  const w=await setup();
+  const fileId=await makeCleanFile(w);
+  const original=(await w.repo.listVersions(fileId))[0]!;
+  await w.repo.updateVersion({ ...original, detectedMime: 'text/plain' });
+  const next={ ...original, id: 'version-two', versionNo: 2, blobKey: 'second-text-blob', sizeBytes: 12n, sha256: 'b'.repeat(64), detectedMime: 'text/plain', createdAt: w.clock.now+1000 };
+  await w.repo.insertVersion(next);
+  const file=await w.repo.getFile(fileId);
+  assert.ok(file);
+  await w.repo.updateFile({ ...file, currentVersionId: next.id });
+  const allowed=await authorizedVersionPair(w.deps,w.userA1,fileId,original.id,next.id);
+  assert.ok(allowed.ok,allowed.ok?'':allowed.code);
+  assert.equal(allowed.value.left.versionNo,1);
+  assert.equal(allowed.value.right.versionNo,2);
+  assert.deepEqual(await authorizedVersionPair(w.deps,w.userA2,fileId,original.id,next.id),{ok:false,code:'not_found'});
+  assert.deepEqual(await authorizedVersionPair(w.deps,w.userA1,fileId,original.id,original.id),{ok:false,code:'same_version'});
 });

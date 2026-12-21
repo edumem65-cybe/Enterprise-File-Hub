@@ -1,11 +1,14 @@
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { readFile, stat } from 'node:fs/promises';
 import { attachmentHeader, DOWNLOAD_SECURITY_HEADERS } from '../policy/content-disposition.ts';
 import { verifyDownloadToken } from '../policy/tokens.ts';
+import { authorizedDownloadBundle, authorizedVersionPair } from '../app/files.ts';
+import { createZipStream } from './zip.ts';
 import type { UserRecord } from '../app/ports.ts';
 import type { Ctx } from './context.ts';
 import type { Router } from './router.ts';
-import { sendError } from './util.ts';
+import { sendError, sendJson } from './util.ts';
 
 // Single byte range: "bytes=a-b", "bytes=a-" or "bytes=-n". Anything else is answered with the whole file.
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | 'invalid' | null {
@@ -28,6 +31,54 @@ export function parseRange(header: string | undefined, size: number): { start: n
 }
 
 export function registerDownload(r: Router): void {
+  r.add('GET', '/api/v1/files/:id/versions/compare', { auth: true }, async (ctx: Ctx) => {
+    const pair = await authorizedVersionPair(ctx.app.deps, (ctx.user as UserRecord).id, ctx.params.id as string, ctx.url.searchParams.get('left') ?? '', ctx.url.searchParams.get('right') ?? '');
+    if (!pair.ok) return sendError(ctx.res, pair.code === 'unauthorized' ? 401 : pair.code === 'comparison_too_large' ? 413 : pair.code === 'comparison_not_supported' ? 415 : 404, pair.code);
+    const leftPath = ctx.app.storage.pathFor('blobs', pair.value.left.blobKey);
+    const rightPath = ctx.app.storage.pathFor('blobs', pair.value.right.blobKey);
+    let leftText: string, rightText: string;
+    try {
+      const [leftBytes, rightBytes] = await Promise.all([readFile(leftPath), readFile(rightPath)]);
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      leftText = decoder.decode(leftBytes); rightText = decoder.decode(rightBytes);
+    } catch (error) {
+      if (error instanceof TypeError) return sendError(ctx.res, 422, 'comparison_requires_utf8');
+      return sendError(ctx.res, 500, 'storage_unavailable');
+    }
+    const a = leftText.split('\n'), b = rightText.split('\n');
+    if (a.length > 1000 || b.length > 1000) return sendError(ctx.res, 413, 'comparison_too_many_lines');
+    const dp = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
+      dp[i]![j] = a[i] === b[j] ? (dp[i + 1]![j + 1] ?? 0) + 1 : Math.max(dp[i + 1]![j] ?? 0, dp[i]![j + 1] ?? 0);
+    }
+    const diff: string[] = [];
+    let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { diff.push('  ' + a[i]); i++; j++; }
+      else if (j < b.length && (i === a.length || (dp[i]![j + 1] ?? 0) >= (dp[i + 1]![j] ?? 0))) { diff.push('+' + b[j]); j++; }
+      else { diff.push('-' + a[i]); i++; }
+    }
+    sendJson(ctx.res, 200, { leftVersionNo: pair.value.left.versionNo, rightVersionNo: pair.value.right.versionNo, diff: diff.join('\n'), format: 'line-diff' });
+  });
+
+  r.add('GET', '/files-zip', { auth: true }, async (ctx: Ctx) => {
+    const raw = ctx.url.searchParams.get('ids') ?? '';
+    const ids = raw.split(',').map((id) => id.trim()).filter(Boolean);
+    const result = await authorizedDownloadBundle(ctx.app.deps, (ctx.user as UserRecord).id, ids);
+    if (!result.ok) return sendError(ctx.res, result.code === 'unauthorized' ? 401 : result.code === 'invalid_selection' ? 422 : result.code === 'bundle_too_large' ? 413 : 404, result.code);
+    const entries = result.value.map((entry) => ({ name: entry.fileName, path: ctx.app.storage.pathFor('blobs', entry.blobKey) }));
+    ctx.res.writeHead(200, {
+      ...DOWNLOAD_SECURITY_HEADERS,
+      'Content-Type': 'application/zip',
+      'Content-Disposition': attachmentHeader('files.zip'),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const archive = Readable.from(createZipStream(entries));
+    archive.on('error', (error) => ctx.res.destroy(error));
+    archive.pipe(ctx.res);
+  });
+
   // The token comes from POST /api/v1/versions/:id/download-url (access already decided and audited there).
   // It lives 60 seconds, is bound to one version and one user, and the cookie session must be the same user.
   r.add('GET', '/files-download/:token', { auth: true }, async (ctx: Ctx) => {
@@ -78,5 +129,46 @@ export function registerDownload(r: Router): void {
       res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) });
       createReadStream(path, { start: range.start, end: range.end }).pipe(res);
     }
+  });
+
+  // Inline preview is deliberately restricted to passive document/image formats. Active formats (HTML/SVG)
+  // are never served inline; every request re-checks the session, token, file state and clean scan verdict.
+  r.add('GET', '/files-preview/:token', { auth: true }, async (ctx: Ctx) => {
+    const { app, res, req } = ctx;
+    const user = ctx.user as UserRecord;
+    const now = Math.floor(app.deps.now() / 1000);
+    const verified = verifyDownloadToken(ctx.params.token as string, app.deps.config.downloadSecret, now, { userId: user.id });
+    if (!verified.ok) return sendError(res, verified.reason === 'expired' ? 410 : 403, 'preview_token_' + verified.reason);
+    const version = await app.deps.repo.getVersion(verified.claims.versionId);
+    const file = version === undefined ? undefined : await app.deps.repo.getFile(version.fileId);
+    if (version === undefined || file === undefined || version.scanState !== 'clean' || file.status !== 'active') return sendError(res, 404, 'not_found');
+    const mime = (version.detectedMime ?? '').split(';')[0]!.trim().toLowerCase();
+    const allowed = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
+    if (!allowed.has(mime)) return sendError(res, 415, 'preview_not_supported');
+    const path = app.storage.pathFor('blobs', version.blobKey);
+    let size: number;
+    try { size = (await stat(path)).size; }
+    catch { app.log(`preview: blob missing for version ${version.id}`); return sendError(res, 500, 'storage_unavailable'); }
+    await app.deps.repo.audit({ at: app.deps.now(), actorId: user.id, action: 'preview.started', resourceType: 'version', resourceId: version.id, outcome: 'success' });
+    const headers: Record<string, string> = {
+      ...DOWNLOAD_SECURITY_HEADERS,
+      'Content-Type': mime,
+      'Content-Disposition': attachmentHeader(file.name).replace(/^attachment/, 'inline'),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'",
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'no-referrer',
+      'Accept-Ranges': 'bytes',
+      ETag: `"${version.sha256}"`,
+    };
+    if (app.config.xAccelPrefix !== null) {
+      const key = version.blobKey;
+      res.writeHead(200, { ...headers, 'X-Accel-Redirect': `${app.config.xAccelPrefix}/${key.slice(0, 2)}/${key.slice(2, 4)}/${key}` });
+      return void res.end();
+    }
+    const range = parseRange(req.headers.range, size);
+    if (range === 'invalid') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` }); return void res.end(); }
+    if (range === null) { res.writeHead(200, { ...headers, 'Content-Length': String(size) }); createReadStream(path).pipe(res); }
+    else { res.writeHead(206, { ...headers, 'Content-Range': `bytes ${range.start}-${range.end}/${size}`, 'Content-Length': String(range.end - range.start + 1) }); createReadStream(path, { start: range.start, end: range.end }).pipe(res); }
   });
 }
