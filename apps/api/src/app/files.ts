@@ -759,7 +759,7 @@ export async function requestFileAccess(
   if (await fileAccess(deps, actor, fileId, 'VIEW') !== undefined) return fail('already_has_access');
   const cleanReason = reason.normalize('NFC').trim();
   if (cleanReason.length < 5 || cleanReason.length > 1000) return fail('invalid_reason');
-  const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD', 'UPLOAD']);
+  const allowed = new Set<ContentPermission>(['VIEW', 'DOWNLOAD']);
   const requested = [...new Set(permissions)] as ContentPermission[];
   if (requested.length === 0 || requested.some((p) => !allowed.has(p))) return fail('invalid_permissions');
   const existing = await deps.repo.listAccessRequests([], actorId, 100);
@@ -768,7 +768,8 @@ export async function requestFileAccess(
     id: deps.newId(), fileId, requesterId: actorId, ownerId: owner.id, permissions: requested,
     reason: cleanReason, status: 'pending', decidedBy: null, decidedAt: null, createdAt: deps.now(),
   };
-  await deps.repo.insertAccessRequest(request);
+  try { await deps.repo.insertAccessRequest(request); }
+  catch (error) { if (isUniqueViolation(error)) return fail('request_already_pending'); throw error; }
   await deps.repo.audit({ at: deps.now(), actorId, action: 'share.access_request.create', resourceType: 'file', resourceId: fileId, outcome: 'success', metadata: { requestId: request.id, permissions: requested.join(',') } });
   return { ok: true, value: { requestId: request.id } };
 }
