@@ -185,6 +185,10 @@ export function registerRoutes(r: Router): void {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.createFolder(ctx.app.deps, me(ctx).id, str(body.parentId) ?? null, str(body.name) ?? ''), 201);
   });
+  r.add('POST', '/api/v1/folders/:id/copy', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    sendResult(ctx.res, await files.copyFolder(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.targetFolderId) ?? null), 201);
+  });
   r.add('PATCH', '/api/v1/folders/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     const id = ctx.params.id as string;

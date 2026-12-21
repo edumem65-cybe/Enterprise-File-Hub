@@ -198,7 +198,7 @@ export async function renameFile(deps: Deps, actorId: string, fileId: string, ra
   return { ok: true, value: null };
 }
 
-export async function copyFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string | null): Promise<Result<{ fileId: string }>> {
+export async function copyFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string | null, requestedName?: string): Promise<Result<{ fileId: string }>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
   const source = await fileAccess(deps, actor, fileId, 'DOWNLOAD');
@@ -210,7 +210,7 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   if (target === undefined) return fail('not_found');
   const owner = target.owner;
   const targetAdmin = target.admin;
-  const base = source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
+  const base = requestedName ?? source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
   let name: string = sanitizeFileName(base) ?? '';
   if (name === '') return fail('invalid_name');
   let suffix = 2;
@@ -239,6 +239,79 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   if (targetAdmin) await auditAdmin(deps, actor, true, 'folder', destinationId);
   await deps.repo.audit({ at: deps.now(), actorId, action: 'file.copy', resourceType: 'file', resourceId: newFileId, outcome: 'success', metadata: { sourceFileId: fileId, targetFolderId: destinationId } });
   return { ok: true, value: { fileId: newFileId } };
+}
+
+export async function copyFolder(deps: Deps, actorId: string, folderId: string, targetFolderId: string | null): Promise<Result<{ folderId: string }>> {
+  const actor = await activeActor(deps, actorId);
+  if (actor === undefined) return fail('unauthorized');
+  const source = await folderAccess(deps, actor, folderId, 'VIEW');
+  if (source === undefined) return fail('not_found');
+  let targetOwner = actor;
+  if (targetFolderId !== null) {
+    const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
+    if (target === undefined) return fail('not_found');
+    targetOwner = target.owner;
+  }
+  type Plan = { folder: FolderFull; files: FileListItem[]; children: Plan[] };
+  let count = 0;
+  const inspect = async (id: string): Promise<Plan | null> => {
+    const access = await folderAccess(deps, actor, id, 'VIEW');
+    if (access === undefined || access.folder.ownerId !== source.folder.ownerId) return null;
+    const files = await deps.repo.listFiles(id);
+    const children = await deps.repo.listChildFolders(id, source.folder.ownerId);
+    count += 1 + files.length + children.length;
+    if (count > 500) return null;
+    for (const file of files) {
+      const fileAccessResult = await fileAccess(deps, actor, file.id, 'DOWNLOAD');
+      if (fileAccessResult === undefined || fileAccessResult.file.status !== 'active' || file.currentVersionId === null) return null;
+      const version = await deps.repo.getVersion(file.currentVersionId);
+      if (version === undefined || version.scanState !== 'clean') return null;
+    }
+    const nested: Plan[] = [];
+    for (const child of children) {
+      const plan = await inspect(child.id);
+      if (plan === null) return null;
+      nested.push(plan);
+    }
+    return { folder: access.folder, files, children: nested };
+  };
+  const plan = await inspect(folderId);
+  if (plan === null) return fail(count > 500 ? 'copy_too_large' : 'not_found');
+  const siblings = await deps.repo.listChildFolders(targetFolderId, targetOwner.id);
+  const base = sanitizeFileName(`${source.folder.name} - کپی`);
+  if (base === null) return fail('invalid_name');
+  let rootName = base;
+  let suffix = 2;
+  while (siblings.some((item) => sameName(item.name, rootName))) {
+    rootName = sanitizeFileName(`${base} - ${suffix++}`) ?? base;
+    if (suffix > 100) return fail('name_taken');
+  }
+  let createdRootId = '';
+  try {
+    await deps.repo.transaction(async () => {
+      const root = await createFolder(deps, actorId, targetFolderId, rootName);
+      if (!root.ok) throw new Error(`copy_folder:${root.code}`);
+      createdRootId = root.value.folderId;
+      const duplicate = async (node: Plan, destinationId: string): Promise<void> => {
+        for (const file of node.files) {
+          const copied = await copyFile(deps, actorId, file.id, destinationId, file.name);
+          if (!copied.ok) throw new Error(`copy_folder:${copied.code}`);
+        }
+        for (const child of node.children) {
+          const childFolder = await createFolder(deps, actorId, destinationId, child.folder.name);
+          if (!childFolder.ok) throw new Error(`copy_folder:${childFolder.code}`);
+          await duplicate(child, childFolder.value.folderId);
+        }
+      };
+      await duplicate(plan, createdRootId);
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.startsWith('copy_folder:')) return fail(message.slice('copy_folder:'.length));
+    throw error;
+  }
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'folder.copy', resourceType: 'folder', resourceId: createdRootId, outcome: 'success', metadata: { sourceFolderId: folderId, targetFolderId } });
+  return { ok: true, value: { folderId: createdRootId } };
 }
 
 export async function moveFile(deps: Deps, actorId: string, fileId: string, targetFolderId: string): Promise<Result<null>> {

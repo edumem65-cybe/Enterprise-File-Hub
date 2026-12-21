@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, copyFile, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
-async function makeCleanFile(w:Awaited<ReturnType<typeof setup>>):Promise<string>{
-  const started=await startUpload(w.deps,w.userA1,{folderId:'f-uA1',fileName:'contract.pdf',uploadLength:'10'});
+async function makeCleanFile(w:Awaited<ReturnType<typeof setup>>,folderId='f-uA1'):Promise<string>{
+  const started=await startUpload(w.deps,w.userA1,{folderId,fileName:'contract.pdf',uploadLength:'10'});
   assert.ok(started.ok);
   const sent=await receiveChunk(w.deps,w.userA1,started.value.sessionId,{contentType:CT,uploadOffset:'0',contentLength:'10'});
   assert.ok(sent.ok);
@@ -139,4 +139,26 @@ test('copy creates an independent clean file, charges destination quota and audi
   assert.equal(after.fileCount,before.fileCount+1);
   assert.equal(after.usedBytes,before.usedBytes+10n);
   assert.ok(w.repo.auditLog.some(e=>e.action==='file.copy'&&e.resourceId===copy.id));
+});
+
+test('copy folder duplicates nested structure and clean files under destination quota',async()=>{
+  const w=await setup();
+  const source=await createFolder(w.deps,w.userA1,null,'projects');
+  assert.ok(source.ok);
+  const nested=await createFolder(w.deps,w.userA1,source.value.folderId,'reports');
+  assert.ok(nested.ok);
+  const fileId=await makeCleanFile(w,nested.value.folderId);
+  const destination=await createFolder(w.deps,w.userA1,null,'archive');
+  assert.ok(destination.ok);
+  const copied=await copyFolder(w.deps,w.userA1,source.value.folderId,destination.value.folderId);
+  assert.ok(copied.ok,copied.ok?'':copied.code);
+  const root=await w.repo.getFolderFull(copied.value.folderId);
+  assert.equal(root?.name,'projects - کپی');
+  const child=(await w.repo.listChildFolders(copied.value.folderId,w.userA1))[0];
+  assert.equal(child?.name,'reports');
+  const copiedFiles=await w.repo.listFiles(child!.id);
+  assert.equal(copiedFiles.length,1);
+  assert.equal(copiedFiles[0]?.name,'contract.pdf');
+  assert.notEqual(copiedFiles[0]?.id,fileId);
+  assert.ok(w.repo.auditLog.some(e=>e.action==='folder.copy'&&e.resourceId===copied.value.folderId));
 });
