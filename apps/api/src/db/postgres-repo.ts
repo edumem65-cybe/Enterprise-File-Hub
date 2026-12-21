@@ -40,6 +40,7 @@ import type {
   DocumentExtractionJobRecord,
   DocumentExpiryReminderRecord,
   DocumentReportRecord,
+  DocumentAISuggestionRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -1015,6 +1016,18 @@ export class PostgresRepo implements Repo {
       AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY v.created_at DESC LIMIT $2`,[ownerIds,limit]);
     return r.rows.map(x=>({versionId:str(x.version_id),fileId:str(x.file_id),fileName:str(x.display_name),ownerId:str(x.owner_id),
       scanState:x.scan_state as QuarantineItem['scanState'],rejectReason:(x.reject_reason as string|null)??null,sizeBytes:big(x.size_bytes),detectedMime:(x.detected_mime as string|null)??null}));
+  }
+  async saveDocumentAISuggestion(s:DocumentAISuggestionRecord):Promise<void>{
+    await this.db().query(`INSERT INTO document_ai_suggestions(file_id,version_id,suggested_type_id,confidence,explanation,model,created_at)
+      SELECT f.id,$2,$3,$4,$5,$6,to_timestamp($7::bigint/1000.0) FROM files f WHERE f.id=$1 AND f.current_version_id=$2
+      ON CONFLICT(file_id) DO UPDATE SET version_id=EXCLUDED.version_id,suggested_type_id=EXCLUDED.suggested_type_id,
+      confidence=EXCLUDED.confidence,explanation=EXCLUDED.explanation,model=EXCLUDED.model,created_at=EXCLUDED.created_at
+      WHERE EXCLUDED.version_id=(SELECT current_version_id FROM files WHERE id=EXCLUDED.file_id)`,
+      [s.fileId,s.versionId,s.suggestedTypeId,s.confidence,s.explanation,s.model,s.createdAt]);
+  }
+  async getDocumentAISuggestion(fileId:string):Promise<DocumentAISuggestionRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM document_ai_suggestions WHERE file_id=$1',[fileId]);const x=r.rows[0];
+    return x?{fileId:str(x.file_id),versionId:str(x.version_id),suggestedTypeId:str(x.suggested_type_id),confidence:Number(x.confidence),explanation:str(x.explanation),model:str(x.model),createdAt:ms(x.created_at) as number}:undefined;
   }
   async expireDocuments(now:number):Promise<number>{
     const r=await this.db().query(`UPDATE files SET document_status='expired',updated_at=now()
