@@ -1,4 +1,5 @@
 import { purgeFile } from '../app/files.ts';
+import { readFile, stat } from 'node:fs/promises';
 import { expireUpload } from '../app/use-cases.ts';
 import type { App } from '../http/context.ts';
 import { finalizeCompleted } from '../http/tus.ts';
@@ -36,6 +37,42 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
         await deps.repo.completeScanJob(id);
       }),
     );
+  });
+
+  // Apache Tika handles PDF/Office/text extraction. A full Tika image with Tesseract enables scanned-PDF OCR.
+  every('document-extraction', 5_000, async () => {
+    const endpoint = app.config.documentExtractorUrl;
+    if (!endpoint) return; // keep jobs queued until an operator configures the private extractor
+    const claimed = await deps.repo.claimDocumentExtractionJobs(2, deps.now(), 5 * 60_000);
+    await Promise.all(claimed.map(async (job) => {
+      try {
+        const filePath = storage.pathFor('blobs', job.blobKey);
+        const info = await stat(filePath);
+        if (info.size <= 0 || info.size > 50 * 1024 * 1024) {
+          await deps.repo.completeDocumentExtractionJob(job.id, '', 'unsupported', 'document exceeds extraction size limit', deps.now());
+          return;
+        }
+        const bytes = await readFile(filePath);
+        const response = await fetch(new URL('/tika', endpoint), {
+          method: 'PUT',
+          headers: { 'Content-Type': job.detectedMime ?? 'application/octet-stream', Accept: 'text/plain' },
+          body: bytes,
+          signal: AbortSignal.timeout(120_000),
+          redirect: 'error',
+        });
+        if (response.status === 415 || response.status === 422) {
+          await deps.repo.completeDocumentExtractionJob(job.id, '', 'unsupported', `extractor rejected format (${response.status})`, deps.now());
+          return;
+        }
+        if (!response.ok) throw new Error(`extractor returned HTTP ${response.status}`);
+        const extracted = await response.text();
+        if (Buffer.byteLength(extracted, 'utf8') > 10 * 1024 * 1024) throw new Error('extracted text exceeds 10 MiB');
+        await deps.repo.completeDocumentExtractionJob(job.id, extracted, extracted.trim() ? 'ready' : 'unsupported', extracted.trim() ? null : 'no text extracted', deps.now());
+      } catch (error) {
+        await deps.repo.completeDocumentExtractionJob(job.id, '', 'failed', error instanceof Error ? error.message.slice(0, 1000) : 'extraction failed', deps.now());
+        app.log(`document extraction ${job.versionId} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
+    }));
   });
 
   every('uploads', 60_000, async () => {
