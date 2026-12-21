@@ -33,6 +33,7 @@ test('user hierarchy administration', async (t) => {
     assert.equal(w.repo.sessions.get('session-1')?.revokedAt, w.clock.now);
     assert.equal(w.repo.auditLog.at(-1)?.action, 'user.sessions.revoke_all');
   });
+});
 
 test('creates scoped organization groups and prevents out-of-scope members', async () => {
   const w = await setup();
