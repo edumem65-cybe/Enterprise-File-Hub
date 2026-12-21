@@ -382,6 +382,7 @@ export interface Repo {
   claimDocumentExpiryReminders(limit: number, now: number, leaseMs: number): Promise<DocumentExpiryReminderRecord[]>;
   completeDocumentExpiryReminder(id: string, success: boolean, error: string | null, now: number): Promise<void>;
   getDocumentReport(ownerIds: string[] | null, filters: { from: number; to: number; orgUnitId?: string }, now: number): Promise<DocumentReportRecord>;
+  expireDocuments(now: number): Promise<number>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
