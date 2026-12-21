@@ -38,6 +38,7 @@ import type {
   DocumentSearchResult,
   SavedSearchRecord,
   DocumentExtractionJobRecord,
+  DocumentExpiryReminderRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -902,6 +903,33 @@ export class PostgresRepo implements Repo {
       VALUES($1,$2,$3,$4,$5::jsonb,$6,to_timestamp($7::bigint/1000.0),to_timestamp($8::bigint/1000.0))
       ON CONFLICT(owner_id,name) DO UPDATE SET org_unit_id=EXCLUDED.org_unit_id,query_spec=EXCLUDED.query_spec,is_shared=EXCLUDED.is_shared,updated_at=EXCLUDED.updated_at`,
       [s.id,s.ownerId,s.orgUnitId,s.name,JSON.stringify(s.querySpec),s.isShared,s.createdAt,s.updatedAt]);
+  }
+  async enqueueDocumentExpiryReminders(now:number):Promise<void>{
+    await this.db().query(`INSERT INTO document_expiry_reminders(file_id,valid_until,lead_days)
+      SELECT f.id,f.valid_until,d.lead_days FROM files f CROSS JOIN (VALUES (30),(7),(1)) AS d(lead_days)
+      WHERE f.status='active' AND f.document_status NOT IN ('archived','expired') AND f.valid_until IS NOT NULL
+        AND f.valid_until>to_timestamp($1::bigint/1000.0)
+        AND f.valid_until<=to_timestamp(($1::bigint+d.lead_days::bigint*86400000)/1000.0)
+        AND f.valid_until>to_timestamp(($1::bigint+(d.lead_days::bigint-1)*86400000)/1000.0)
+      ON CONFLICT(file_id,valid_until,lead_days) DO NOTHING`,[now]);
+  }
+  async claimDocumentExpiryReminders(limit:number,now:number,leaseMs:number):Promise<DocumentExpiryReminderRecord[]>{
+    const r=await this.db().query(`WITH picked AS (
+      SELECT id FROM document_expiry_reminders WHERE status IN ('queued','processing')
+        AND available_at<=to_timestamp($1::bigint/1000.0) AND (locked_until IS NULL OR locked_until<=to_timestamp($1::bigint/1000.0))
+      ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $2
+    )
+    UPDATE document_expiry_reminders d SET status='processing',attempts=d.attempts+1,locked_until=to_timestamp(($1::bigint+$3::bigint)/1000.0)
+    FROM picked p JOIN files f ON f.id=(SELECT file_id FROM document_expiry_reminders WHERE id=p.id)
+    JOIN users u ON u.id=f.owner_id WHERE d.id=p.id
+    RETURNING d.id,d.file_id,d.valid_until,d.lead_days,d.attempts,f.display_name,u.email`,[now,limit,leaseMs]);
+    return r.rows.map(x=>({id:str(x.id),fileId:str(x.file_id),validUntil:ms(x.valid_until) as number,leadDays:Number(x.lead_days),attempts:Number(x.attempts),fileName:str(x.display_name),email:str(x.email)}));
+  }
+  async completeDocumentExpiryReminder(id:string,success:boolean,error:string|null,now:number):Promise<void>{
+    await this.db().query(`UPDATE document_expiry_reminders SET status=CASE WHEN $2 THEN 'sent' WHEN attempts<5 THEN 'queued' ELSE 'failed' END,
+      sent_at=CASE WHEN $2 THEN to_timestamp($4::bigint/1000.0) ELSE sent_at END,locked_until=NULL,last_error=$3,
+      available_at=CASE WHEN NOT $2 AND attempts<5 THEN to_timestamp(($4::bigint+LEAST(3600000,60000*(2^GREATEST(0,attempts-1))))/1000.0) ELSE available_at END
+      WHERE id=$1::bigint`,[id,success,error,now]);
   }
   async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
     await this.db().query(`INSERT INTO document_extraction_jobs(file_id,version_id)
