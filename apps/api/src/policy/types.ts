@@ -16,6 +16,7 @@ export interface Actor {
   managedBy: string | null;
   status: 'active' | 'disabled';
   customPermissions?: ContentPermission[];
+  customDenyPermissions?: ContentPermission[];
 }
 
 export interface UserRef {
