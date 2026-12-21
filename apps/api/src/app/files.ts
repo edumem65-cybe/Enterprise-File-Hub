@@ -394,6 +394,9 @@ export async function purgeFile(deps: Deps, actorId: string | null, fileId: stri
   const governance = await deps.repo.getFileGovernance(fileId);
   if (governance === undefined) return fail('not_found');
   if (governance.legalHold) return fail('legal_hold');
+  const trashItem = await deps.repo.getTrashItem(fileId);
+  if (trashItem === undefined) return fail('not_found');
+  if (deps.now() < trashItem.trashedAt + governance.trashDays * 86_400_000) return fail('retention_period_active');
   if (governance.hasImmutableVersions || (await deps.repo.listVersions(fileId)).some(v => v.immutableUntil !== null && v.immutableUntil !== undefined && v.immutableUntil > deps.now())) return fail('immutable_retention');
   const actor = actorId === null ? undefined : await deps.repo.getUser(actorId);
   if (governance.permanentDeleteAdminOnly && actor?.role !== 'super_admin') return fail('admin_required');
@@ -446,7 +449,22 @@ export async function restoreTrashBatch(deps: Deps, actorId: string, fileIds: st
 export async function listTrash(deps: Deps, actorId: string): Promise<Result<TrashItem[]>> {
   const actor = await activeActor(deps, actorId);
   if (actor === undefined) return fail('unauthorized');
-  return { ok: true, value: await deps.repo.listTrash(await scopeOwnerIds(deps, actor)) };
+  const now = deps.now();
+  const items = await deps.repo.listTrash(await scopeOwnerIds(deps, actor));
+  const enriched = await Promise.all(items.map(async (item) => {
+    const governance = await deps.repo.getFileGovernance(item.fileId);
+    const blocked: string[] = [];
+    const purgeAfter = item.trashedAt + (governance?.trashDays ?? 30) * 86_400_000;
+    if (governance === undefined) blocked.push('policy_unavailable');
+    else {
+      if (now < purgeAfter) blocked.push('retention_period_active');
+      if (governance.legalHold) blocked.push('legal_hold');
+      if (governance.hasImmutableVersions || (await deps.repo.listVersions(item.fileId)).some((v) => v.immutableUntil !== null && v.immutableUntil !== undefined && v.immutableUntil > now)) blocked.push('immutable_retention');
+      if (governance.permanentDeleteAdminOnly && actor.role !== 'super_admin') blocked.push('admin_required');
+    }
+    return { ...item, purgeAfter, purgeEligible: blocked.length === 0, purgeBlockedBy: blocked };
+  }));
+  return { ok: true, value: enriched };
 }
 
 export async function listSharedFolders(deps: Deps, actorId: string): Promise<Result<FolderFull[]>> {
