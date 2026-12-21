@@ -48,3 +48,44 @@ test('administrator role exposes user administration navigation', async ({ page 
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await expect(page.getByRole('button', { name: 'مدیریت کاربران' })).toBeVisible();
 });
+
+
+test('administrator can permanently delete selected Trash items with an audit reason', async ({ page }) => {
+  let meReads = 0;
+  let trashReads = 0;
+  await page.route('**/api/v1/auth/me', (route) => {
+    meReads++;
+    if (meReads === 1) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) });
+    return route.fulfill(json({
+      user: { id: 'admin-1', role: 'super_admin', email: 'admin@example.test', firstName: 'Alex', lastName: 'Admin', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false },
+      usage: { usedBytes: '0', reservedBytes: '0', fileCount: 0, reservedFiles: 0 }, csrfToken: 'test-csrf-token',
+    }));
+  });
+  await page.route('**/api/v1/auth/login', (route) => route.fulfill(json({
+    user: { id: 'admin-1', role: 'super_admin', email: 'admin@example.test', firstName: 'Alex', lastName: 'Admin', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false },
+    usage: { usedBytes: '0', reservedBytes: '0', fileCount: 0, reservedFiles: 0 }, csrfToken: 'test-csrf-token',
+  })));
+  await page.route('**/api/v1/folders', (route) => route.fulfill(json({ folder: null, breadcrumb: [], folders: [], files: [] })));
+  await page.route('**/api/v1/trash', (route) => {
+    trashReads++;
+    return route.fulfill(json(trashReads === 1 ? [{ fileId: 'trash-file-1', name: 'old-report.pdf', sizeBytes: '123', trashedAt: 1_700_000_000_000, ownerId: 'admin-1' }] : []));
+  });
+  await page.route('**/api/v1/trash/purge-batch', async (route) => {
+    const body = route.request().postDataJSON() as { fileIds: string[]; reason: string };
+    expect(body.fileIds).toEqual(['trash-file-1']);
+    expect(body.reason).toBe('approved bulk cleanup');
+    await route.fulfill(json({ purged: ['trash-file-1'], failed: [] }));
+  });
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'prompt') await dialog.accept('approved bulk cleanup');
+    else await dialog.accept();
+  });
+  await page.goto('/');
+  await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
+  await page.getByLabel('گذرواژه').fill('a-strong-test-password');
+  await page.getByRole('button', { name: 'ورود امن' }).click();
+  await page.getByRole('button', { name: 'سطل زباله' }).click();
+  await page.getByRole('checkbox', { name: 'انتخاب old-report.pdf' }).check();
+  await page.getByRole('button', { name: /حذف دائمی انتخاب‌شده‌ها/ }).click();
+  await expect(page.getByText('سطل زباله خالی است.')).toBeVisible();
+});
