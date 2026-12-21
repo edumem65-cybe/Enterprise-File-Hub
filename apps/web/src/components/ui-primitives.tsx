@@ -53,7 +53,7 @@ export function Toast({ kind, children, onDismiss }: {
   const { locale } = useLocale();
   const t = (value: string) => translate(value, locale);
   return <div className={`notice ${kind === 'error' ? 'error' : kind === 'success' ? 'success' : ''}`} role={kind === 'error' ? 'alert' : 'status'} aria-live={kind === 'error' ? 'assertive' : 'polite'}>
-    <span>{children}</span>
+    <span>{typeof children === 'string' ? t(children) : children}</span>
     {onDismiss && <button className="btn small" style={{ float: 'left' }} onClick={onDismiss}>{t('بستن')}</button>}
   </div>;
 }

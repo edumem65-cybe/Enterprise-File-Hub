@@ -134,7 +134,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
         </div>
       </div>
 
-      {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : 'success'}`} style={{ margin: 16 }}>{notice.text}</div>}
+      {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : 'success'}`} style={{ margin: 16 }}>{t(notice.text)}</div>}
 
       <div className="table-wrap">
         <table>

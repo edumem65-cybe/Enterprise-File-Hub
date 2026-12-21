@@ -106,7 +106,7 @@ export default function Home() {
     window.localStorage.setItem('filehub:direction', layoutDirection);
   }, [appearance, layoutDirection, locale]);
 
-  const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);
+  const showError = useCallback((error: unknown) => setNotice({ text: translate(error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', locale), kind: 'error' }), [locale]);
 
   const trackUpload = useCallback((p: UploadProgress) => setUploads((old) => {
     const next = [...old]; const index = next.findIndex((x) => x.name === p.name);
@@ -328,7 +328,7 @@ export default function Home() {
   if (!user) return <main className="login-page"><form className="login-card" onSubmit={login}>
     <div className="brand"><span className="brand-mark">▣</span> {t('هاب فایل سازمانی')}</div>
     <h1>{t('ورود به حساب کاربری')}</h1><p className="muted">{t('برای دسترسی به فضای امن فایل‌های سازمانی وارد شوید.')}</p>
-    {loginError && <div className="notice error">{loginError}</div>}
+    {loginError && <div className="notice error">{t(loginError)}</div>}
     <label className="field">{t('ایمیل سازمانی')}<input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" dir="ltr" /></label>
     <label className="field">{t('گذرواژه')}<PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     <button className="btn primary" disabled={loginBusy}>{loginBusy ? 'در حال ورود…' : 'ورود امن'}</button>

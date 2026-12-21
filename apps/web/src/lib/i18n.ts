@@ -326,7 +326,32 @@ const english: Record<string, string> = {
   "در حال بارگذاری…":"Loading…",
   "ایجاد کاربر جدید":"Create new user",
   "پیشرفت":"Progress",
-  "موردی برای نمایش وجود ندارد":"Nothing to display"
+  "موردی برای نمایش وجود ندارد":"Nothing to display",
+  "admin_required":"Administrator privileges are required.",
+  "already_current":"This is already the current version.",
+  "already_finalized":"This upload has already been finalized.",
+  "default_policy_required":"A default retention policy is required.",
+  "expired":"This item has expired.",
+  "forbidden":"You do not have permission to perform this action.",
+  "incomplete":"The operation is incomplete.",
+  "invalid_expiry":"The expiration date is invalid.",
+  "invalid_name":"The name is invalid.",
+  "invalid_permissions":"The selected permissions are invalid.",
+  "invalid_state":"This operation is not allowed in the current state.",
+  "invalid_target":"The destination is invalid.",
+  "legal_hold":"This file is protected by a legal hold.",
+  "name_taken":"An item with this name already exists.",
+  "not_available":"This file is not available.",
+  "not_empty":"The folder is not empty.",
+  "not_found":"The requested item was not found.",
+  "parent_not_found":"The parent folder was not found.",
+  "purge_reason_required":"A reason is required for permanent deletion.",
+  "query_too_short":"Enter at least two characters to search.",
+  "retention_protected":"The retention policy prevents this operation.",
+  "unauthorized":"Your session is invalid or has expired.",
+  "cross_owner_move":"Moving files between different owners is not allowed.",
+  "storage_unavailable":"File storage is temporarily unavailable.",
+  "scan_pending":"The security scan is still pending."
 };
 
 export function translate(value: string, locale: Locale): string {
