@@ -791,7 +791,7 @@ export class PostgresRepo implements Repo {
       const n=await this.db().query("UPDATE document_types SET numbering_next=numbering_next+1,updated_at=now() WHERE id=$1 AND is_active=true RETURNING numbering_next-1 AS allocated,numbering_prefix,numbering_width",[typeId]);
       const row=n.rows[0];if(!row)throw new Error('document type not found');
       const number=str(row.numbering_prefix)+String(row.allocated).padStart(Number(row.numbering_width),'0');
-      const f=await this.db().query("UPDATE files SET document_type_id=$2,document_number=$3,updated_at=now() WHERE id=$1 AND status='active' RETURNING id",[fileId,typeId,number]);
+      const f=await this.db().query("UPDATE files SET document_type_id=$2,document_number=$3,updated_at=now() WHERE id=$1 AND status='active' AND document_number IS NULL RETURNING id",[fileId,typeId,number]);
       if(!f.rowCount)throw new Error('file not found');
       return number;
     });
