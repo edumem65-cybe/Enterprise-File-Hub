@@ -215,3 +215,14 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .section-header p { margin:4px 0 0; color:var(--muted); font-size:12px; }
 .section-header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .empty-action { margin-top:14px; }
+
+:root[data-theme="dark"] .sidebar { background:#0b1422; }
+:root[data-theme="dark"] .login-page { background:radial-gradient(circle at 15% 10%, #243657, transparent 34%), var(--bg); }
+:root[data-theme="dark"] .login-card h1, :root[data-theme="dark"] .panel-head h3 { color:var(--ink); }
+:root[data-theme="dark"] .field, :root[data-theme="dark"] .breadcrumbs { color:var(--muted); }
+:root[data-theme="dark"] .status { background:#2b3b52; color:#d5dfef; }
+:root[data-theme="dark"] .status.clean { background:#1d4437; color:#baf0d2; }
+:root[data-theme="dark"] .status.pending { background:#4a3b20; color:#ffdda0; }
+:root[data-theme="dark"] .status.rejected, :root[data-theme="dark"] .status.failed { background:#4a2935; color:#ffd0d7; }
+:root[data-theme="dark"] .progress { background:#34445d; }
+:root[data-theme="dark"] .progress span { background:#82a6ff; }

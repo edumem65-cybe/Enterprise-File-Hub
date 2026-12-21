@@ -78,9 +78,18 @@ export default function Home() {
   const [layoutDirection, setLayoutDirection] = useState<'rtl' | 'ltr'>('rtl');
 
   useEffect(() => {
+    const savedTheme = window.localStorage.getItem('filehub:theme');
+    const savedDirection = window.localStorage.getItem('filehub:direction');
+    if (savedTheme === 'light' || savedTheme === 'dark') setAppearance(savedTheme);
+    if (savedDirection === 'rtl' || savedDirection === 'ltr') setLayoutDirection(savedDirection);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = appearance;
     document.documentElement.lang = 'fa';
     document.documentElement.dir = layoutDirection;
+    window.localStorage.setItem('filehub:theme', appearance);
+    window.localStorage.setItem('filehub:direction', layoutDirection);
   }, [appearance, layoutDirection]);
 
   const showError = useCallback((error: unknown) => setNotice({ text: error instanceof ApiError ? error.code : error instanceof Error ? error.message : 'خطای نامشخص', kind: 'error' }), []);
