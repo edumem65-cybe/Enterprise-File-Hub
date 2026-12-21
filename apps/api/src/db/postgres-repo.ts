@@ -26,6 +26,7 @@ import type {
   RetentionPolicyRecord,
   GroupRecord,
   PublicShareLinkRecord,
+  AccessRequestRecord,
 } from '../app/ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 import type { UploadState } from '../upload/state-machine.ts';
@@ -659,6 +660,30 @@ export class PostgresRepo implements Repo {
   }
   async revokePublicShareLink(id:string,at:number):Promise<void>{
     await this.db().query('UPDATE public_share_links SET revoked_at=to_timestamp($2::bigint/1000.0) WHERE id=$1 AND revoked_at IS NULL',[id,at]);
+  }
+
+  private toAccessRequest(x:Record<string,unknown>):AccessRequestRecord{
+    return {id:str(x.id),fileId:str(x.file_id),requesterId:str(x.requester_id),ownerId:str(x.owner_id),permissions:x.permissions as ContentPermission[],
+      reason:str(x.reason),status:x.status as AccessRequestRecord['status'],decidedBy:(x.decided_by as string|null)??null,
+      decidedAt:ms(x.decided_at),createdAt:ms(x.created_at) as number};
+  }
+  async insertAccessRequest(request:AccessRequestRecord):Promise<void>{
+    await this.db().query(`INSERT INTO access_requests(id,file_id,requester_id,owner_id,permissions,reason,status,decided_by,decided_at,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $9::bigint IS NULL THEN NULL ELSE to_timestamp($9::bigint/1000.0) END,to_timestamp($10::bigint/1000.0))`,
+      [request.id,request.fileId,request.requesterId,request.ownerId,request.permissions,request.reason,request.status,request.decidedBy,request.decidedAt,request.createdAt]);
+  }
+  async getAccessRequest(id:string):Promise<AccessRequestRecord|undefined>{
+    const r=await this.db().query('SELECT * FROM access_requests WHERE id=$1',[id]);return r.rows[0]?this.toAccessRequest(r.rows[0]):undefined;
+  }
+  async listAccessRequests(ownerIds:string[]|null,requesterId:string|null,limit:number):Promise<AccessRequestRecord[]>{
+    const r=await this.db().query(`SELECT * FROM access_requests
+      WHERE ($1::uuid[] IS NOT NULL AND owner_id=ANY($1::uuid[])) OR ($2::uuid IS NOT NULL AND requester_id=$2)
+      ORDER BY created_at DESC LIMIT $3`,[ownerIds,requesterId,limit]);
+    return r.rows.map(x=>this.toAccessRequest(x));
+  }
+  async decideAccessRequest(id:string,status:'approved'|'denied',decidedBy:string,at:number):Promise<void>{
+    await this.db().query(`UPDATE access_requests SET status=$2,decided_by=$3,decided_at=to_timestamp($4::bigint/1000.0)
+      WHERE id=$1 AND status='pending'`,[id,status,decidedBy,at]);
   }
 
   // ---- audit, quarantine and metrics
