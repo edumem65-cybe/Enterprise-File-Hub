@@ -1,4 +1,6 @@
 'use client';
+import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
 
 import { useState } from 'react';
 
@@ -6,7 +8,9 @@ export type IssuedPassword = { title: string; rows: { label: string; password: s
 
 // Shows temporary passwords once. Replaces window.alert: the text can be selected or copied, a CSV can be saved,
 // and the warning stays on screen until the manager closes the dialog.
-export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; onClose: () => void }) {
+export function IssuedPasswordDialog({
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale); data, onClose }: { data: IssuedPassword; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const plain = data.rows.map((r) => `${r.label}\t${r.password}`).join('\n');
 
@@ -38,10 +42,10 @@ export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; 
           <h3 id="issued-title">{data.title}</h3>
         </div>
         <div className="modal-body">
-          <div className="notice error">این گذرواژه‌ها فقط همین یک بار نمایش داده می‌شوند. قبل از بستن پنجره، آن‌ها را ذخیره یا منتقل کنید. کاربر باید در اولین ورود گذرواژه را تغییر دهد.</div>
+          <div className="notice error">{t("این گذرواژه‌ها فقط همین یک بار نمایش داده می‌شوند. قبل از بستن پنجره، آن‌ها را ذخیره یا منتقل کنید. کاربر باید در اولین ورود گذرواژه را تغییر دهد.")}</div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>کاربر</th><th>گذرواژه موقت</th></tr></thead>
+              <thead><tr><th>{t("کاربر")}</th><th>{t("گذرواژه موقت")}</th></tr></thead>
               <tbody>
                 {data.rows.map((r) => (
                   <tr key={r.label}>
@@ -54,8 +58,8 @@ export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; 
           </div>
           <div className="modal-actions">
             <button className="btn" onClick={() => void copy()}>{copied ? 'کپی شد' : 'کپی'}</button>
-            <button className="btn" onClick={saveCsv}>ذخیره CSV</button>
-            <button className="btn primary" onClick={onClose}>متوجه شدم، بستن</button>
+            <button className="btn" onClick={saveCsv}>{t("ذخیره CSV")}</button>
+            <button className="btn primary" onClick={onClose}>{t("متوجه شدم، بستن")}</button>
           </div>
         </div>
       </section>

@@ -1,68 +1,140 @@
 'use client';
-import { translate } from '@/lib/i18n';
 import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
 
-export type IssuedPassword = { title: string; rows: { label: string; password: string }[] };
+// Scan centre: what is still being uploaded or checked, and what the security checks rejected.
+// Data comes only from endpoints that exist on the server:
+//  - GET /api/v1/uploads         unfinished upload sessions of the current user
+//  - GET /api/v1/uploads/:id     state, offset and verdict of one session
+//  - GET /api/v1/quarantine      rejected or pending versions (managers only)
 
-// Shows temporary passwords once. Replaces window.alert: the text can be selected or copied, a CSV can be saved,
-// and the warning stays on screen until the manager closes the dialog.
-export function IssuedPasswordDialog({ data, onClose }: { data: IssuedPassword; onClose: () => void }) {
+type Session = { sessionId: string; fileName: string; offset: string; size: string; state: string; expiresAt: number };
+type Status = { sessionId: string; state: string; offset: string; size: string; fileName: string; versionId: string | null; scanState: string | null; rejectReason: string | null };
+type Quarantined = { versionId: string; fileName: string; scanState: string; rejectReason: string | null; sizeBytes: string };
+
+const reasonText: Record<string, string> = {
+  infected: 'آلوده (بدافزار شناسایی شد)',
+  scan_limit: 'خارج از محدوده‌ی اسکنر (حجم بیش از سقف)',
+  integrity_mismatch: 'ناسازگاری صحت فایل (hash با آنچه آپلود شد برابر نیست)',
+  scan_failed: 'خطای اسکنر؛ فایل بعد از چند تلاش بررسی نشد',
+  blocked_extension: 'نوع فایل مجاز نیست',
+  detected_executable: 'فایل اجرایی است (با پسوند جعلی)',
+};
+const stateText: Record<string, string> = {
+  created: 'آماده‌ی ارسال', uploading: 'در حال ارسال', finalizing: 'در حال آماده‌سازی برای بررسی',
+  finalized: 'ارسال شد؛ در صف بررسی امنیتی', failed: 'ناموفق', expired: 'منقضی شد', cancelled: 'لغو شد',
+};
+const scanText: Record<string, string> = {
+  quarantined: 'در قرنطینه، در انتظار بررسی', scanning: 'در حال بررسی امنیتی', clean: 'سالم و قابل دانلود',
+  rejected: 'رد شده', failed: 'بررسی ناموفق',
+};
+const fa = (n: number | string) => new Intl.NumberFormat('fa-IR').format(Number(n));
+const bytes = (n: number | string) => {
+  const v = Number(n);
+  if (v < 1024) return `${fa(v)} بایت`;
+  const units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+  let s = v / 1024, i = 0;
+  while (s >= 1024 && i < units.length - 1) { s /= 1024; i++; }
+  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(s)} ${units[i]}`;
+};
+
+export function ScanCenter({
   const { locale } = useLocale();
-  const t = (value: string) => translate(value, locale);
-  const [copied, setCopied] = useState(false);
-  const plain = data.rows.map((r) => `${r.label}\t${r.password}`).join('\n');
+  const t = (value: string) => translate(value, locale); isManager }: { isManager: boolean }) {
+  const [sessions, setSessions] = useState<Status[]>([]);
+  const [quarantine, setQuarantine] = useState<Quarantined[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  const copy = async () => {
+  const load = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(plain);
-      setCopied(true);
-    } catch {
-      setCopied(false);
+      const list = await api<Session[]>('/api/v1/uploads');
+      const statuses = await Promise.all(list.slice(0, 20).map((s) => api<Status>(`/api/v1/uploads/${s.sessionId}`)));
+      setSessions(statuses);
+      if (isManager) setQuarantine(await api<Quarantined[]>('/api/v1/quarantine'));
+      setError('');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.code : 'بارگذاری اطلاعات اسکن ناموفق بود.');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [isManager]);
 
-  const saveCsv = () => {
-    const csv = 'email,temporary_password\n' + data.rows.map((r) => `${r.label},${r.password}`).join('\n') + '\n';
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'temporary-passwords.csv';
-    document.body.append(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
+  useEffect(() => {
+    void load();
+    // Poll only while something is still moving: unfinished sessions or a pending verdict.
+    const timer = setInterval(() => void load(), 15000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="issued-title">
-        <div className="modal-head">
-          <h3 id="issued-title">{data.title}</h3>
+    <div>
+      <section className="panel" style={{ marginBottom: 18 }}>
+        <div className="panel-head">
+          <div>
+            <h3>{t("آپلودهای در حال انجام")}</h3>
+            <div className="muted">{t("وضعیت سرور برای نشست‌های باز. هر ۱۵ ثانیه به‌روز می‌شود.")}</div>
+          </div>
+          <button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button>
         </div>
-        <div className="modal-body">
-          <div className="notice error">{t("این گذرواژه‌ها فقط همین یک بار نمایش داده می‌شوند. قبل از بستن پنجره، آن‌ها را ذخیره یا منتقل کنید. کاربر باید در اولین ورود گذرواژه را تغییر دهد.")}</div>
+        {error && <div className="notice error" style={{ margin: 16 }}>{error}</div>}
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>{t("فایل")}</th><th>{t("وضعیت")}</th><th>{t("پیشرفت")}</th><th>{t("نتیجه‌ی بررسی")}</th></tr></thead>
+            <tbody>
+              {sessions.map((s) => {
+                const pct = Number(s.size) > 0 ? Math.min(100, Math.round((Number(s.offset) / Number(s.size)) * 100)) : 0;
+                return (
+                  <tr key={s.sessionId}>
+                    <td>{s.fileName}</td>
+                    <td>{stateText[s.state] ?? s.state}</td>
+                    <td style={{ minWidth: 160 }}>
+                      <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
+                      <div className="muted">{fa(pct)}٪ · {bytes(s.offset)} از {bytes(s.size)}</div>
+                    </td>
+                    <td>
+                      {s.scanState ? <span className={`status ${s.scanState === 'clean' ? 'clean' : s.scanState === 'rejected' || s.scanState === 'failed' ? s.scanState : 'pending'}`}>{scanText[s.scanState] ?? s.scanState}</span> : '—'}
+                      {s.rejectReason && <div className="muted" style={{ color: 'var(--red)' }}>{reasonText[s.rejectReason] ?? s.rejectReason}</div>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!loading && !sessions.length && <div className="empty">{t("آپلود فعالی ندارید.")}</div>}
+          {loading && <div className="empty">{t("در حال بارگذاری…")}</div>}
+        </div>
+      </section>
+
+      {isManager && (
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h3>{t("قرنطینه و فایل‌های ردشده")}</h3>
+              <div className="muted">{t("فقط مشخصات نمایش داده می‌شود؛ این فایل‌ها برای هیچ‌کس قابل دانلود نیستند.")}</div>
+            </div>
+          </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>{t("کاربر")}</th><th>{t("گذرواژه موقت")}</th></tr></thead>
+              <thead><tr><th>{t("فایل")}</th><th>{t("حجم")}</th><th>{t("وضعیت")}</th><th>{t("دلیل")}</th></tr></thead>
               <tbody>
-                {data.rows.map((r) => (
-                  <tr key={r.label}>
-                    <td dir="ltr">{r.label}</td>
-                    <td><span className="temp" dir="ltr">{r.password}</span></td>
+                {quarantine.map((q) => (
+                  <tr key={q.versionId}>
+                    <td>{q.fileName}</td>
+                    <td>{bytes(q.sizeBytes)}</td>
+                    <td><span className={`status ${q.scanState === 'rejected' || q.scanState === 'failed' ? q.scanState : 'pending'}`}>{scanText[q.scanState] ?? q.scanState}</span></td>
+                    <td>{q.rejectReason ? (reasonText[q.rejectReason] ?? q.rejectReason) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {!quarantine.length && <div className="empty">{t("موردی در قرنطینه نیست.")}</div>}
           </div>
-          <div className="modal-actions">
-            <button className="btn" onClick={() => void copy()}>{copied ? 'کپی شد' : 'کپی'}</button>
-            <button className="btn" onClick={saveCsv}>{t("ذخیره CSV")}</button>
-            <button className="btn primary" onClick={onClose}>{t("متوجه شدم، بستن")}</button>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
