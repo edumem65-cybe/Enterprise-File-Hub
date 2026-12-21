@@ -215,7 +215,7 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   let name = sanitizeFileName(base);
   if (name === null) return fail('invalid_name');
   let suffix = 2;
-  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name))) {
+  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name as string))) {
     const ext = base.match(/\.[^.]+$/)?.[0] ?? '';
     name = sanitizeFileName(base.replace(/(\.[^.]+)?$/, ` - ${suffix++}$1`)) ?? base;
     if (suffix > 100) return fail('name_taken');

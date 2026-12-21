@@ -88,10 +88,13 @@ test('favorites are user-scoped and require continued view permission',async()=>
   const w=await setup();
   const fileId=await makeCleanFile(w);
   assert.ok((await setFavorite(w.deps,w.userA1,fileId,true)).ok);
-  assert.equal((await listFavorites(w.deps,w.userA1)).value?.length,1);
-  assert.equal((await listFavorites(w.deps,w.userA2)).value?.length,0);
+  const ownFavorites=await listFavorites(w.deps,w.userA1); if(!ownFavorites.ok) throw new Error(ownFavorites.code);
+  const otherFavorites=await listFavorites(w.deps,w.userA2); if(!otherFavorites.ok) throw new Error(otherFavorites.code);
+  assert.equal(ownFavorites.value.length,1);
+  assert.equal(otherFavorites.value.length,0);
   assert.ok((await setFavorite(w.deps,w.userA1,fileId,false)).ok);
-  assert.equal((await listFavorites(w.deps,w.userA1)).value?.length,0);
+  const clearedFavorites=await listFavorites(w.deps,w.userA1); if(!clearedFavorites.ok) throw new Error(clearedFavorites.code);
+  assert.equal(clearedFavorites.value.length,0);
 });
 
 test('authorized download records a per-user recent file entry',async()=>{
@@ -99,8 +102,10 @@ test('authorized download records a per-user recent file entry',async()=>{
   const fileId=await makeCleanFile(w);
   const version=(await w.repo.listVersions(fileId))[0]!;
   assert.ok((await issueDownload(w.deps,w.userA1,version.id)).ok);
-  assert.equal((await listRecent(w.deps,w.userA1)).value?.[0]?.id,fileId);
-  assert.equal((await listRecent(w.deps,w.userA2)).value?.length,0);
+  const ownRecent=await listRecent(w.deps,w.userA1); if(!ownRecent.ok) throw new Error(ownRecent.code);
+  const otherRecent=await listRecent(w.deps,w.userA2); if(!otherRecent.ok) throw new Error(otherRecent.code);
+  assert.equal(ownRecent.value[0]?.id,fileId);
+  assert.equal(otherRecent.value.length,0);
 });
 
 test('bulk ZIP authorization rejects inaccessible or unscanned files and limits selection size',async()=>{

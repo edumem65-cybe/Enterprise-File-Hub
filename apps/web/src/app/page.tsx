@@ -13,7 +13,7 @@ import '@/components/tree.css';
 type User = { id: string; role: string; email: string; firstName: string; lastName: string; status: string; orgUnit?: string | null; quotaBytes: string; maxFiles: number; mustChangePassword: boolean };
 type Usage = { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number };
 type Folder = { id: string; parentId: string | null; name: string };
-type FileItem = { id: string; name: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
+type FileItem = { id: string; name: string; folderId: string; sizeBytes: string; scanState: string; versionCount: number; currentVersionId: string | null; updatedAt: number };
 type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
 type Version = { id: string; versionNo: number; sizeBytes: string; scanState: string; createdBy: string; current: boolean; createdAt?: number };
 type Share = { id: string; principalId: string; permissions: string[]; expiresAt: number | null; createdAt: number };
