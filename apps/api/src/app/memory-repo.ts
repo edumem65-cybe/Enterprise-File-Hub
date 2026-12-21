@@ -226,6 +226,10 @@ export class MemoryRepo implements Repo {
       sizeBytes:current?.sizeBytes??null,scanState:current?.scanState??null,versionCount:versions.length,updatedAt:this.trashedAt.get(f.id)??0};
   }
   async listFiles(folderId:string):Promise<FileListItem[]>{return [...this.files.values()].filter(f=>f.folderId===folderId&&f.status==='active').map(f=>this.fileItem(f));}
+  async listSharedFolders(userId:string):Promise<FolderFull[]>{
+    const ids=new Set([...this.shareRecords.values()].filter(s=>s.resourceType==='folder'&&s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&(s.permissions.includes('VIEW')||s.permissions.includes('UPLOAD'))).map(s=>s.resourceId));
+    return [...ids].map(id=>this.folderDetails.get(id)).filter((f):f is FolderFull=>!!f);
+  }
   async listSharedFiles(userId:string):Promise<FileListItem[]>{
     const grants=[...this.shareRecords.values()].filter(s=>s.principalId===userId&&s.revokedAt===null&&(s.expiresAt===null||s.expiresAt>Date.now())&&s.permissions.includes('VIEW'));
     const ids=new Set<string>();

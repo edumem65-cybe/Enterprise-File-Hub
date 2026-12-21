@@ -492,6 +492,15 @@ export class PostgresRepo implements Repo {
       currentVersionId:(x.current_version_id as string|null)??null,sizeBytes:x.size_bytes==null?null:big(x.size_bytes),
       scanState:(x.scan_state as FileListItem['scanState'])??null,versionCount:Number(x.version_count),updatedAt:ms(x.updated_at) as number}));
   }
+  async listSharedFolders(userId:string):Promise<FolderFull[]>{
+    const r=await this.db().query(`SELECT DISTINCT f.id,f.parent_id,f.owner_id,f.name,f.path_ids
+      FROM shares s JOIN folders f ON f.id=s.resource_id AND f.deleted_at IS NULL
+      WHERE s.resource_type='folder' AND s.principal_type='user' AND s.principal_id=$1
+        AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>now())
+        AND (s.permissions @> ARRAY['VIEW']::text[] OR s.permissions @> ARRAY['UPLOAD']::text[])
+      ORDER BY lower(f.name)`,[userId]);
+    return r.rows.map(x=>({id:str(x.id),parentId:(x.parent_id as string|null)??null,ownerId:str(x.owner_id),name:str(x.name),pathIds:str(x.path_ids)}));
+  }
   async listSharedFiles(userId:string):Promise<FileListItem[]>{
     const r=await this.db().query(`SELECT DISTINCT f.id,f.display_name,f.owner_id,f.folder_id,f.status,f.current_version_id,v.size_bytes,v.scan_state,
       (SELECT count(*)::int FROM file_versions vv WHERE vv.file_id=f.id) AS version_count,f.updated_at
