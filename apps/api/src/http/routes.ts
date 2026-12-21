@@ -686,7 +686,8 @@ export function registerRoutes(r: Router): void {
   r.add('POST', '/api/v1/files/:id/reviews', A, async (ctx) => {
     const access=await documentFileAccess(ctx,ctx.params.id as string,'EDIT_METADATA');if(!access)return sendError(ctx.res,404,'file_not_found');
     const body=await readJson(ctx.req);const file=access.file;if(!file.currentVersionId)return sendError(ctx.res,409,'file_has_no_version');
-    const type=file&&await ctx.app.deps.repo.listFileDocumentDetails(file.id);const typeRecord=type?.documentTypeId?(await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null)).find(x=>x.id===type.documentTypeId):undefined;
+    const type=file&&await ctx.app.deps.repo.listFileDocumentDetails(file.id);if(type?.documentStatus==='archived'||type?.documentStatus==='expired')return sendError(ctx.res,409,'document_not_reviewable');
+    const typeRecord=type?.documentTypeId?(await ctx.app.deps.repo.listDocumentTypes(access.owner.orgUnitId??null)).find(x=>x.id===type.documentTypeId):undefined;
     if(typeRecord&&!typeRecord.requiresReview)return sendError(ctx.res,409,'review_not_required');
     const raw=Array.isArray(body.steps)?body.steps:[];if(!raw.length||raw.length>10)return sendError(ctx.res,400,'invalid_review_steps');
     const steps=[] as {id:string;reviewId:string;stepNo:number;reviewerId:string;decision:'pending';comment:null;decidedAt:null}[];
