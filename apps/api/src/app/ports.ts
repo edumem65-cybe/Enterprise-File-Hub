@@ -103,6 +103,7 @@ export interface SessionRecord {
 export interface OrgUnitRecord {
   id: string;
   name: string;
+  parentId?: string | null;
 }
 
 export interface GroupRecord {
