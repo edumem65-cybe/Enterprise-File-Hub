@@ -257,6 +257,49 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       const assigned = await repo.getUser(userA1.id);
       assert.deepEqual(assigned?.customDenyPermissions, ['DOWNLOAD']);
     });
+    await t.test('document management, review pinning, text indexing, expiry and reports', async () => {
+      const now=Date.now();const fileId=randomUUID();const versionId=randomUUID();const typeId=randomUUID();const tagId=randomUUID();
+      await repo.insertFile({id:fileId,folderId:fA1.id,ownerId:userA1.id,name:'contract-record.pdf',status:'active',currentVersionId:null});
+      await repo.insertVersion({id:versionId,fileId,versionNo:1,blobKey:randomUUID(),sizeBytes:1024n,sha256:'a'.repeat(64),scanState:'clean',rejectReason:null,createdBy:userA1.id,detectedMime:'application/pdf'});
+      const file=await repo.getFile(fileId);assert.ok(file);
+      await repo.updateFile({...file,currentVersionId:versionId});
+      await repo.saveDocumentType({id:typeId,orgUnitId:orgId,code:'contract',name:'Contract',description:null,numberingPrefix:'CTR-',numberingNext:1,numberingWidth:4,requiresReview:true,defaultValidityDays:365,isActive:true,createdBy:regionA.id});
+      await repo.saveDocumentMetadataDefinition({id:randomUUID(),documentTypeId:typeId,fieldKey:'contract_no',label:'Contract number',valueType:'text',isRequired:true,isSearchable:true,options:[],sortOrder:0});
+      await repo.setFileDocumentDetails(fileId,typeId,null,'draft',now+6*86_400_000+1000,{contract_no:'CN-100'});
+      assert.equal(await repo.assignDocumentNumber(fileId,typeId),'CTR-0001');
+      await repo.saveDocumentTag({id:tagId,orgUnitId:orgId,name:'Important',normalizedName:'important',color:'amber',createdBy:regionA.id});
+      await repo.attachFileDocumentTags(fileId,[tagId],userA1.id);
+      assert.equal((await repo.listFileDocumentTags(fileId)).length,1);
+
+      await repo.setFileDocumentDetails(fileId,typeId,'CTR-0001','in_review',now+6*86_400_000+1000,{contract_no:'CN-100'});
+      const reviewId=randomUUID();
+      await repo.insertDocumentReview({id:reviewId,fileId,versionId,requestedBy:userA1.id,status:'pending',currentStep:1,submittedAt:now,completedAt:null,dueAt:now+86_400_000},
+        [{id:randomUUID(),reviewId,stepNo:1,reviewerId:regionA.id,decision:'pending',comment:null,decidedAt:null}]);
+      assert.equal((await repo.listAssignedDocumentReviews(regionA.id)).length,1);
+      assert.equal(await repo.decideDocumentReviewStep(reviewId,regionA.id,'approved','checked',now+1000),true);
+      assert.equal((await repo.getDocumentReview(reviewId))?.status,'approved');
+
+      const jobs=await repo.claimDocumentExtractionJobs(100,now+2000,60_000);
+      const extraction=jobs.find(x=>x.fileId===fileId);assert.ok(extraction);
+      await repo.completeDocumentExtractionJob(extraction.id,'Contract renewal terms and conditions','ready',null,now+3000);
+      const matches=await repo.searchDocuments([userA1.id],'renewal',{typeId,status:'approved',tagId},20);
+      assert.equal(matches.length,1);assert.equal(matches[0]?.file.id,fileId);
+      await repo.saveSearch({id:randomUUID(),ownerId:userA1.id,orgUnitId:orgId,name:'Renewal contracts',querySpec:{q:'renewal'},isShared:true,createdAt:now,updatedAt:now});
+      assert.equal((await repo.listSavedSearches(userA1.id,orgId)).length,1);
+
+      const expiry=await repo.listDocumentExpiry([userA1.id],now,now+10*86_400_000,20);
+      assert.ok(expiry.some(x=>x.fileId===fileId));
+      await repo.enqueueDocumentExpiryReminders(now);
+      const reminders=await repo.claimDocumentExpiryReminders(20,now,60_000);
+      const reminder=reminders.find(x=>x.fileId===fileId);assert.ok(reminder);
+      await repo.completeDocumentExpiryReminder(reminder.id,true,null,now+4000);
+      const report=await repo.getDocumentReport([userA1.id],{from:now-60_000,to:now+60_000},now+5000);
+      assert.ok(report.totals.activeDocuments>=1);
+      assert.ok(report.byType.some(x=>x.label==='Contract'));
+      await repo.saveDocumentAISuggestion({fileId,versionId,suggestedTypeId:typeId,confidence:0.9,explanation:'contract terms',model:'integration-test',createdAt:now+6000});
+      assert.equal((await repo.getDocumentAISuggestion(fileId))?.suggestedTypeId,typeId);
+    });
+
   } finally {
     await pool.end();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);
