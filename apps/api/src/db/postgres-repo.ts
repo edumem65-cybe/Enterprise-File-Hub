@@ -917,8 +917,8 @@ export class PostgresRepo implements Repo {
         AND ($5::uuid IS NULL OR EXISTS(SELECT 1 FROM file_document_tags ft WHERE ft.file_id=f.id AND ft.tag_id=$5))
         AND ($6::uuid IS NULL OR f.owner_id=$6)
         AND ($7::uuid IS NULL OR u.org_unit_id=$7)
-        AND ($8::bigint IS NULL OR f.created_at>=to_timestamp($8::bigint/1000.0))
-        AND ($9::bigint IS NULL OR f.created_at<=to_timestamp($9::bigint/1000.0))
+        AND ($8::bigint IS NULL OR v.created_at>=to_timestamp($8::bigint/1000.0))
+        AND ($9::bigint IS NULL OR v.created_at<=to_timestamp($9::bigint/1000.0))
         AND ($11::text IS NULL OR EXISTS(SELECT 1 FROM document_metadata_definitions md WHERE md.document_type_id=f.document_type_id AND md.field_key=$11 AND md.is_searchable AND COALESCE(f.document_metadata->>$11,'') ILIKE '%'||$12||'%'))
       ORDER BY f.updated_at DESC LIMIT $10`,
       [q,ownerIds,filters.typeId??null,filters.status??null,filters.tagId??null,filters.ownerId??null,filters.orgUnitId??null,filters.from??null,filters.to??null,limit,filters.metadataKey??null,filters.metadataValue??'']);
