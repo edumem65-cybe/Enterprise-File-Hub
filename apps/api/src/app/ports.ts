@@ -344,7 +344,7 @@ export interface Repo {
   insertAccessRequest(request: AccessRequestRecord): Promise<void>;
   getAccessRequest(id: string): Promise<AccessRequestRecord | undefined>;
   listAccessRequests(ownerIds: string[] | null, requesterId: string | null, limit: number): Promise<AccessRequestRecord[]>;
-  decideAccessRequest(id: string, status: 'approved' | 'denied', decidedBy: string, at: number): Promise<void>;
+  decideAccessRequest(id: string, status: 'approved' | 'denied', decidedBy: string, at: number): Promise<boolean>;
 
   // audit, quarantine, metrics
   listAudit(actorIds: string[] | null, limit: number, beforeId: string | null): Promise<AuditRow[]>;
