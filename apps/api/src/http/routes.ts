@@ -590,7 +590,7 @@ export function registerRoutes(r: Router): void {
   // ------------------------------------------------------------ document management catalog and workflow
   r.add('GET', '/api/v1/document-types', A, async (ctx) => {
     const actor=me(ctx);
-    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTypes(actor.orgUnitId??null));
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTypes(actor.role==='super_admin'?null:(actor.orgUnitId??null)));
   });
   r.add('POST', '/api/v1/document-types', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
@@ -622,7 +622,7 @@ export function registerRoutes(r: Router): void {
       isRequired:body.isRequired===true,isSearchable:body.isSearchable!==false,options,sortOrder:Math.max(0,Math.min(10000,Number(body.sortOrder)||0))};
     await ctx.app.deps.repo.saveDocumentMetadataDefinition(d);await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_metadata_definition_saved',resourceType:'document_type',resourceId:type.id,outcome:'success'});sendJson(ctx.res,200,d);
   });
-  r.add('GET', '/api/v1/document-tags', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTags(me(ctx).orgUnitId??null)));
+  r.add('GET', '/api/v1/document-tags', A, async (ctx) => sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentTags(me(ctx).role==='super_admin'?null:(me(ctx).orgUnitId??null))));
   r.add('POST', '/api/v1/document-tags', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const body=await readJson(ctx.req);const name=(str(body.name)??'').trim();if(name.length<1||name.length>80)return sendError(ctx.res,400,'invalid_tag');
