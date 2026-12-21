@@ -431,6 +431,11 @@ export class PostgresRepo implements Repo {
         [token.id,token.userId,token.tokenHash,token.expiresAt,token.requestedIp,token.createdAt]);
     });
   }
+  async getPasswordResetToken(tokenHash: string, now: number): Promise<import('../app/ports.ts').PasswordResetRecord | undefined> {
+    const r=await this.db().query('SELECT id,user_id,token_hash,expires_at,consumed_at,requested_ip,created_at FROM password_reset_tokens WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>to_timestamp($2::bigint/1000.0)',[tokenHash,now]);
+    const x=r.rows[0]; if(!x)return undefined;
+    return {id:str(x.id),userId:str(x.user_id),tokenHash:str(x.token_hash),expiresAt:ms(x.expires_at) as number,consumedAt:ms(x.consumed_at),requestedIp:(x.requested_ip as string|null)??null,createdAt:ms(x.created_at) as number};
+  }
   async consumePasswordResetToken(tokenHash: string, now: number): Promise<string | undefined> {
     const r=await this.db().query(`UPDATE password_reset_tokens SET consumed_at=to_timestamp($2::bigint/1000.0)
       WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>to_timestamp($2::bigint/1000.0) RETURNING user_id`,[tokenHash,now]);
