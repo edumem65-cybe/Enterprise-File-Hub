@@ -619,6 +619,20 @@ export function registerRoutes(r: Router): void {
     await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_type_saved',resourceType:'document_type',resourceId:record.id,outcome:'success'});
     sendJson(ctx.res,201,record);
   });
+  r.add('PATCH', '/api/v1/document-types/:id', A, async (ctx) => {
+    const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
+    const types=await ctx.app.deps.repo.listDocumentTypes(actor.role==='super_admin'?null:(actor.orgUnitId??null));
+    const current=types.find(x=>x.id===ctx.params.id);if(!current)return sendError(ctx.res,404,'document_type_not_found');
+    const body=await readJson(ctx.req);const name=(str(body.name)??current.name).trim();const prefix=(str(body.numberingPrefix)??current.numberingPrefix).trim();
+    const width=body.numberingWidth===undefined?current.numberingWidth:Number(body.numberingWidth);
+    const validity=body.defaultValidityDays===undefined?current.defaultValidityDays:body.defaultValidityDays===null?null:Number(body.defaultValidityDays);
+    if(name.length<2||name.length>120||prefix.length>24||!Number.isInteger(width)||width<1||width>18||(validity!==null&&(!Number.isInteger(validity)||validity<1||validity>36500)))return sendError(ctx.res,400,'invalid_document_type');
+    const record={...current,name,description:body.description===undefined?current.description:str(body.description),numberingPrefix:prefix,numberingWidth:width,
+      requiresReview:body.requiresReview===undefined?current.requiresReview:body.requiresReview===true,defaultValidityDays:validity,isActive:body.isActive===undefined?current.isActive:body.isActive===true};
+    await ctx.app.deps.repo.saveDocumentType(record);
+    await ctx.app.deps.repo.audit({at:ctx.app.deps.now(),actorId:actor.id,action:'document_type_updated',resourceType:'document_type',resourceId:record.id,outcome:'success'});
+    sendJson(ctx.res,200,record);
+  });
   r.add('GET', '/api/v1/document-types/:id/metadata-definitions', A, async (ctx) => {
     const type=(await ctx.app.deps.repo.listDocumentTypes(me(ctx).role==='super_admin'?null:(me(ctx).orgUnitId??null))).find(x=>x.id===ctx.params.id);
     if(!type)return sendError(ctx.res,404,'document_type_not_found');
