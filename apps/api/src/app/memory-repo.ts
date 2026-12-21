@@ -424,7 +424,7 @@ export class MemoryRepo implements Repo {
   }
 
   async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
-    return [...this.documentTypes.values()].filter(x=>x.isActive&&(x.orgUnitId===null||x.orgUnitId===orgUnitId)).sort((a,b)=>a.name.localeCompare(b.name));
+    return [...this.documentTypes.values()].filter(x=>x.isActive&&(orgUnitId===null||x.orgUnitId===null||x.orgUnitId===orgUnitId)).sort((a,b)=>a.name.localeCompare(b.name));
   }
   async saveDocumentType(t:DocumentTypeRecord):Promise<void>{
     const existing=[...this.documentTypes.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.code===t.code);
@@ -438,7 +438,7 @@ export class MemoryRepo implements Repo {
     this.documentMetadataDefinitions.set(existing?.id??d.id,{...d,id:existing?.id??d.id});
   }
   async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
-    return [...this.documentTags.values()].filter(x=>x.orgUnitId===null||x.orgUnitId===orgUnitId).sort((a,b)=>a.normalizedName.localeCompare(b.normalizedName));
+    return [...this.documentTags.values()].filter(x=>orgUnitId===null||x.orgUnitId===null||x.orgUnitId===orgUnitId).sort((a,b)=>a.normalizedName.localeCompare(b.normalizedName));
   }
   async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
     const existing=[...this.documentTags.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.normalizedName===t.normalizedName);
