@@ -200,6 +200,7 @@ INSERT INTO document_extraction_jobs(file_id,version_id)
 SELECT f.id,v.id FROM file_versions v JOIN files f ON f.id=v.file_id AND f.current_version_id=v.id
 WHERE v.scan_state='clean' AND f.status='active'
 ON CONFLICT(version_id) DO NOTHING;
+DELETE FROM document_extraction_jobs j USING files f WHERE f.id=j.file_id AND f.current_version_id IS DISTINCT FROM j.version_id;
 
 
 -- Deduplicated, leased reminders for validity deadlines (30, 7 and 1 day lead times).
