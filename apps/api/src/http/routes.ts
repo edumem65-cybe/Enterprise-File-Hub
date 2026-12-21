@@ -254,6 +254,11 @@ export function registerRoutes(r: Router): void {
   // ------------------------------------------------------------ trash
   r.add('GET', '/api/v1/trash', A, async (ctx) => sendResult(ctx.res, await files.listTrash(ctx.app.deps, me(ctx).id)));
   r.add('POST', '/api/v1/trash/:id/restore', A, async (ctx) => sendResult(ctx.res, await files.restoreFile(ctx.app.deps, me(ctx).id, ctx.params.id as string), 204));
+  r.add('POST', '/api/v1/trash/restore-batch', A, async (ctx) => {
+    const body = await readJson(ctx.req);
+    const ids = Array.isArray(body.fileIds) ? body.fileIds.filter((id): id is string => typeof id === 'string') : [];
+    sendResult(ctx.res, await files.restoreTrashBatch(ctx.app.deps, me(ctx).id, ids));
+  });
   r.add('DELETE', '/api/v1/trash/:id', A, async (ctx) => {
     const body = await readJson(ctx.req);
     sendResult(ctx.res, await files.purgeFile(ctx.app.deps, me(ctx).id, ctx.params.id as string, str(body.reason) ?? ''), 204);

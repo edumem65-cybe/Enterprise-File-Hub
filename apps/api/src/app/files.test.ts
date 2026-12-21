@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './test-world.ts';
 import { completeScan, finalizeUpload, issueDownload, receiveChunk, startUpload } from './use-cases.ts';
-import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
+import { authorizedDownloadBundle, authorizedVersionPair, copyFile, copyFolder, createFolder, listFavorites, listRecent, restoreTrashBatch, moveFile, purgeFile, saveRetentionPolicy, setFavorite, setLegalHold, setRetentionPolicy, setVersionImmutability, purgeQuarantinedVersion, trashFile } from './files.ts';
 
 const CT='application/offset+octet-stream';
 
@@ -179,4 +179,32 @@ test('version comparison requires view access and two clean versions of the same
   assert.equal(allowed.value.right.versionNo,2);
   assert.deepEqual(await authorizedVersionPair(w.deps,w.userA2,fileId,original.id,next.id),{ok:false,code:'not_found'});
   assert.deepEqual(await authorizedVersionPair(w.deps,w.userA1,fileId,original.id,original.id),{ok:false,code:'same_version'});
+});
+
+test('batch trash restore reports per-file conflicts and restores allowed files',async()=>{
+  const w=await setup();
+  const user=await w.repo.getUser(w.userA1);
+  assert.ok(user);
+  await w.repo.updateUser({ ...user, maxFiles: 10 });
+  const first=await makeCleanFile(w);
+  const otherFolder=await createFolder(w.deps,w.userA1,null,'second-folder');
+  assert.ok(otherFolder.ok);
+  const second=await makeCleanFile(w,otherFolder.value.folderId);
+  assert.ok((await trashFile(w.deps,w.userA1,first)).ok);
+  assert.ok((await trashFile(w.deps,w.userA1,second)).ok);
+  const replacement=await makeCleanFile(w);
+  assert.notEqual(replacement,first);
+  const result=await restoreTrashBatch(w.deps,w.userA1,[first,second,first]);
+  assert.ok(result.ok,result.ok?'':result.code);
+  assert.deepEqual(result.value.restored,[second]);
+  assert.deepEqual(result.value.failed,[{fileId:first,code:'name_taken'}]);
+  assert.equal((await w.repo.getFile(first))?.status,'trashed');
+  assert.equal((await w.repo.getFile(second))?.status,'active');
+  assert.ok(w.repo.auditLog.some(e=>e.action==='trash.restore_batch'&&e.outcome==='error'));
+});
+
+test('batch trash restore rejects empty and oversized selections',async()=>{
+  const w=await setup();
+  assert.deepEqual(await restoreTrashBatch(w.deps,w.userA1,[]),{ok:false,code:'invalid_selection'});
+  assert.deepEqual(await restoreTrashBatch(w.deps,w.userA1,Array.from({length:101},(_,i)=>String(i))),{ok:false,code:'invalid_selection'});
 });
