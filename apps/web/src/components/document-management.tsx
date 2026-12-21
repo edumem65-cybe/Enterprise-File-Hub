@@ -39,6 +39,8 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   const [tagName, setTagName] = useState('');
   const [fieldKey, setFieldKey] = useState('');
   const [fieldLabel, setFieldLabel] = useState('');
+  const [fieldType, setFieldType] = useState('text');
+  const [fieldOptions, setFieldOptions] = useState('');
   const [comment, setComment] = useState('');
   const [reviewer, setReviewer] = useState('');
   const [reviewSteps,setReviewSteps]=useState<string[][]>([['']]);
@@ -86,7 +88,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   };
   const createDefinition = async (e:React.FormEvent) => {
     e.preventDefault();if(!selectedType)return;
-    try{await api(`/api/v1/document-types/${selectedType}/metadata-definitions`,{method:'PUT',body:JSON.stringify({fieldKey,label:fieldLabel,valueType:'text',isSearchable:true})});setFieldKey('');setFieldLabel('');setDefinitions(await api<Definition[]>(`/api/v1/document-types/${selectedType}/metadata-definitions`));setNotice('فیلد متادیتا اضافه شد.');}
+    try{await api(`/api/v1/document-types/${selectedType}/metadata-definitions`,{method:'PUT',body:JSON.stringify({fieldKey,label:fieldLabel,valueType:fieldType,options:['select','multi_select'].includes(fieldType)?fieldOptions.split(',').map(x=>x.trim()).filter(Boolean):[],isSearchable:true})});setFieldKey('');setFieldLabel('');setFieldOptions('');setFieldType('text');setDefinitions(await api<Definition[]>(`/api/v1/document-types/${selectedType}/metadata-definitions`));setNotice('فیلد متادیتا اضافه شد.');}
     catch(e){setError(e instanceof Error?e.message:'خطا');}
   };
   const assignNumber = async () => {
@@ -105,7 +107,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   };
   const addComment = async () => {
     if(!selectedFile||!newComment.trim())return;
-    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');setComments(await api<{id:string;authorId:string;body:string;createdAt:number}[]>(`/api/v1/files/${selectedFile}/document/comments`));setNotice('نظر ثبت شد.');}
+    try{await api(`/api/v1/files/${selectedFile}/document/comments`,{method:'POST',body:JSON.stringify({body:newComment})});setNewComment('');const document=await api<{comments:{id:string;authorId:string;body:string;createdAt:number}[]}>(`/api/v1/files/${selectedFile}/document`);setComments(document.comments);setNotice('نظر ثبت شد.');}
     catch(e){setError(e instanceof Error?e.message:'ثبت نظر ناموفق بود');}
   };
   const runSearch = async (q=query) => {
@@ -152,9 +154,9 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
           <label className="field">اعتبار تا<input className="input" type="date" value={details.validUntil?new Date(details.validUntil).toISOString().slice(0,10):''} onChange={e=>setDetails(d=>d?{...d,validUntil:e.target.value?new Date(e.target.value+'T23:59:59Z').getTime():null}:d)} /></label>
           <label className="field">وضعیت<select className="input" value={details.documentStatus} disabled={details.documentStatus==='in_review'} onChange={e=>setDetails(d=>d?{...d,documentStatus:e.target.value}:d)}><option value="draft">پیش‌نویس</option><option value="approved">تأییدشده</option><option value="archived">بایگانی</option></select></label>
         </div>
-        {definitions.map(d=><label className="field" key={d.id}>{d.label}<input className="input" value={String(details.metadata[d.fieldKey]??'')} onChange={e=>setDetails(x=>x?{...x,metadata:{...x.metadata,[d.fieldKey]:e.target.value}}:x)} /></label>)}
+        {definitions.map(d=>{const value=details.metadata[d.fieldKey];const setValue=(next:unknown)=>setDetails(x=>x?{...x,metadata:{...x.metadata,[d.fieldKey]:next}}:x);return <label className="field" key={d.id}>{d.label}{d.valueType==='boolean'?<input type="checkbox" checked={value===true} onChange={e=>setValue(e.target.checked)} />:d.valueType==='select'?<select className="input" value={typeof value==='string'?value:''} onChange={e=>setValue(e.target.value||null)}><option value="">انتخاب کنید</option>{d.options.map(option=><option key={option} value={option}>{option}</option>)}</select>:d.valueType==='multi_select'?<select className="input" multiple value={Array.isArray(value)?value as string[]:[]} onChange={e=>setValue(Array.from(e.currentTarget.selectedOptions).map(option=>option.value))}>{d.options.map(option=><option key={option} value={option}>{option}</option>)}</select>:<input className="input" type={d.valueType==='number'?'number':d.valueType==='date'?'date':'text'} value={value==null?'':d.valueType==='date'?String(value).slice(0,10):String(value)} onChange={e=>setValue(d.valueType==='number'?(e.target.value===''?null:Number(e.target.value)):e.target.value)} />}</label>})}
         {aiSuggestion&&<div className="notice" style={{marginTop:12}}><strong>پیشنهاد هوشمند دسته‌بندی</strong><div>{types.find(t=>t.id===aiSuggestion.suggestedTypeId)?.name??aiSuggestion.suggestedTypeId} · اطمینان {Math.round(aiSuggestion.confidence*100)}٪</div><div className="muted">{aiSuggestion.explanation}</div>{canManage&&<button className="btn small" onClick={()=>void api('/api/v1/files/'+selectedFile+'/document/ai-suggestion/apply',{method:'POST'}).then(()=>loadFile(selectedFile)).then(()=>setNotice('پیشنهاد دسته‌بندی اعمال شد.')).catch(e=>setError(e instanceof Error?e.message:'اعمال پیشنهاد ناموفق بود'))}>پذیرش پیشنهاد</button>}</div>}
-        {canManage&&selectedType&&<form onSubmit={createDefinition} className="toolbar" style={{marginTop:12}}><input className="input" placeholder="کلید فیلد (مثلاً contract_no)" value={fieldKey} onChange={e=>setFieldKey(e.target.value)} required /><input className="input" placeholder="عنوان فیلد" value={fieldLabel} onChange={e=>setFieldLabel(e.target.value)} required /><button className="btn small">افزودن فیلد متادیتا</button></form>}
+        {canManage&&selectedType&&<form onSubmit={createDefinition} className="toolbar" style={{marginTop:12}}><input className="input" placeholder="کلید فیلد (مثلاً contract_no)" value={fieldKey} onChange={e=>setFieldKey(e.target.value)} required /><input className="input" placeholder="عنوان فیلد" value={fieldLabel} onChange={e=>setFieldLabel(e.target.value)} required /><select className="input" value={fieldType} onChange={e=>setFieldType(e.target.value)}><option value="text">متن</option><option value="number">عدد</option><option value="date">تاریخ</option><option value="boolean">بله/خیر</option><option value="select">انتخابی</option><option value="multi_select">چندانتخابی</option></select>{['select','multi_select'].includes(fieldType)&&<input className="input" placeholder="گزینه‌ها با ویرگول جدا شوند" value={fieldOptions} onChange={e=>setFieldOptions(e.target.value)} required />}<button className="btn small">افزودن فیلد متادیتا</button></form>}
         <div className="field"><strong>برچسب‌ها</strong><div className="toolbar">{tags.map(t=><label key={t.id}><input type="checkbox" checked={tagIds.includes(t.id)} onChange={e=>setTagIds(old=>e.target.checked?[...old,t.id]:old.filter(x=>x!==t.id))}/>{t.name}</label>)}</div></div>
         <button className="btn primary" disabled={busy} onClick={()=>void saveDetails()}>ذخیره مشخصات سند</button>
         <div className="divider" />
