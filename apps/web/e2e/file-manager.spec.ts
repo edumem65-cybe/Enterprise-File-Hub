@@ -168,7 +168,7 @@ test('real @real: PostgreSQL, filesystem storage and background scanner work thr
   await expect(page.getByRole('heading', { name: 'مدیریت فایل‌ها' })).toBeVisible();
 
   const eicar = 'X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
-  await page.locator('input[type="file"]').setInputFiles([
+  await page.locator('input[type="file"]').first().setInputFiles([
     { name: 'real-e2e.txt', mimeType: 'text/plain', buffer: Buffer.from('Persisted through PostgreSQL and filesystem storage.') },
     { name: 'eicar-test.txt', mimeType: 'text/plain', buffer: Buffer.from(eicar) },
   ]);
