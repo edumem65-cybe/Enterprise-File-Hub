@@ -223,7 +223,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       {dialog === 'org' && <OrgDialog orgUnits={orgUnits} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
       {dialog === 'groups' && <GroupsDialog groups={groups} users={users.filter((u) => canManage(u))} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('گروه سازمانی به‌روز شد'); void reload(); }} />}
       {dialog === 'sessions' && target && <SessionsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { say('نشست کاربر خاتمه یافت'); void reload(); }} />}
-      {dialog === 'custom-roles' && <CustomRolesDialog users={users.filter((u) => canManage(u) && u.role !== 'super_admin')} roles={customRoles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('نقش و مجوزها به‌روز شد'); void reload(); }} />}
+      {dialog === 'custom-roles' && <CustomRolesDialog users={users.filter((u) => canManage(u) && u.role !== 'super_admin')} roles={customRoles} allowManagerRole={actor.role === 'super_admin'} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('نقش و مجوزها به‌روز شد'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
     </section>
   );
@@ -539,7 +539,7 @@ function SessionsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: (
 }
 
 
-function CustomRolesDialog({ users, roles, onClose, onDone }: { users: AdminUser[]; roles: CustomRole[]; onClose: () => void; onDone: () => void }) {
+function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: { users: AdminUser[]; roles: CustomRole[]; allowManagerRole: boolean; onClose: () => void; onDone: () => void }) {
   const { locale } = useLocale();
   const t = (value: string) => translate(value, locale);
   const [name, setName] = useState('');
@@ -574,7 +574,7 @@ function CustomRolesDialog({ users, roles, onClose, onDone }: { users: AdminUser
       <form onSubmit={create}>
         <h4>{t("تعریف پروفایل جدید")}</h4>
         <label className="field">{t("نام نقش")}<input className="input" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option><option value="region_manager">{t("مدیر منطقه")}</option></select></label>
+        <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option>{allowManagerRole && <option value="region_manager">{t("مدیر منطقه")}</option>}</select></label>
         <div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !name.trim()}>{t("ایجاد پروفایل")}</button></div>
       </form>
