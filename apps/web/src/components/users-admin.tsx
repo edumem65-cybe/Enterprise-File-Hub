@@ -20,6 +20,7 @@ export type AdminUser = {
 type OrgUnit = { id: string; name: string; parentId?: string | null };
 type OrgGroup = { id: string; name: string; orgUnit: string; memberIds: string[] };
 type UserSession = { id: string; createdAt: number; lastSeenAt: number; expiresAt: number; revokedAt: number | null };
+type CustomRole = { id: string; name: string; orgUnitId: string; baseRole: 'region_manager' | 'user'; permissions: string[] };
 type Profile = { name: string; quotaBytes: string; maxFiles: number };
 
 const roleNames: Record<string, string> = { super_admin: 'مدیر ارشد', region_manager: 'مدیر منطقه', user: 'کاربر' };
@@ -48,12 +49,13 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [orgUnits, setOrgUnits] = useState<OrgUnit[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [groups, setGroups] = useState<OrgGroup[]>([]);
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
-  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups' | 'sessions'>(null);
+  const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups' | 'sessions' | 'custom-roles'>(null);
   const [target, setTarget] = useState<AdminUser | null>(null);
   const [busy, setBusy] = useState(false);
   const { locale } = useLocale();
@@ -68,7 +70,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     try {
       const [u, o] = await Promise.all([api<AdminUser[]>('/api/v1/users?limit=100'), api<OrgUnit[]>('/api/v1/org-units')]);
       setUsers(u); setOrgUnits(o);
-      if (actor.role !== 'user') setGroups(await api<OrgGroup[]>('/api/v1/groups'));
+      if (actor.role !== 'user') { setGroups(await api<OrgGroup[]>('/api/v1/groups')); setCustomRoles(await api<CustomRole[]>('/api/v1/custom-roles')); }
       if (isSuper) setProfiles(await api<Profile[]>('/api/v1/quota-profiles'));
     } catch (e) { say(msg(e), 'error'); }
     finally { setLoading(false); }
@@ -134,6 +136,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
           {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>{t("قالب‌های سهمیه")}</button>}
           {isSuper && <button className="btn" onClick={() => setDialog('org')}>{t("واحد سازمانی جدید")}</button>}
           {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}>{t("گروه‌های سازمانی")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}>{t("نقش‌ها و مجوزهای سفارشی")}</button>}
           {canCreate && <button className="btn" onClick={() => setDialog('import')}>{t("ورود از CSV")}</button>}
           {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>{t("＋ کاربر جدید")}</button>}
         </div>
@@ -220,6 +223,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
       {dialog === 'org' && <OrgDialog orgUnits={orgUnits} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('واحد سازمانی ساخته شد'); void reload(); }} />}
       {dialog === 'groups' && <GroupsDialog groups={groups} users={users.filter((u) => canManage(u))} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('گروه سازمانی به‌روز شد'); void reload(); }} />}
       {dialog === 'sessions' && target && <SessionsDialog user={target} onClose={() => { setDialog(null); setTarget(null); }} onDone={() => { say('نشست کاربر خاتمه یافت'); void reload(); }} />}
+      {dialog === 'custom-roles' && <CustomRolesDialog users={users.filter((u) => canManage(u) && u.role !== 'super_admin')} roles={customRoles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('نقش و مجوزها به‌روز شد'); void reload(); }} />}
       {dialog === 'profiles' && <ProfilesDialog profiles={profiles} onClose={() => setDialog(null)} onDone={() => { setDialog(null); say('قالب سهمیه ذخیره شد'); void reload(); }} />}
     </section>
   );
@@ -530,6 +534,58 @@ function SessionsDialog({ user, onClose, onDone }: { user: AdminUser; onClose: (
         {sessions.map((session) => <tr key={session.id}><td>{fmt(session.createdAt)}</td><td>{fmt(session.lastSeenAt)}</td><td>{fmt(session.expiresAt)}</td><td>{session.revokedAt === null ? t("فعال") : t("خاتمه‌یافته")}</td><td>{session.revokedAt === null ? <button className="btn small danger" disabled={busyId === session.id} onClick={() => void revoke(session)}>{t("خاتمه نشست")}</button> : '—'}</td></tr>)}
       </tbody></table>{!sessions.length && <div className="empty">{t("نشستی ثبت نشده است.")}</div>}</div>}
       <div className="modal-actions"><button className="btn" onClick={() => void load()}>{t("بروزرسانی")}</button><button className="btn" onClick={onClose}>{t("بستن")}</button></div>
+    </Modal>
+  );
+}
+
+
+function CustomRolesDialog({ users, roles, onClose, onDone }: { users: AdminUser[]; roles: CustomRole[]; onClose: () => void; onDone: () => void }) {
+  const { locale } = useLocale();
+  const t = (value: string) => translate(value, locale);
+  const [name, setName] = useState('');
+  const [baseRole, setBaseRole] = useState<'user' | 'region_manager'>('user');
+  const [permissions, setPermissions] = useState<string[]>(['VIEW', 'DOWNLOAD']);
+  const [targetId, setTargetId] = useState(users[0]?.id ?? '');
+  const [roleId, setRoleId] = useState('');
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState(false);
+  const compatible = roles.filter((r) => r.baseRole === users.find((u) => u.id === targetId)?.role);
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault(); setWorking(true); setError('');
+    try {
+      await api('/api/v1/custom-roles', { method: 'POST', body: json({ name, baseRole, permissions }) });
+      onDone();
+    } catch (e) { setError(msg(e)); }
+    finally { setWorking(false); }
+  };
+  const assign = async (e: React.FormEvent) => {
+    e.preventDefault(); setWorking(true); setError('');
+    try {
+      await api(`/api/v1/users/${targetId}/custom-role`, { method: 'PUT', body: json({ roleId: roleId || null }) });
+      onDone();
+    } catch (e) { setError(msg(e)); }
+    finally { setWorking(false); }
+  };
+  const toggle = (permission: string) => setPermissions((old) => old.includes(permission) ? old.filter((p) => p !== permission) : [...old, permission]);
+  return (
+    <Modal title={t("نقش‌ها و مجوزهای سفارشی")} onClose={onClose}>
+      <div className="notice">{t("مجوزهای این پروفایل به مجوزهای پایه نقش اضافه می‌شوند؛ محدودیت‌های سلسله‌مراتب سازمانی همچنان برقرار است.")}</div>
+      {error && <div className="notice error">{error}</div>}
+      <form onSubmit={create}>
+        <h4>{t("تعریف پروفایل جدید")}</h4>
+        <label className="field">{t("نام نقش")}<input className="input" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option><option value="region_manager">{t("مدیر منطقه")}</option></select></label>
+        <div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div>
+        <div className="modal-actions"><button className="btn primary" disabled={working || !name.trim()}>{t("ایجاد پروفایل")}</button></div>
+      </form>
+      <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} />
+      <form onSubmit={assign}>
+        <h4>{t("اختصاص نقش به کاربر")}</h4>
+        <label className="field">{t("کاربر")}<select className="input" value={targetId} onChange={(e) => { setTargetId(e.target.value); setRoleId(''); }} required>{users.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName} — {roleNames[u.role]}</option>)}</select></label>
+        <label className="field">{t("پروفایل نقش")}<select className="input" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">{t("بدون نقش سفارشی")}</option>{compatible.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.permissions.join(', ')}</option>)}</select></label>
+        <div className="muted">{t("نقش‌های سفارشی فقط به کاربران با نقش پایه سازگار و در همان واحد سازمانی اختصاص داده می‌شوند.")}</div>
+        <div className="modal-actions"><button className="btn primary" disabled={working || !targetId}>{t("ذخیره تخصیص")}</button><button type="button" className="btn" onClick={onClose}>{t("بستن")}</button></div>
+      </form>
     </Modal>
   );
 }
