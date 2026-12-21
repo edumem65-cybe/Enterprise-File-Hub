@@ -190,6 +190,7 @@ export class MemoryRepo implements Repo {
     for(const [id,old] of this.passwordResetTokens)if(old.userId===token.userId&&old.consumedAt===null)this.passwordResetTokens.set(id,{...old,consumedAt:token.createdAt});
     this.passwordResetTokens.set(token.id,token);
   }
+  async getPasswordResetToken(tokenHash:string,now:number):Promise<PasswordResetRecord|undefined>{return [...this.passwordResetTokens.values()].find(t=>t.tokenHash===tokenHash&&t.consumedAt===null&&t.expiresAt>now);}
   async consumePasswordResetToken(tokenHash:string,now:number):Promise<string|undefined>{
     const found=[...this.passwordResetTokens.values()].find(t=>t.tokenHash===tokenHash&&t.consumedAt===null&&t.expiresAt>now);
     if(!found)return undefined;
