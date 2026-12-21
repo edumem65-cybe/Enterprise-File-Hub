@@ -994,10 +994,10 @@ export class PostgresRepo implements Repo {
     const r=await this.db().query('SELECT * FROM saved_searches WHERE owner_id=$1 OR (is_shared=true AND org_unit_id=$2) ORDER BY updated_at DESC',[ownerId,orgUnitId]);
     return r.rows.map(x=>({id:str(x.id),ownerId:str(x.owner_id),orgUnitId:(x.org_unit_id as string|null)??null,name:str(x.name),querySpec:(x.query_spec as Record<string,unknown>)??{},isShared:Boolean(x.is_shared),createdAt:ms(x.created_at) as number,updatedAt:ms(x.updated_at) as number}));
   }
-  async listDocumentExpiry(before:number,after:number,limit:number){
+  async listDocumentExpiry(ownerIds:string[]|null,before:number,after:number,limit:number){
     const r=await this.db().query(`SELECT f.id,f.display_name,f.owner_id,f.valid_until FROM files f
       WHERE f.status='active' AND f.valid_until IS NOT NULL AND f.valid_until BETWEEN to_timestamp($1::bigint/1000.0) AND to_timestamp($2::bigint/1000.0)
-      AND f.document_status NOT IN ('archived','expired') ORDER BY f.valid_until LIMIT $3`,[before,after,limit]);
+      AND f.document_status NOT IN ('archived','expired') AND ($1::uuid[] IS NULL OR f.owner_id=ANY($1::uuid[])) ORDER BY f.valid_until LIMIT $4`,[ownerIds,before,after,limit]);
     return r.rows.map(x=>({fileId:str(x.id),name:str(x.display_name),ownerId:str(x.owner_id),validUntil:ms(x.valid_until) as number}));
   }
 
