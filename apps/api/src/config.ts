@@ -25,6 +25,10 @@ export interface Settings {
   clamdPathMap: { local: string; remote: string } | null;
   uploadsEnabled: boolean;
   officeRendererUrl: string | null;
+  mailApiUrl: string | null;
+  mailApiKey: string | null;
+  mailFrom: string | null;
+  publicAppUrl: string | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +71,18 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('OFFICE_RENDERER_URL must be an HTTP(S) origin without credentials, path, query or fragment');
     officeRendererUrl = parsed.origin;
   }
+  const mailApiUrl = env.MAIL_API_URL?.trim() || null;
+  const mailApiKey = env.MAIL_API_KEY?.trim() || null;
+  const mailFrom = env.MAIL_FROM?.trim() || null;
+  const publicAppUrl = env.PUBLIC_APP_URL?.trim() || null;
+  const mailParts = [mailApiUrl, mailApiKey, mailFrom, publicAppUrl];
+  if (mailParts.some(Boolean) && mailParts.some((x) => !x)) throw new Error('MAIL_API_URL, MAIL_API_KEY, MAIL_FROM and PUBLIC_APP_URL must be configured together');
+  if (mailApiUrl !== null) {
+    const mailUrl = new URL(mailApiUrl);
+    if (mailUrl.protocol !== 'https:' || mailUrl.username || mailUrl.password) throw new Error('MAIL_API_URL must be an HTTPS URL without credentials');
+    const publicUrl = new URL(publicAppUrl as string);
+    if (!['https:', 'http:'].includes(publicUrl.protocol) || publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash) throw new Error('PUBLIC_APP_URL must be an HTTP(S) origin or base URL');
+  }
   return {
     role,
     store,
@@ -92,5 +108,9 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     // Kill switch for new uploads while the scanner has no signatures. Downloads, browsing and admin work stay on.
     uploadsEnabled: bool(env.UPLOADS_ENABLED, true),
     officeRendererUrl,
+    mailApiUrl,
+    mailApiKey,
+    mailFrom,
+    publicAppUrl,
   };
 }
