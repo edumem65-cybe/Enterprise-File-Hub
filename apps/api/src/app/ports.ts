@@ -10,6 +10,7 @@ export interface UserRecord extends UserRef {
   firstName: string;
   lastName: string;
   orgUnit: string;
+  orgUnitId?: string;
   quotaBytes: bigint | null;
   maxFiles: number | null;
   passwordHash: string | null;
@@ -110,6 +111,7 @@ export interface GroupRecord {
   id: string;
   name: string;
   orgUnit: string;
+  orgUnitId?: string;
 }
 
 export interface QuotaProfileRecord {
