@@ -8,7 +8,6 @@ services:
     stop_grace_period: 1m
 
     environment:
-      DOCUMENT_EXTRACTOR_URL: http://tika:9998
       POSTGRES_DB: filehub
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -117,6 +116,9 @@ services:
 
     env_file:
       - ${FILEHUB_API_ENV_FILE:-/etc/filehub/filehub.env}
+
+    environment:
+      DOCUMENT_EXTRACTOR_URL: http://tika:9998
 
     volumes:
       - ${FILEHUB_STORAGE_PATH:-/srv/uploader-files/filehub-storage}:/srv/uploader-files/filehub-storage:rw
