@@ -270,6 +270,8 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
       await repo.saveDocumentTag({id:tagId,orgUnitId:orgId,name:'Important',normalizedName:'important',color:'amber',createdBy:regionA.id});
       await repo.attachFileDocumentTags(fileId,[tagId],userA1.id);
       assert.equal((await repo.listFileDocumentTags(fileId)).length,1);
+      await repo.saveDocumentTag({id:tagId,orgUnitId:orgId,name:'Important and urgent',normalizedName:'important and urgent',color:'red',createdBy:regionA.id});
+      assert.equal((await repo.listFileDocumentTags(fileId))[0]?.name,'Important and urgent');
 
       await repo.setFileDocumentDetails(fileId,typeId,'CTR-0001','in_review',now+6*86_400_000+1000,{contract_no:'CN-100'});
       const reviewId=randomUUID();
