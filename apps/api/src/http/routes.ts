@@ -748,7 +748,7 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/document-expiry', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const now=ctx.app.deps.now();const days=Math.max(1,Math.min(365,Number(ctx.url.searchParams.get('days')??30)||30));
-    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentExpiry(now,now+days*86_400_000,500));
+    sendJson(ctx.res,200,await ctx.app.deps.repo.listDocumentExpiry(await files.scopeOwnerIds(ctx.app.deps,actor),now,now+days*86_400_000,500));
   });
 
   // ------------------------------------------------------------ audit and quarantine (managers only)
