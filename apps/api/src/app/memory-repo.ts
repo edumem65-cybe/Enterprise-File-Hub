@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -33,6 +33,13 @@ export class MemoryRepo implements Repo {
   recent = new Map<string, { at: number; count: number }>();
   governance = new Map<string, FileGovernance>();
   retentionPolicies = new Map<string, RetentionPolicyRecord>();
+  documentTypes = new Map<string, DocumentTypeRecord>();
+  documentMetadataDefinitions = new Map<string, DocumentMetadataDefinitionRecord>();
+  documentTags = new Map<string, DocumentTagRecord>();
+  fileDocumentDetails = new Map<string, { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; archivedAt: number | null; metadata: Record<string, unknown> }>();
+  documentReviews = new Map<string, DocumentReviewRecord>();
+  documentReviewSteps = new Map<string, DocumentReviewStepRecord>();
+  documentWorkflowEvents: DocumentWorkflowEventRecord[] = [];
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -399,6 +406,72 @@ export class MemoryRepo implements Repo {
 
   async setVersionImmutableUntil(id:string,until:number|null):Promise<void>{
     const v=this.versions.get(id);if(!v)throw new Error('version not found');this.versions.set(id,{...v,immutableUntil:until});
+  }
+
+  async listDocumentTypes(orgUnitId:string|null):Promise<DocumentTypeRecord[]>{
+    return [...this.documentTypes.values()].filter(x=>x.isActive&&(x.orgUnitId===null||x.orgUnitId===orgUnitId)).sort((a,b)=>a.name.localeCompare(b.name));
+  }
+  async saveDocumentType(t:DocumentTypeRecord):Promise<void>{
+    const existing=[...this.documentTypes.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.code===t.code);
+    this.documentTypes.set(existing?.id??t.id,{...t,id:existing?.id??t.id});
+  }
+  async listDocumentMetadataDefinitions(typeId:string):Promise<DocumentMetadataDefinitionRecord[]>{
+    return [...this.documentMetadataDefinitions.values()].filter(x=>x.documentTypeId===typeId).sort((a,b)=>a.sortOrder-b.sortOrder);
+  }
+  async saveDocumentMetadataDefinition(d:DocumentMetadataDefinitionRecord):Promise<void>{
+    const existing=[...this.documentMetadataDefinitions.values()].find(x=>x.documentTypeId===d.documentTypeId&&x.fieldKey===d.fieldKey);
+    this.documentMetadataDefinitions.set(existing?.id??d.id,{...d,id:existing?.id??d.id});
+  }
+  async listDocumentTags(orgUnitId:string|null):Promise<DocumentTagRecord[]>{
+    return [...this.documentTags.values()].filter(x=>x.orgUnitId===null||x.orgUnitId===orgUnitId).sort((a,b)=>a.normalizedName.localeCompare(b.normalizedName));
+  }
+  async saveDocumentTag(t:DocumentTagRecord):Promise<void>{
+    const existing=[...this.documentTags.values()].find(x=>x.orgUnitId===t.orgUnitId&&x.normalizedName===t.normalizedName);
+    this.documentTags.set(existing?.id??t.id,{...t,id:existing?.id??t.id});
+  }
+  async setFileDocumentDetails(fileId:string,typeId:string|null,number:string|null,status:string,validUntil:number|null,metadata:Record<string,unknown>):Promise<void>{
+    if(!this.files.has(fileId))throw new Error('file not found');
+    this.fileDocumentDetails.set(fileId,{documentTypeId:typeId,documentNumber:number,documentStatus:status,validUntil,archivedAt:null,metadata:{...metadata}});
+  }
+  async listFileDocumentDetails(fileId:string){
+    return this.fileDocumentDetails.get(fileId);
+  }
+  async insertDocumentReview(review:DocumentReviewRecord,steps:DocumentReviewStepRecord[]):Promise<void>{
+    if([...this.documentReviews.values()].some(x=>x.fileId===review.fileId&&x.status==='pending'))throw Object.assign(new Error('review already pending'),{code:'23505'});
+    this.documentReviews.set(review.id,review);for(const s of steps)this.documentReviewSteps.set(s.id,s);
+  }
+  async getDocumentReview(id:string):Promise<DocumentReviewRecord|undefined>{return this.documentReviews.get(id);}
+  async listDocumentReviews(fileId:string,reviewerId:string|null){
+    return [...this.documentReviews.values()].filter(r=>r.fileId===fileId&&(!reviewerId||[...this.documentReviewSteps.values()].some(s=>s.reviewId===r.id&&s.reviewerId===reviewerId)))
+      .sort((a,b)=>a.submittedAt-b.submittedAt).map(review=>({review,steps:[...this.documentReviewSteps.values()].filter(s=>s.reviewId===review.id).sort((a,b)=>a.stepNo-b.stepNo),
+        events:this.documentWorkflowEvents.filter(e=>e.reviewId===review.id).sort((a,b)=>a.occurredAt-b.occurredAt)}));
+  }
+  async decideDocumentReviewStep(reviewId:string,reviewerId:string,decision:'approved'|'rejected',comment:string|null,at:number):Promise<boolean>{
+    const review=this.documentReviews.get(reviewId);if(!review||review.status!=='pending')return false;
+    const current=[...this.documentReviewSteps.values()].find(s=>s.reviewId===reviewId&&s.reviewerId===reviewerId&&s.stepNo===review.currentStep&&s.decision==='pending');
+    if(!current)return false;
+    this.documentReviewSteps.set(current.id,{...current,decision,comment,decidedAt:at});
+    if(decision==='rejected'){
+      this.documentReviews.set(reviewId,{...review,status:'rejected',completedAt:at});
+      const detail=this.fileDocumentDetails.get(review.fileId);if(detail)this.fileDocumentDetails.set(review.fileId,{...detail,documentStatus:'rejected'});
+      for(const s of this.documentReviewSteps.values())if(s.reviewId===reviewId&&s.decision==='pending')this.documentReviewSteps.set(s.id,{...s,decision:'skipped'});
+    }else{
+      const pending=[...this.documentReviewSteps.values()].some(s=>s.reviewId===reviewId&&s.stepNo===review.currentStep&&s.decision==='pending');
+      if(!pending){
+        const next=[...this.documentReviewSteps.values()].filter(s=>s.reviewId===reviewId&&s.stepNo>review.currentStep).reduce<number|null>((n,s)=>n===null||s.stepNo<n?s.stepNo:n,null);
+        if(next===null){
+          this.documentReviews.set(reviewId,{...review,status:'approved',completedAt:at});
+          const detail=this.fileDocumentDetails.get(review.fileId);if(detail)this.fileDocumentDetails.set(review.fileId,{...detail,documentStatus:'approved'});
+        }else this.documentReviews.set(reviewId,{...review,currentStep:next});
+      }
+    }
+    return true;
+  }
+  async appendDocumentWorkflowEvent(e:DocumentWorkflowEventRecord):Promise<void>{this.documentWorkflowEvents.push(e);}
+  async listDocumentExpiry(before:number,after:number,limit:number){
+    const out:{fileId:string;name:string;ownerId:string;validUntil:number}[]=[];
+    for(const [fileId,d] of this.fileDocumentDetails){const f=this.files.get(fileId);if(f?.status==='active'&&d.validUntil!==null&&d.validUntil>=before&&d.validUntil<=after&&d.documentStatus!=='archived'&&d.documentStatus!=='expired')out.push({fileId,name:f.name,ownerId:f.ownerId,validUntil:d.validUntil});}
+    return out.sort((a,b)=>a.validUntil-b.validUntil).slice(0,limit);
   }
 
 }
