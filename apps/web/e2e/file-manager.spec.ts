@@ -160,6 +160,7 @@ test('user can remove eligible historical versions while retaining the current v
 
 
 test('real @real: PostgreSQL, filesystem storage and background scanner work through the browser', async ({ page }) => {
+  test.setTimeout(90_000);
   test.skip(process.env.REAL_E2E !== 'true', 'Runs only in the real-stack CI job.');
   await page.goto('/');
   await page.getByLabel('ایمیل سازمانی').fill('e2e-admin@example.test');
