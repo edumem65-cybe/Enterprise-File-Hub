@@ -83,12 +83,13 @@ services:
         max-file: "3"
 
   tika:
-    image: ${FILEHUB_TIKA_IMAGE:-apache/tika:3.2.3.0-full}
+    image: ${FILEHUB_TIKA_IMAGE:-filehub-tika:3.2.3.0-full}
+    build:
+      context: ../..
+      dockerfile: Dockerfile.tika
     command: ['-c', '/etc/tika-config.xml']
     restart: unless-stopped
     init: true
-    volumes:
-      - ../../infra/tika-config.xml:/etc/tika-config.xml:ro
     expose:
       - "9998"
     networks:
