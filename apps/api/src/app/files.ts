@@ -205,20 +205,17 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   if (source === undefined || source.file.status !== 'active' || source.file.currentVersionId === null) return fail('not_found');
   const version = await deps.repo.getVersion(source.file.currentVersionId);
   if (version === undefined || version.scanState !== 'clean') return fail('not_available');
-  let owner = actor;
-  let targetAdmin = false;
-  if (targetFolderId !== null) {
-    const target = await folderAccess(deps, actor, targetFolderId, 'UPLOAD');
-    if (target === undefined) return fail('not_found');
-    owner = target.owner;
-    targetAdmin = target.admin;
-  }
-  const siblings = targetFolderId === null ? [] : await deps.repo.listFiles(targetFolderId);
+  const destinationId = targetFolderId ?? source.file.folderId;
+  const target = await folderAccess(deps, actor, destinationId, 'UPLOAD');
+  if (target === undefined) return fail('not_found');
+  const owner = target.owner;
+  const targetAdmin = target.admin;
+  const siblings = await deps.repo.listFiles(destinationId);
   const base = source.file.name.replace(/(\.[^.]+)?$/, ' - کپی$1');
   let name = sanitizeFileName(base);
   if (name === null) return fail('invalid_name');
   let suffix = 2;
-  while ((targetFolderId === null ? [] : await deps.repo.listFiles(targetFolderId)).some((item) => sameName(item.name, name))) {
+  while ((await deps.repo.listFiles(destinationId)).some((item) => sameName(item.name, name))) {
     const ext = base.match(/\.[^.]+$/)?.[0] ?? '';
     name = sanitizeFileName(base.replace(/(\.[^.]+)?$/, ` - ${suffix++}$1`)) ?? base;
     if (suffix > 100) return fail('name_taken');
@@ -232,7 +229,7 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
   try {
     await deps.storage.copy('blobs', version.blobKey, blobKey);
     await deps.repo.transaction(async () => {
-      await deps.repo.insertFile({ id: newFileId, folderId: targetFolderId ?? source.file.folderId, ownerId: owner.id, name, status: 'active', currentVersionId: newVersionId });
+      await deps.repo.insertFile({ id: newFileId, folderId: destinationId, ownerId: owner.id, name, status: 'active', currentVersionId: newVersionId });
       await deps.repo.insertVersion({ ...version, id: newVersionId, fileId: newFileId, versionNo: 1, blobKey, createdBy: actorId, createdAt: deps.now(), immutableUntil: null });
       await deps.repo.commitReservation(owner.id, version.sizeBytes, 1);
     });
@@ -242,8 +239,8 @@ export async function copyFile(deps: Deps, actorId: string, fileId: string, targ
     throw error;
   }
   await auditAdmin(deps, actor, source.admin, 'file', fileId);
-  if (targetAdmin && targetFolderId !== null) await auditAdmin(deps, actor, true, 'folder', targetFolderId);
-  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.copy', resourceType: 'file', resourceId: newFileId, outcome: 'success', metadata: { sourceFileId: fileId, targetFolderId } });
+  if (targetAdmin) await auditAdmin(deps, actor, true, 'folder', destinationId);
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'file.copy', resourceType: 'file', resourceId: newFileId, outcome: 'success', metadata: { sourceFileId: fileId, targetFolderId: destinationId } });
   return { ok: true, value: { fileId: newFileId } };
 }
 
