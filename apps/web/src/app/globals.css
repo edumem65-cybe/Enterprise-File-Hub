@@ -226,3 +226,17 @@ button:active:not(:disabled) { transform: translateY(1px); }
 :root[data-theme="dark"] .status.rejected, :root[data-theme="dark"] .status.failed { background:#4a2935; color:#ffd0d7; }
 :root[data-theme="dark"] .progress { background:#34445d; }
 :root[data-theme="dark"] .progress span { background:#82a6ff; }
+
+.version-diff {
+  margin-top: 12px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: 12px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
