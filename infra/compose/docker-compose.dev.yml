@@ -33,10 +33,11 @@ services:
       retries: 5
 
   tika:
-    image: apache/tika:3.2.3.0-full
+    image: filehub-tika:3.2.3.0-full
+    build:
+      context: ../..
+      dockerfile: Dockerfile.tika
     command: ['-c', '/etc/tika-config.xml']
-    volumes:
-      - ../tika-config.xml:/etc/tika-config.xml:ro
     expose:
       - '9998'
     restart: unless-stopped
