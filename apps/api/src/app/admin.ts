@@ -213,7 +213,7 @@ export async function createOrganizationGroup(deps: Deps, actorId: string, name:
   const uniqueIds = [...new Set(memberIds)];
   for (const id of uniqueIds) {
     const member = await deps.repo.getUser(id);
-    if (member === undefined || !canManageUser(actor, member, 'edit')) return fail('invalid_member');
+    if (member === undefined || !canManageUser(actor, member, 'edit') || (member.orgUnitId ?? member.orgUnit) !== (actor.orgUnitId ?? actor.orgUnit)) return fail('invalid_member');
   }
   const group: GroupRecord = { id: deps.newId(), name: clean, orgUnit: actor.orgUnit, ...(actor.orgUnitId ? { orgUnitId: actor.orgUnitId } : {}) };
   await deps.repo.insertGroup(group);
