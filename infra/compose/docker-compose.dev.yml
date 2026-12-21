@@ -60,17 +60,6 @@ services:
       PDF_DISABLE_ROUTES: 'true'
       PDF_DENY_PRIVATE_IPS: 'true'
       PDF_DENY_PUBLIC_IPS: 'true'
-      CHROMIUM_DENY_PRIVATE_IPS: 'true'
-      CHROMIUM_DENY_PUBLIC_IPS: 'true'
-      CHROMIUM_DISABLE_ROUTES: 'true'
-      API_DOWNLOAD_FROM_DENY_PRIVATE_IPS: 'true'
-      API_DOWNLOAD_FROM_DENY_PUBLIC_IPS: 'true'
-      API_DISABLE_DOWNLOAD_FROM: 'true'
-      WEBHOOK_DENY_PRIVATE_IPS: 'true'
-      WEBHOOK_DENY_PUBLIC_IPS: 'true'
-      WEBHOOK_DISABLE: 'true'
-      PDF_DENY_PRIVATE_IPS: 'true'
-      PDF_DENY_PUBLIC_IPS: 'true'
     ports:
       - '127.0.0.1:3001:3000'
     networks: [office-renderer]
