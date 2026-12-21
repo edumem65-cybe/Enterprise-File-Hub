@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reassignUserManager, revokeManagedUserSessions } from './admin.ts';
+import { reassignUserManager, revokeManagedUserSessions, listManagedUserSessions, revokeManagedUserSession } from './admin.ts';
 import { setup } from './test-world.ts';
 
 test('user hierarchy administration', async (t) => {
@@ -47,4 +47,16 @@ test('creates scoped organization groups and prevents out-of-scope members', asy
   const update = await updateOrganizationGroupMembers(w.deps, w.admin, created.value.groupId, [w.userA2]);
   assert.deepEqual(update, { ok: true, value: null });
   assert.deepEqual(await w.repo.listGroupMemberIds(created.value.groupId), [w.userA2]);
+});
+
+test('managers can inspect and revoke only sessions belonging to users in their scope', async () => {
+  const w = await setup();
+  await w.repo.createSession({ id: 'session-a', userId: w.userA1, tokenHash: 'hash-a', csrfSecret: 'secret-a', createdAt: 10, lastSeenAt: 20, expiresAt: 30, revokedAt: null });
+  await w.repo.createSession({ id: 'session-b', userId: w.userB1, tokenHash: 'hash-b', csrfSecret: 'secret-b', createdAt: 10, lastSeenAt: 20, expiresAt: 30, revokedAt: null });
+  const listed = await listManagedUserSessions(w.deps, w.regionA, w.userA1);
+  assert.ok(listed.ok);
+  if (listed.ok) assert.deepEqual(listed.value.map(x => x.id), ['session-a']);
+  assert.deepEqual(await revokeManagedUserSession(w.deps, w.regionA, w.userA1, 'session-b'), { ok: false, code: 'not_found' });
+  assert.deepEqual(await revokeManagedUserSession(w.deps, w.regionA, w.userA1, 'session-a'), { ok: true, value: null });
+  assert.equal((await w.repo.getSession('session-a'))?.revokedAt, w.clock.now);
 });
