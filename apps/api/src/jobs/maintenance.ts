@@ -56,7 +56,7 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
         const response = await fetch(new URL('/tika', endpoint), {
           method: 'PUT',
           headers: { 'Content-Type': job.detectedMime ?? 'application/octet-stream', Accept: 'text/plain' },
-          body: bytes,
+          body: new Blob([new Uint8Array(bytes)]),
           signal: AbortSignal.timeout(120_000),
           redirect: 'error',
         });
@@ -78,6 +78,36 @@ export function startJobs(app: App, scanner: Scanner): () => Promise<void> {
   every('uploads', 60_000, async () => {
     for (const s of await deps.repo.listExpiredUploads(deps.now(), 100)) await expireUpload(deps, s);
     for (const s of await deps.repo.listCompleteUploads(20)) await finalizeCompleted(app, s.id); // uploads whose finalize was interrupted
+  });
+
+  every('document-expiry-reminders', 3_600_000, async () => {
+    const { mailApiUrl, mailApiKey, mailFrom, publicAppUrl } = app.config;
+    if (!mailApiUrl || !mailApiKey || !mailFrom || !publicAppUrl) return; // keep durable reminders queued until email is configured
+    const now = deps.now();
+    await deps.repo.enqueueDocumentExpiryReminders(now);
+    const reminders = await deps.repo.claimDocumentExpiryReminders(25, now, 60_000);
+    await Promise.all(reminders.map(async (item) => {
+      const expiry = new Date(item.validUntil).toISOString().slice(0, 10);
+      const link = new URL('/', publicAppUrl).toString();
+      const subject = `Document expiry reminder: ${item.fileName}`;
+      const text = `The document "${item.fileName}" expires on ${expiry} (in about ${item.leadDays} days). Open your organization document workspace: ${link}`;
+      const safeName = item.fileName.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch);
+      try {
+        const response = await fetch(mailApiUrl, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${mailApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `document-expiry-${item.fileId}-${item.validUntil}-${item.leadDays}` },
+          signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify({ from: mailFrom, to: [item.email], subject, text,
+            html: `<p>The document <strong>${safeName}</strong> expires on ${expiry} (in about ${item.leadDays} days).</p><p><a href="${link}">Open document workspace</a></p>` }),
+        });
+        if (!response.ok) throw new Error(`mail provider returned HTTP ${response.status}`);
+        await deps.repo.completeDocumentExpiryReminder(item.id, true, null, deps.now());
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'email delivery failed';
+        await deps.repo.completeDocumentExpiryReminder(item.id, false, message.slice(0, 1000), deps.now());
+        app.log(`document expiry reminder ${item.id} failed: ${message}`);
+      }
+    }));
   });
 
   every('trash', 3_600_000, async () => {
