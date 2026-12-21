@@ -11,7 +11,8 @@ type Definition = { id: string; fieldKey: string; label: string; valueType: stri
 type Review = { fileName?: string; review: { id: string; fileId?: string; status: string; versionId: string; currentStep: number; submittedAt: number }; steps: { id: string; stepNo: number; reviewerId: string; decision: string; comment: string | null }[]; events: { action: string; comment: string | null; occurredAt: number }[] };
 type Details = { documentTypeId: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; metadata: Record<string, unknown> };
 type SearchResult = { file: { id: string; name: string }; documentTypeName: string | null; documentNumber: string | null; documentStatus: string; validUntil: number | null; snippet: string; tagNames: string[] };
-type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };\ntype AISuggestion = { suggestedTypeId: string; confidence: number; explanation: string; model: string };
+type SavedSearch = { id: string; name: string; querySpec: Record<string, unknown>; isShared: boolean };
+type AISuggestion = { suggestedTypeId: string; confidence: number; explanation: string; model: string };
 
 export function DocumentManagementPanel({ files, canManage, actorId }: { files: FileChoice[]; canManage: boolean; actorId: string }) {
   const [types, setTypes] = useState<DocType[]>([]);
