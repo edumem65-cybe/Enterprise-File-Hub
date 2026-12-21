@@ -281,6 +281,7 @@ export interface DocumentSearchResult { file: FileListItem; documentTypeName: st
 export interface SavedSearchRecord { id: string; ownerId: string; orgUnitId: string | null; name: string; querySpec: Record<string, unknown>; isShared: boolean; createdAt: number; updatedAt: number; }
 export interface DocumentExtractionJobRecord { id: string; fileId: string; versionId: string; blobKey: string; detectedMime: string | null; attempts: number; }
 export interface DocumentExpiryReminderRecord { id: string; email: string; fileName: string; fileId: string; validUntil: number; leadDays: number; attempts: number; }
+export interface DocumentAISuggestionRecord { fileId: string; versionId: string; suggestedTypeId: string; confidence: number; explanation: string; model: string; createdAt: number; }
 export interface DocumentReportRecord {
   generatedAt: number; from: number; to: number;
   totals: { activeDocuments: number; activeUsers: number; storageBytes: string; quotaBytes: string; quotaUsagePercent: number | null; uploads: number; downloads: number; shares: number; auditEvents: number; quarantinedVersions: number; reviewBacklog: number; expiringDocuments: number };
@@ -383,6 +384,8 @@ export interface Repo {
   completeDocumentExpiryReminder(id: string, success: boolean, error: string | null, now: number): Promise<void>;
   getDocumentReport(ownerIds: string[] | null, filters: { from: number; to: number; orgUnitId?: string }, now: number): Promise<DocumentReportRecord>;
   expireDocuments(now: number): Promise<number>;
+  saveDocumentAISuggestion(suggestion: DocumentAISuggestionRecord): Promise<void>;
+  getDocumentAISuggestion(fileId: string): Promise<DocumentAISuggestionRecord | undefined>;
 
   // folders
   insertFolder(f: { id: string; parentId: string | null; ownerId: string; name: string }): Promise<void>;
