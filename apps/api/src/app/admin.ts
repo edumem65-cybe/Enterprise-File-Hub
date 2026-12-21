@@ -237,3 +237,24 @@ export async function updateOrganizationGroupMembers(deps: Deps, actorId: string
   await deps.repo.audit({ at: deps.now(), actorId, action: 'group.members.update', resourceType: 'group', resourceId: groupId, outcome: 'success', metadata: { before: before.length, after: uniqueIds.length } });
   return { ok: true, value: null };
 }
+
+
+export async function listManagedUserSessions(deps: Deps, actorId: string, targetId: string): Promise<Result<import('./ports.ts').SessionRecord[]>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  return { ok: true, value: await deps.repo.listSessions(targetId) };
+}
+
+export async function revokeManagedUserSession(deps: Deps, actorId: string, targetId: string, sessionId: string): Promise<Result<null>> {
+  const actor = await activeActor(deps, actorId);
+  const target = await deps.repo.getUser(targetId);
+  if (actor === undefined) return fail('unauthorized');
+  if (target === undefined || target.id === actor.id || !canManageUser(actor, target, 'edit')) return fail('not_found');
+  const session = await deps.repo.getSession(sessionId);
+  if (session === undefined || session.userId !== targetId) return fail('not_found');
+  if (session.revokedAt === null) await deps.repo.revokeSession(sessionId, deps.now());
+  await deps.repo.audit({ at: deps.now(), actorId, action: 'user.session.revoke', resourceType: 'session', resourceId: sessionId, outcome: 'success', metadata: { userId: targetId } });
+  return { ok: true, value: null };
+}
