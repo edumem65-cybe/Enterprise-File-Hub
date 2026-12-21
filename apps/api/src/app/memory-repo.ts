@@ -601,9 +601,9 @@ export class MemoryRepo implements Repo {
   async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
     return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||(x.isShared&&x.orgUnitId===orgUnitId)).sort((a,b)=>b.updatedAt-a.updatedAt);
   }
-  async listDocumentExpiry(before:number,after:number,limit:number){
+  async listDocumentExpiry(ownerIds:string[]|null,before:number,after:number,limit:number){
     const out:{fileId:string;name:string;ownerId:string;validUntil:number}[]=[];
-    for(const [fileId,d] of this.fileDocumentDetails){const f=this.files.get(fileId);if(f?.status==='active'&&d.validUntil!==null&&d.validUntil>=before&&d.validUntil<=after&&d.documentStatus!=='archived'&&d.documentStatus!=='expired')out.push({fileId,name:f.name,ownerId:f.ownerId,validUntil:d.validUntil});}
+    for(const [fileId,d] of this.fileDocumentDetails){const f=this.files.get(fileId);if(f?.status==='active'&&(ownerIds===null||ownerIds.includes(f.ownerId))&&d.validUntil!==null&&d.validUntil>=before&&d.validUntil<=after&&d.documentStatus!=='archived'&&d.documentStatus!=='expired')out.push({fileId,name:f.name,ownerId:f.ownerId,validUntil:d.validUntil});}
     return out.sort((a,b)=>a.validUntil-b.validUntil).slice(0,limit);
   }
 
