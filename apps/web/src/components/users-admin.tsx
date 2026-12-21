@@ -141,6 +141,26 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 
       {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : 'success'}`} style={{ margin: 16 }}>{t(notice.text)}</div>}
 
+      <section style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
+        <h4 style={{ margin: '0 0 12px', fontSize: 13 }}>{t("نمودار سلسله‌مراتب سازمانی")}</h4>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
+          {users.filter((u) => u.role !== 'user' && (isSuper || u.id === actor.id)).map((manager) => (
+            <div key={manager.id} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 12, background: 'var(--surface)' }}>
+              <div style={{ fontWeight: 700 }}>{manager.firstName} {manager.lastName}</div>
+              <div className="muted">{t(roleNames[manager.role] ?? manager.role)} · {manager.orgUnit ?? '—'}</div>
+              <div style={{ borderInlineStart: '2px solid var(--line)', margin: '10px 0 0 8px', paddingInlineStart: 12 }}>
+                {users.filter((u) => u.managedBy === manager.id).map((child) => (
+                  <div key={child.id} style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
+                    <div>{child.firstName} {child.lastName}</div><div className="muted">{t(roleNames[child.role] ?? child.role)} · {child.email}</div>
+                  </div>
+                ))}
+                {!users.some((u) => u.managedBy === manager.id) && <div className="muted">{t("زیرمجموعه‌ای ثبت نشده است.")}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="table-wrap">
         <table>
           <thead><tr><th>{t("کاربر")}</th><th>{t("نقش")}</th><th>{t("مدیر مستقیم")}</th><th>{t("واحد")}</th><th>{t("مصرف و سهمیه")}</th><th>{t("فایل‌ها")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead>
