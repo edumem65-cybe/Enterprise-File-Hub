@@ -107,3 +107,19 @@ test('AI classification remains advisory and is hidden after a newer version', a
   await repo.updateFile(makeFile('file-a','owner','version-b'));
   assert.equal(await repo.getDocumentAISuggestion('file-a'),undefined);
 });
+
+
+test('text extraction jobs index only the current version and search respects owner scope', async () => {
+  const repo=new MemoryRepo();await repo.insertUser(makeUser('owner','org-a'));await repo.insertUser(makeUser('other','org-b'));
+  await repo.insertFile(makeFile('file-a','owner','version-a'));await repo.insertVersion(makeVersion('version-a','file-a','owner'));
+  await repo.insertFile(makeFile('file-b','other','version-b'));await repo.insertVersion(makeVersion('version-b','file-b','other'));
+  const jobs=await repo.claimDocumentExtractionJobs(10,1_700_000_000_000,60_000);
+  assert.equal(jobs.length,2);
+  const ownerJob=jobs.find(x=>x.fileId==='file-a')!;
+  await repo.completeDocumentExtractionJob(ownerJob.id,'Confidential contract renewal terms','ready',null,1_700_000_000_100);
+  const results=await repo.searchDocuments(['owner'],'contract',{},20);
+  assert.equal(results.length,1);assert.equal(results[0]?.file.id,'file-a');assert.match(results[0]?.snippet??'','contract');
+  assert.equal((await repo.searchDocuments(['other'],'contract',{},20)).length,0);
+  await repo.updateFile(makeFile('file-a','owner','version-new'));
+  assert.equal((await repo.searchDocuments(['owner'],'contract',{},20)).length,0);
+});
