@@ -527,7 +527,7 @@ export class MemoryRepo implements Repo {
       if(filters.from!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)<filters.from))continue;
       if(filters.to!==undefined&&f.currentVersionId&&((this.versions.get(f.currentVersionId)?.createdAt??0)>filters.to))continue;
       const ids=this.fileTagIds.get(f.id)??new Set<string>();if(filters.tagId&&!ids.has(filters.tagId))continue;
-      const idx=this.documentSearchText.get(f.id);const indexed=idx?.versionId===f.currentVersionId&&idx.status==='ready';const hay=(f.name+' '+JSON.stringify(details.metadata)+' '+(indexed?idx.text:'')).toLocaleLowerCase();
+      const idx=this.documentSearchText.get(f.id);const indexed=!!idx&&idx.versionId===f.currentVersionId&&idx.status==='ready';const hay=(f.name+' '+JSON.stringify(details.metadata)+' '+(indexed?idx.text:'')).toLocaleLowerCase();
       if(q&&!hay.includes(q))continue;
       const v=f.currentVersionId?this.versions.get(f.currentVersionId):undefined;
       const tagNames=[...ids].map(id=>this.documentTags.get(id)?.name).filter((x):x is string=>Boolean(x));
