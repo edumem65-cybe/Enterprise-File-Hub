@@ -1,7 +1,7 @@
 import { evaluateReservation } from '../policy/quota.ts';
 import type { Usage } from '../policy/quota.ts';
 import type { ContentPermission } from '../policy/types.ts';
-import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord } from './ports.ts';
+import type { AlertEvent, AuditEvent, FileRecord, FolderRecord, Repo, ScanJob, UploadSessionRecord, UserRecord, VersionRecord, SessionRecord, OrgUnitRecord, QuotaProfileRecord, FolderFull, FileListItem, TrashItem, ShareRecord, AuditRow, QuarantineItem, MetricsSnapshot, FileGovernance, RetentionPolicyRecord, GroupRecord, PublicShareLinkRecord, AccessRequestRecord, CustomRoleRecord, PasswordResetRecord, DocumentTypeRecord, DocumentMetadataDefinitionRecord, DocumentTagRecord, DocumentReviewRecord, DocumentReviewStepRecord, DocumentWorkflowEventRecord, DocumentCommentRecord, DocumentSearchResult, SavedSearchRecord, DocumentExtractionJobRecord } from './ports.ts';
 import type { UserScope } from '../policy/access-policy.ts';
 
 // In-memory Repo for tests and local experiments. Mirrors the semantics the PostgreSQL adapter must provide.
@@ -43,7 +43,7 @@ export class MemoryRepo implements Repo {
   documentComments = new Map<string, DocumentCommentRecord>();
   fileTagIds = new Map<string, Set<string>>();
   savedSearches = new Map<string, SavedSearchRecord>();
-  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();
+  documentSearchText = new Map<string, { versionId: string; text: string; status: 'ready'|'pending'|'failed' }>();\n  documentExtractionJobs = new Map<string,{fileId:string;versionId:string;attempts:number;availableAt:number;lockedUntil:number|null;status:'queued'|'processing'|'completed'|'failed'}>();
   queue = new Map<string, { job: ScanJob; availableAt: number; leaseUntil: number; done: boolean }>();
   private queueSequence = 0;
   constructor(){this.retentionPolicies.set('standard',{id:'standard',name:'standard',trashDays:30,oldVersionDays:90,minVersionsKept:1,permanentDeleteAdminOnly:false,isDefault:true});}
@@ -515,6 +515,29 @@ export class MemoryRepo implements Repo {
   async saveSearch(s:SavedSearchRecord):Promise<void>{
     const existing=[...this.savedSearches.values()].find(x=>x.ownerId===s.ownerId&&x.name===s.name);
     this.savedSearches.set(existing?.id??s.id,{...s,id:existing?.id??s.id});
+  }
+  async claimDocumentExtractionJobs(limit:number,now:number,leaseMs:number):Promise<DocumentExtractionJobRecord[]>{
+    for(const v of this.versions.values()){
+      const f=this.files.get(v.fileId);if(v.scanState!=='clean'||f?.status!=='active')continue;
+      if(![...this.documentExtractionJobs.values()].some(j=>j.versionId===v.id)){
+        const id=String(++this.queueSequence);this.documentExtractionJobs.set(id,{fileId:f.id,versionId:v.id,attempts:0,availableAt:now,lockedUntil:null,status:'queued'});
+      }
+    }
+    const out:DocumentExtractionJobRecord[]=[];
+    for(const [id,j] of this.documentExtractionJobs){
+      if(out.length>=limit)break;
+      if(!['queued','processing'].includes(j.status)||j.availableAt>now||(j.lockedUntil!==null&&j.lockedUntil>now))continue;
+      const v=this.versions.get(j.versionId);if(!v)continue;
+      this.documentExtractionJobs.set(id,{...j,status:'processing',attempts:j.attempts+1,lockedUntil:now+leaseMs});
+      out.push({id,fileId:j.fileId,versionId:j.versionId,blobKey:v.blobKey,detectedMime:v.detectedMime??null,attempts:j.attempts+1});
+    }
+    return out;
+  }
+  async completeDocumentExtractionJob(id:string,text:string,status:'ready'|'unsupported'|'failed',error:string|null,now:number):Promise<void>{
+    const j=this.documentExtractionJobs.get(id);if(!j)return;
+    const retry=status==='failed'&&j.attempts<3;
+    this.documentExtractionJobs.set(id,{...j,status:retry?'queued':status==='failed'?'failed':'completed',lockedUntil:null,availableAt:retry?now+Math.min(300000,30000*2**Math.max(0,j.attempts-1)):j.availableAt});
+    this.documentSearchText.set(j.fileId,{versionId:j.versionId,text:status==='ready'?text.slice(0,10_000_000):'',status:status==='ready'?'ready':status==='failed'?'failed':'pending'});
   }
   async listSavedSearches(ownerId:string,orgUnitId:string|null):Promise<SavedSearchRecord[]>{
     return [...this.savedSearches.values()].filter(x=>x.ownerId===ownerId||(x.isShared&&x.orgUnitId===orgUnitId)).sort((a,b)=>b.updatedAt-a.updatedAt);
