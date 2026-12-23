@@ -21,7 +21,7 @@ export function PasswordInput(props: InputHTMLAttributes<HTMLInputElement>) {
       />
       <button
         type="button"
-        className="peek-toggle"
+        className="reveal-toggle"
         aria-label="نگه دارید تا گذرواژه نمایش داده شود"
         tabIndex={-1}
         onMouseDown={show}
