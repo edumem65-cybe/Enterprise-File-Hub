@@ -1,4 +1,4 @@
-import { chainHash, GENESIS_HASH, type ChainableAudit } from '../audit/chain.ts';
+import { chainHash, GENESIS_HASH, type ChainableAudit, type StoredAudit } from '../audit/chain.ts';
 import type { AuditEvent } from '../app/ports.ts';
 import { PostgresRepo, type SqlPool, type SqlRunner } from './postgres-repo.ts';
 
@@ -46,5 +46,26 @@ export class ChainedPostgresRepo extends PostgresRepo {
         [e.at, event.actorId, event.action, event.resourceType, event.resourceId, event.outcome, JSON.stringify(event.metadata), prev, chainHash(prev, event)],
       );
     });
+  }
+
+  // Every audit row, oldest first, in the shape the verifier expects. Legacy rows (no hash) are included;
+  // the verifier decides how to treat them.
+  async readAuditChain(): Promise<StoredAudit[]> {
+    const r = await this.runner().query(
+      `SELECT id, occurred_at, actor_id, action, resource_type, resource_id, outcome, metadata, prev_hash, row_hash
+         FROM audit_events ORDER BY id ASC`,
+    );
+    return r.rows.map((x) => ({
+      id: String(x.id),
+      at: (x.occurred_at as Date).getTime(),
+      actorId: (x.actor_id as string | null) ?? null,
+      action: String(x.action),
+      resourceType: (x.resource_type as string | null) ?? null,
+      resourceId: (x.resource_id as string | null) ?? null,
+      outcome: String(x.outcome),
+      metadata: (x.metadata as Record<string, unknown> | null) ?? null,
+      prevHash: (x.prev_hash as string | null) ?? null,
+      rowHash: (x.row_hash as string | null) ?? null,
+    }));
   }
 }
