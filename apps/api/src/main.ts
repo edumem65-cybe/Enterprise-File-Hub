@@ -5,7 +5,7 @@ import { hashPassword } from './auth/password.ts';
 import { temporaryPassword } from './app/admin.ts';
 import { loadSettings } from './config.ts';
 import { migrate } from './db/migrate.ts';
-import { PostgresRepo } from './db/postgres-repo.ts';
+import { ChainedPostgresRepo } from './db/chained-postgres-repo.ts';
 import type { SqlPool } from './db/postgres-repo.ts';
 import type { App } from './http/context.ts';
 import { buildRouter, createHttpServer } from './http/server.ts';
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     const pg = (await import(pgName)) as { Pool: new (cfg: object) => SqlPool & { end(): Promise<void> } };
     pool = new pg.Pool({ connectionString: settings.databaseUrl, max: 20 });
     await migrate(pool, settings.migrationsDir, log);
-    repo = new PostgresRepo(pool);
+    repo = new ChainedPostgresRepo(pool); // audit rows are linked into a tamper-evident hash chain
     const refresh = async () => {
       const rows = (await pool?.query('SELECT extension FROM blocked_extensions'))?.rows ?? [];
       blocked.clear();
