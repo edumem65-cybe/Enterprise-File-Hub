@@ -1,0 +1,49 @@
+import { chainHash, GENESIS_HASH, type ChainableAudit } from '../audit/chain.ts';
+import type { AuditEvent } from '../app/ports.ts';
+import { PostgresRepo, type SqlPool, type SqlRunner } from './postgres-repo.ts';
+
+// Advisory lock key for the audit chain (any constant unique within this application).
+const AUDIT_CHAIN_LOCK = 727275;
+
+// PostgreSQL repository whose audit writes are linked into a hash chain (see audit/chain.ts).
+// Each new row stores the hash of the last hashed row (prev_hash) and its own hash (row_hash). Writes are serialized
+// by an advisory lock that is held until the surrounding transaction ends, so two writers can never link to the same
+// predecessor. Rows written before migration 0014 have no hash and are reported by the verifier instead of being changed.
+export class ChainedPostgresRepo extends PostgresRepo {
+  private readonly pool: SqlPool;
+
+  constructor(pool: SqlPool) {
+    super(pool);
+    this.pool = pool;
+  }
+
+  // The connection of the current transaction, or the pool when no transaction is open.
+  // PostgresRepo keeps this accessor private; it is read here so the chain write joins the same transaction.
+  private runner(): SqlRunner {
+    const accessor = this as unknown as { db(): SqlRunner };
+    return accessor.db?.call(this) ?? this.pool;
+  }
+
+  override async audit(e: AuditEvent): Promise<void> {
+    await this.transaction(async () => {
+      const db = this.runner();
+      await db.query('SELECT pg_advisory_xact_lock($1)', [AUDIT_CHAIN_LOCK]);
+      const last = await db.query('SELECT row_hash FROM audit_events WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1');
+      const prev = (last.rows[0]?.row_hash as string | undefined) ?? GENESIS_HASH;
+      const event: ChainableAudit = {
+        at: e.at,
+        actorId: e.actorId ?? null,
+        action: e.action,
+        resourceType: e.resourceType ?? null,
+        resourceId: e.resourceId ?? null,
+        outcome: e.outcome,
+        metadata: e.metadata ?? null,
+      };
+      await db.query(
+        `INSERT INTO audit_events (occurred_at, actor_id, action, resource_type, resource_id, outcome, metadata, prev_hash, row_hash)
+         VALUES (to_timestamp($1::bigint / 1000.0), $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+        [e.at, event.actorId, event.action, event.resourceType, event.resourceId, event.outcome, JSON.stringify(event.metadata), prev, chainHash(prev, event)],
+      );
+    });
+  }
+}
