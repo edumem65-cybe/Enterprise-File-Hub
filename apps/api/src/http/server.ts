@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { App, Ctx } from './context.ts';
 import { registerDownload } from './download.ts';
 import { registerHealth, registerRoutes } from './routes.ts';
+import { registerSessionRoutes } from './session-routes.ts';
 import { Router } from './router.ts';
 import { authenticate, csrfOk } from './session.ts';
 import { serveStatic } from './static.ts';
 import { registerTus } from './tus.ts';
-import { HttpError, sendError } from './util.ts';
+import { clientIp, HttpError, RateLimiter, sendError } from './util.ts';
 
 export type Role = 'all' | 'api' | 'file';
 
@@ -16,7 +17,10 @@ export type Role = 'all' | 'api' | 'file';
 export function buildRouter(role: Role = 'all'): Router {
   const router = new Router();
   registerHealth(router);
-  if (role !== 'file') registerRoutes(router);
+  if (role !== 'file') {
+    registerRoutes(router);
+    registerSessionRoutes(router);
+  }
   if (role !== 'api') {
     registerTus(router);
     registerDownload(router);
@@ -27,6 +31,11 @@ export function buildRouter(role: Role = 'all'): Router {
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 // Requests that would create or extend an upload. Cancelling (DELETE) and reading progress stay allowed.
 const UPLOAD_WRITES = new Set(['POST', 'PATCH']);
+
+// General request budget per client address for the API, uploads and downloads (login has its own, stricter limiter).
+// Health and metrics are not limited, so monitoring keeps working. Configure with API_RATE_LIMIT_PER_MINUTE.
+const API_RATE_LIMIT_PER_MINUTE = Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? 600);
+const apiLimiter = new RateLimiter(API_RATE_LIMIT_PER_MINUTE, 60_000);
 
 export function createHttpServer(app: App, router: Router = buildRouter()): http.Server {
   return http.createServer((req, res) => {
@@ -54,6 +63,12 @@ async function handle(app: App, router: Router, req: http.IncomingMessage, res: 
   if (app.config.cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
   try {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/files-')) {
+      if (!apiLimiter.allow(`api:${clientIp(req, app.config.trustProxy)}`, Date.now())) {
+        res.setHeader('Retry-After', '60');
+        return sendError(res, 429, 'rate_limited');
+      }
+    }
     const match = router.match(method, url.pathname);
     if (match === null) {
       if ((method === 'GET' || method === 'HEAD') && !url.pathname.startsWith('/api/') && (await serveStatic(app.config.webRoot, url.pathname, res))) return;
