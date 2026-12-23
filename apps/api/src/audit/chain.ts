@@ -70,3 +70,12 @@ export function verifyChain(rowsInOrder: StoredAudit[]): ChainCheck {
   }
   return { ok: true, checked };
 }
+
+// Whole-history check: rows written before the chain existed (no hash) may only come first. The chain starts at the
+// first hashed row; a hashless row after that point is reported as missing_hash (it cannot be legitimate history).
+export function verifyHistory(rowsOldestFirst: StoredAudit[]): ChainCheck & { legacyRows: number; totalRows: number } {
+  const firstChained = rowsOldestFirst.findIndex((row) => row.rowHash !== null);
+  if (firstChained === -1) return { ok: true, checked: 0, legacyRows: rowsOldestFirst.length, totalRows: rowsOldestFirst.length };
+  const check = verifyChain(rowsOldestFirst.slice(firstChained));
+  return { ...check, legacyRows: firstChained, totalRows: rowsOldestFirst.length };
+}
