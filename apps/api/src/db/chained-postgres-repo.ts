@@ -10,18 +10,19 @@ const AUDIT_CHAIN_LOCK = 727275;
 // by an advisory lock that is held until the surrounding transaction ends, so two writers can never link to the same
 // predecessor. Rows written before migration 0014 have no hash and are reported by the verifier instead of being changed.
 export class ChainedPostgresRepo extends PostgresRepo {
-  private readonly pool: SqlPool;
+  // Named differently from the base class's private `pool` to avoid a TypeScript declaration clash.
+  private readonly sqlPool: SqlPool;
 
   constructor(pool: SqlPool) {
     super(pool);
-    this.pool = pool;
+    this.sqlPool = pool;
   }
 
   // The connection of the current transaction, or the pool when no transaction is open.
   // PostgresRepo keeps this accessor private; it is read here so the chain write joins the same transaction.
   private runner(): SqlRunner {
     const accessor = this as unknown as { db(): SqlRunner };
-    return accessor.db?.call(this) ?? this.pool;
+    return accessor.db?.call(this) ?? this.sqlPool;
   }
 
   override async audit(e: AuditEvent): Promise<void> {
