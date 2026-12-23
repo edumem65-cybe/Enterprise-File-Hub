@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { App, Ctx } from './context.ts';
+import { registerAuditRoutes } from './audit-routes.ts';
 import { registerDownload } from './download.ts';
 import { registerHealth, registerRoutes } from './routes.ts';
 import { registerSessionRoutes } from './session-routes.ts';
@@ -20,6 +21,7 @@ export function buildRouter(role: Role = 'all'): Router {
   if (role !== 'file') {
     registerRoutes(router);
     registerSessionRoutes(router);
+    registerAuditRoutes(router);
   }
   if (role !== 'api') {
     registerTus(router);
