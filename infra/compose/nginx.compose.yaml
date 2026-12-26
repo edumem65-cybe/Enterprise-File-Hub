@@ -1,0 +1,27 @@
+# nginx in front of filehub-api and filehub-web. Run from the repository root:
+#   docker compose -f infra/compose/nginx.compose.yaml --env-file /etc/filehub/compose.env up -d
+# Place the certificate chain and key in /etc/filehub/tls (fullchain.pem, privkey.pem) before starting.
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: filehub-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/filehub/tls:/etc/nginx/tls:ro
+    networks:
+      - filehub-backend
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  filehub-backend:
+    external: true
+    name: filehub-backend
