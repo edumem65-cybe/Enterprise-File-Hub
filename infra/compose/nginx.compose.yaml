@@ -1,6 +1,7 @@
 # nginx in front of filehub-api and filehub-web. Run from the repository root:
 #   docker compose -f infra/compose/nginx.compose.yaml --env-file /etc/filehub/compose.env up -d
 # Place the certificate chain and key in /etc/filehub/tls (fullchain.pem, privkey.pem) before starting.
+# filehub-backend is internal (no published ports), so nginx also joins filehub-edge, which publishes 80/443.
 services:
   nginx:
     image: nginx:1.27-alpine
@@ -14,6 +15,7 @@ services:
       - /etc/filehub/tls:/etc/nginx/tls:ro
     networks:
       - filehub-backend
+      - filehub-edge
     mem_limit: 256m
     logging:
       driver: json-file
@@ -25,3 +27,6 @@ networks:
   filehub-backend:
     external: true
     name: filehub-backend
+  filehub-edge:
+    external: true
+    name: filehub-edge
