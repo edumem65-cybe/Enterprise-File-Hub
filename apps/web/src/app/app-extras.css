@@ -1,0 +1,7 @@
+/* Small additions for standalone pages and states used with the application shell. */
+
+.app-standalone { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f7f6f2; color: #1e1c18; font-family: var(--font-body, 'Vazirmatn', Tahoma, sans-serif); }
+.app-standalone .empty-state, .app-standalone .notice { width: min(520px, 100%); }
+.app-standalone .loading-state { font-size: 15px; color: #6b675e; }
+.empty-state-action { margin-top: 12px; }
+:root[data-theme="dark"] .app-standalone { background: #0f1716; color: #e6eeeb; }
