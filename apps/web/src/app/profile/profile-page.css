@@ -1,0 +1,97 @@
+/* Profile page: identity card, storage meter, and the devices list, in the same palette as the shell. */
+
+.profile-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start;
+}
+.profile-card {
+  background: #fbfcfc; border: 1px solid #dde3e1; border-radius: 14px; padding: 22px;
+}
+.profile-card h3 { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 18px; color: #17231f; margin: 0; }
+
+/* Identity */
+.profile-identity { display: grid; gap: 18px; justify-items: start; }
+.profile-avatar {
+  width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center;
+  background: #d6e9e3; color: #1f4f45; font-family: var(--font-display, 'Lalezar', sans-serif); font-size: 28px;
+}
+.profile-id-text { display: grid; gap: 2px; }
+.profile-id-text h2 { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 24px; color: #17231f; margin: 0; line-height: 1.3; }
+.profile-email { font-size: 13px; color: #6b7874; }
+.profile-facts { margin: 0; width: 100%; display: grid; gap: 0; border-top: 1px solid #e8ecea; }
+.profile-facts > div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #edf1ef; }
+.profile-facts dt { font-size: 13px; color: #6b7874; }
+.profile-facts dd { margin: 0; font-size: 14px; color: #17231f; text-align: end; }
+.profile-state {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500;
+  padding: 2px 10px; border-radius: 999px; background: #f0f2f1; color: #6b7874;
+}
+.profile-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.profile-state.is-on { background: #dff3e8; color: #1f6b47; }
+
+/* Quota */
+.profile-quota { display: grid; gap: 16px; align-content: start; }
+.profile-quota-head { display: flex; justify-content: space-between; align-items: baseline; }
+.profile-pct { font-family: var(--font-display, 'Lalezar', sans-serif); font-size: 24px; color: #1f4f45; }
+.profile-bar { height: 10px; border-radius: 999px; background: #e4e9e7; overflow: hidden; }
+.profile-bar span { display: block; height: 100%; border-radius: inherit; background: #1f4f45; transition: width .3s ease; }
+.profile-quota-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.profile-quota-nums > div { display: grid; gap: 2px; padding: 12px; border-radius: 10px; background: #f3f6f5; }
+.profile-quota-nums span { font-size: 12px; color: #6b7874; }
+.profile-quota-nums strong { font-weight: 500; font-size: 14px; color: #17231f; }
+.profile-files { display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid #e8ecea; }
+.profile-files span { font-size: 13px; color: #6b7874; }
+.profile-files strong { font-weight: 500; color: #17231f; }
+.profile-files small { font-weight: 400; color: #6b7874; font-size: 12px; }
+
+/* Sessions */
+.profile-sessions { grid-column: 1 / -1; }
+.profile-sessions-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.profile-sessions-head p { margin: 2px 0 0; font-size: 13px; color: #6b7874; }
+.profile-session-list { list-style: none; margin: 0; padding: 0; }
+.profile-session {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 14px 0; border-top: 1px solid #edf1ef;
+}
+.profile-device {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  background: #e4efec; color: #1f4f45; font-size: 16px;
+}
+.profile-session-body { display: grid; gap: 1px; min-width: 0; }
+.profile-session-body strong { font-weight: 500; color: #17231f; font-size: 14px; }
+.profile-session-body > span { font-size: 13px; color: #4b5a56; }
+.profile-session-body small { font-size: 12px; color: #6b7874; }
+.profile-here {
+  font-style: normal; margin-inline-start: 6px; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  background: #dff3e8; color: #1f6b47; vertical-align: middle;
+}
+.profile-empty { padding: 24px 0 4px; text-align: center; color: #6b7874; font-size: 14px; }
+
+@media (max-width: 900px) {
+  .profile-grid { grid-template-columns: 1fr; }
+  .profile-sessions { grid-column: auto; }
+}
+@media (max-width: 560px) {
+  .profile-quota-nums { grid-template-columns: 1fr; }
+  .profile-card { padding: 18px; }
+  .profile-session { grid-template-columns: 32px minmax(0, 1fr); }
+  .profile-session > .btn { grid-column: 2; justify-self: start; }
+  .profile-device { width: 32px; height: 32px; }
+}
+
+/* Dark theme */
+:root[data-theme="dark"] .profile-card { background: #172320; border-color: #26362f; }
+:root[data-theme="dark"] .profile-card h3, :root[data-theme="dark"] .profile-id-text h2, :root[data-theme="dark"] .profile-facts dd,
+:root[data-theme="dark"] .profile-quota-nums strong, :root[data-theme="dark"] .profile-files strong, :root[data-theme="dark"] .profile-session-body strong { color: #e7efec; }
+:root[data-theme="dark"] .profile-email, :root[data-theme="dark"] .profile-facts dt, :root[data-theme="dark"] .profile-sessions-head p,
+:root[data-theme="dark"] .profile-quota-nums span, :root[data-theme="dark"] .profile-files span, :root[data-theme="dark"] .profile-session-body small,
+:root[data-theme="dark"] .profile-empty { color: #9bb0aa; }
+:root[data-theme="dark"] .profile-facts, :root[data-theme="dark"] .profile-files, :root[data-theme="dark"] .profile-session { border-color: #26362f; }
+:root[data-theme="dark"] .profile-facts > div, :root[data-theme="dark"] .profile-session { border-color: #1f2d28; }
+:root[data-theme="dark"] .profile-quota-nums > div { background: #1c2b27; }
+:root[data-theme="dark"] .profile-avatar, :root[data-theme="dark"] .profile-device { background: #22403a; color: #bfe9e4; }
+:root[data-theme="dark"] .profile-pct { color: #bfe9e4; }
+:root[data-theme="dark"] .profile-bar { background: #26362f; }
+:root[data-theme="dark"] .profile-bar span { background: #3b8d7b; }
+:root[data-theme="dark"] .profile-state { background: #22302c; color: #9bb0aa; }
+:root[data-theme="dark"] .profile-state.is-on, :root[data-theme="dark"] .profile-here { background: #1b4333; color: #8fe0b4; }
+:root[data-theme="dark"] .profile-session-body > span { color: #b5c5c0; }
