@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocale } from '@/components/locale-provider';
 
-// Application shell: grouped sidebar, a calm top bar with one user menu, and a drawer on small screens.
-// Language and text direction are not shown to regular users; the theme switch lives in the user menu.
+// Application shell: grouped sidebar, a calm top bar with language, direction, theme and one user menu,
+// and a drawer on small screens.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
 
@@ -66,12 +67,41 @@ type ShellProps = {
   children: ReactNode;
 };
 
+function Segmented({ label, options, value, onChange }: {
+  label: string;
+  options: { value: string; text: string }[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="app-seg" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          className={value === o.value ? 'is-on' : undefined}
+          onClick={() => onChange(o.value)}
+        >
+          {o.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, actions, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [direction, setDirection] = useState<'rtl' | 'ltr'>('rtl');
+  const { locale, setLocale } = useLocale();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    setTheme(current);
+    setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
     const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
     document.addEventListener('mousedown', close);
@@ -79,22 +109,31 @@ export function AppShell({ active, title, description, role, userName, userEmail
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, []);
 
-  const initials = userName.trim().slice(0, 1) || '•';
-  const theme = typeof document !== 'undefined' ? document.documentElement.dataset.theme ?? 'light' : 'light';
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
+  const applyTheme = (next: 'light' | 'dark') => {
+    setTheme(next);
     document.documentElement.dataset.theme = next;
     window.localStorage.setItem('filehub:theme', next);
-    setMenu(false);
   };
+
+  const applyDirection = (next: 'rtl' | 'ltr') => {
+    setDirection(next);
+    document.documentElement.dir = next;
+    window.localStorage.setItem('filehub:direction', next);
+  };
+
+  const applyLocale = (next: 'fa' | 'en') => {
+    setLocale(next);
+    document.documentElement.lang = next;
+  };
+
+  const initials = userName.trim().slice(0, 1) || '•';
 
   return (
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
       <aside className="app-sidebar" aria-label="ناوبری اصلی">
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true">▣</span>
-          <span>هاب فایل سازمانی</span>
+          <span><strong>هاب فایل سازمانی</strong><small>مدیریت امن فایل</small></span>
         </div>
         <nav className="app-nav">
           {visibleGroups(role).map((g) => (
@@ -134,6 +173,26 @@ export function AppShell({ active, title, description, role, userName, userEmail
             {description && <p>{description}</p>}
           </div>
           <div className="app-topbar-actions">
+            <Segmented
+              label="زبان"
+              value={locale === 'en' ? 'en' : 'fa'}
+              onChange={(v) => applyLocale(v as 'fa' | 'en')}
+              options={[{ value: 'fa', text: 'FA' }, { value: 'en', text: 'EN' }]}
+            />
+            <Segmented
+              label="جهت صفحه"
+              value={direction}
+              onChange={(v) => applyDirection(v as 'rtl' | 'ltr')}
+              options={[{ value: 'rtl', text: 'RTL' }, { value: 'ltr', text: 'LTR' }]}
+            />
+            <button
+              type="button"
+              className="app-icon-btn"
+              aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}
+              onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
+            >
+              {theme === 'dark' ? '☀' : '☾'}
+            </button>
             {actions}
             <div className="app-usermenu" ref={menuRef}>
               <button className="app-usermenu-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
@@ -146,9 +205,6 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     <strong>{userName}</strong>
                     <span className="muted">{ROLE_LABEL[role]}</span>
                   </div>
-                  <button role="menuitem" className="app-menu-item" onClick={toggleTheme}>
-                    {theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}
-                  </button>
                   <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
                   {onSignOut && <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>خروج از حساب</button>}
                 </div>
