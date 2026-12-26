@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import './design-v4.css';
 import './app-shell.css';
+import './app-extras.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
 // Fonts are shipped with the code, so the build never needs to reach Google Fonts.
