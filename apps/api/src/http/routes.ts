@@ -511,7 +511,7 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/admin/reports', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const now=ctx.app.deps.now();const parse=(v:string|null,fallback:number)=>{if(!v)return fallback;const n=Date.parse(v);return Number.isFinite(n)?n:fallback;};
-    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=parse(ctx.url.searchParams.get('to'),now);
+    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=Math.min(parse(ctx.url.searchParams.get('to'),now),now);
     if(from>to||to-from>366*86_400_000||to>now+60_000)return sendError(ctx.res,400,'invalid_report_range');
     const orgUnitId=ctx.url.searchParams.get('orgUnitId')??undefined;
     const report=await ctx.app.deps.repo.getDocumentReport(await files.scopeOwnerIds(ctx.app.deps,actor),{from,to,orgUnitId},now);
@@ -520,7 +520,7 @@ export function registerRoutes(r: Router): void {
   r.add('GET', '/api/v1/admin/reports/export', A, async (ctx) => {
     const actor=me(ctx);if(actor.role==='user')return sendError(ctx.res,403,'forbidden');
     const now=ctx.app.deps.now();const parse=(v:string|null,fallback:number)=>{if(!v)return fallback;const n=Date.parse(v);return Number.isFinite(n)?n:fallback;};
-    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=parse(ctx.url.searchParams.get('to'),now);
+    const from=parse(ctx.url.searchParams.get('from'),now-30*86_400_000);const to=Math.min(parse(ctx.url.searchParams.get('to'),now),now);
     if(from>to||to-from>366*86_400_000||to>now+60_000)return sendError(ctx.res,400,'invalid_report_range');
     const report=await ctx.app.deps.repo.getDocumentReport(await files.scopeOwnerIds(ctx.app.deps,actor),{from,to,orgUnitId:ctx.url.searchParams.get('orgUnitId')??undefined},now);
     const format=ctx.url.searchParams.get('format')??'xls';
