@@ -1,7 +1,42 @@
-/* Small additions for standalone pages and states used with the application shell. */
+/* Small additions for standalone pages and for the shell's top-bar controls. */
 
-.app-standalone { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #f7f6f2; color: #1e1c18; font-family: var(--font-body, 'Vazirmatn', Tahoma, sans-serif); }
+.app-standalone { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #eef1f0; color: #17231f; font-family: var(--font-body, 'Vazirmatn', Tahoma, sans-serif); }
 .app-standalone .empty-state, .app-standalone .notice { width: min(520px, 100%); }
-.app-standalone .loading-state { font-size: 15px; color: #6b675e; }
+.app-standalone .loading-state { font-size: 15px; color: #6b7874; }
 .empty-state-action { margin-top: 12px; }
-:root[data-theme="dark"] .app-standalone { background: #0f1716; color: #e6eeeb; }
+
+/* Segmented controls: FA | EN and RTL | LTR */
+.app-seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px;
+  background: #e2e8e6; border: 1px solid #d3dbd8;
+}
+.app-seg button {
+  border: 0; background: transparent; color: #4b5a56; border-radius: 7px;
+  padding: 4px 9px; font-size: 12px; font-weight: 500; line-height: 1.4; min-width: 36px;
+}
+.app-seg button:hover { color: #17231f; }
+.app-seg button.is-on { background: #1f4f45; color: #fff; }
+
+/* Round icon button for the theme switch */
+.app-icon-btn {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid #dde3e1; background: #fbfcfc;
+  color: #17231f; font-size: 15px; display: grid; place-items: center;
+}
+.app-icon-btn:hover { background: #f4f7f6; }
+
+/* Drawer side for left-to-right layouts */
+@media (max-width: 820px) {
+  :root[dir="ltr"] .app-sidebar { inset-inline-start: 0; transform: translateX(-100%); }
+  :root[dir="ltr"] .drawer-open .app-sidebar { transform: translateX(0); }
+}
+
+/* Keep the header readable on small phones: hide direction and language, keep theme */
+@media (max-width: 560px) {
+  .app-topbar-actions .app-seg { display: none; }
+}
+
+:root[data-theme="dark"] .app-standalone { background: #101917; color: #e7efec; }
+:root[data-theme="dark"] .app-seg { background: #1c2b27; border-color: #2a3d38; }
+:root[data-theme="dark"] .app-seg button { color: #a9bcb6; }
+:root[data-theme="dark"] .app-seg button.is-on { background: #3b8d7b; color: #07100e; }
+:root[data-theme="dark"] .app-icon-btn { background: #172320; border-color: #26362f; color: #e7efec; }
