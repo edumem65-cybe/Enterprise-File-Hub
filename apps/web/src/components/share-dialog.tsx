@@ -20,7 +20,6 @@ const PERM_TEXT: Record<string, string> = {
   DELETE: 'حذف',
   MANAGE_VERSIONS: 'مدیریت نسخه‌ها',
 };
-const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const dayTime = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
 
 export type ShareTarget = { kind: 'file'; id: string; name: string } | { kind: 'folder'; id: string; name: string };
@@ -201,7 +200,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                 <li key={l.id} className="sd-row">
                   <div className="sd-row-body">
                     <strong>{l.passwordProtected ? 'محافظت‌شده با رمز' : 'بدون رمز'}</strong>
-                    <small>انقضا: {dayTime(l.expiresAt)} · {fa(1)} لینک فعال</small>
+                    <small>انقضا: {dayTime(l.expiresAt)}</small>
                   </div>
                   <button className="btn small danger" disabled={busy} onClick={() => void revokeLink(l)}>غیرفعال‌سازی</button>
                 </li>
