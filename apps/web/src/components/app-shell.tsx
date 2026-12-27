@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale } from '@/components/locale-provider';
 
 // Application shell: grouped sidebar, a calm top bar with language, direction, theme and one user menu,
-// and a drawer on small screens. Items link to designed pages; documents still opens the main screen.
+// and a drawer on small screens. Every item links to a designed page.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
 
@@ -16,7 +16,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'کار من',
     items: [
       { id: 'files', label: 'فایل‌های من', icon: '▤', href: '/files' },
-      { id: 'recent', label: 'اخیر', icon: '◷', href: '/favorites?tab=recent' },
+      { id: 'recent', label: 'اخیر', icon: '◷', href: '/favorites' },
       { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★', href: '/favorites' },
       { id: 'trash', label: 'سطل زباله', icon: '⌫', href: '/trash' },
     ],
@@ -25,8 +25,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'همکاری',
     items: [
       { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/shared' },
-      { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗', href: '/access-requests' },
-      { id: 'documents', label: 'اسناد', icon: '▧', href: '/' },
+      { id: 'documents', label: 'اسناد', icon: '▧', href: '/documents' },
     ],
   },
   {
