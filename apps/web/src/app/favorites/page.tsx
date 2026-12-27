@@ -6,6 +6,7 @@ import { AppShell, type Role } from '@/components/app-shell';
 import './files-lists.css';
 
 // Favorites and recent files in one page with two tabs. Both lists come from the same file shape.
+// The sidebar can open the recent tab directly with ?tab=recent.
 type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
 type FileItem = {
   id: string;
@@ -45,6 +46,10 @@ export default function FilesListsPage() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'recent') setTab('recent');
+  }, []);
 
   const loadLists = useCallback(async () => {
     const [fav, rec] = await Promise.all([
