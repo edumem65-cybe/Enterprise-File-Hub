@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale } from '@/components/locale-provider';
 
 // Application shell: grouped sidebar, a calm top bar with language, direction, theme and one user menu,
-// and a drawer on small screens. Every item points at a designed page.
+// and a drawer on small screens. Items link to designed pages; documents still opens the main screen.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
 
@@ -25,8 +25,8 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'همکاری',
     items: [
       { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/shared' },
-      { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗', href: '/files?section=access-requests' },
-      { id: 'documents', label: 'اسناد', icon: '▧', href: '/files?section=documents' },
+      { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗', href: '/access-requests' },
+      { id: 'documents', label: 'اسناد', icon: '▧', href: '/' },
     ],
   },
   {
