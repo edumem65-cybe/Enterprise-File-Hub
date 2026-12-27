@@ -5,13 +5,14 @@ import { api, ApiError, setCsrfToken } from '@/lib/api';
 import { AppShell, type Role } from '@/components/app-shell';
 import './files-page.css';
 
-// File browser in the new design: breadcrumbs, folders and files in grid or list view, search and download.
-// Uploads and structural changes stay on the main screen for now.
+// File browser in the new design: breadcrumbs, folders and files in grid or list view, search, sort,
+// download for clean files, and favorites. Uploads and structural changes stay on the main screen for now.
 type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = {
   id: string;
   name: string;
+  folderId: string;
   sizeBytes: string;
   scanState: string;
   versionCount: number;
@@ -47,9 +48,9 @@ function bytesText(raw: string | number): string {
 export default function FilesPage() {
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [browse, setBrowse] = useState<Browse | null>(null);
-  const [folderId, setFolderId] = useState<string | null>(null);
   const [mode, setMode] = useState<'grid' | 'list'>('grid');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'date' | 'name' | 'size'>('date');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
@@ -57,9 +58,7 @@ export default function FilesPage() {
     setBusy(true);
     try {
       const path = id ? `/api/v1/folders/${encodeURIComponent(id)}` : '/api/v1/folders';
-      const data = await api<Browse>(path);
-      setBrowse(data);
-      setFolderId(id);
+      setBrowse(await api<Browse>(path));
       setQuery('');
     } catch (e) {
       setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'باز کردن پوشه انجام نشد.' });
@@ -85,7 +84,14 @@ export default function FilesPage() {
 
   const q = query.trim().toLowerCase();
   const folders = useMemo(() => (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
-  const files = useMemo(() => (browse?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
+  const files = useMemo(() => {
+    const list = (browse?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q));
+    return [...list].sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'fa');
+      if (sort === 'size') return Number(b.sizeBytes) - Number(a.sizeBytes);
+      return b.updatedAt - a.updatedAt;
+    });
+  }, [browse, q, sort]);
 
   const download = async (file: FileItem) => {
     if (!file.currentVersionId || file.scanState !== 'clean') return;
@@ -95,6 +101,18 @@ export default function FilesPage() {
       window.location.assign(result.url);
     } catch (e) {
       setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'دریافت فایل انجام نشد.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const favorite = async (file: FileItem) => {
+    setBusy(true); setNotice(null);
+    try {
+      await api(`/api/v1/files/${file.id}/favorite`, { method: 'PUT', body: JSON.stringify({ enabled: true }) });
+      setNotice({ kind: 'success', text: 'به علاقه‌مندی‌ها افزوده شد' });
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'افزودن به علاقه‌مندی انجام نشد.' });
     } finally {
       setBusy(false);
     }
@@ -147,6 +165,11 @@ export default function FilesPage() {
             onChange={(e) => setQuery(e.target.value)}
             aria-label="جست‌وجو در پوشه"
           />
+          <select className="fp-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="مرتب‌سازی">
+            <option value="date">جدیدترین</option>
+            <option value="name">نام</option>
+            <option value="size">حجم</option>
+          </select>
           <div className="fp-view" role="group" aria-label="نوع نمایش">
             <button className={mode === 'grid' ? 'is-on' : ''} aria-pressed={mode === 'grid'} onClick={() => setMode('grid')}>شبکه‌ای</button>
             <button className={mode === 'list' ? 'is-on' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')}>فهرستی</button>
@@ -169,7 +192,10 @@ export default function FilesPage() {
                 <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
                 <div className="fp-file-foot">
                   <span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span>
-                  <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                  <div className="fp-file-actions">
+                    <button className="btn small" disabled={busy} onClick={() => void favorite(f)} aria-label={`افزودن ${f.name} به علاقه‌مندی‌ها`}>★</button>
+                    <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -196,7 +222,10 @@ export default function FilesPage() {
                     <td>{fa(f.versionCount)}</td>
                     <td>{when(f.updatedAt)}</td>
                     <td><span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span></td>
-                    <td className="fp-row-actions"><button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button></td>
+                    <td className="fp-row-actions">
+                      <button className="btn small" disabled={busy} onClick={() => void favorite(f)}>علاقه‌مندی</button>
+                      <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
