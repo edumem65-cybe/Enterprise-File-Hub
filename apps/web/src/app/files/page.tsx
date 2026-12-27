@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, setCsrfToken } from '@/lib/api';
 import { AppShell, type Role } from '@/components/app-shell';
 import { UploadZone } from '@/components/upload-manager';
+import { ShareDialog, type ShareTarget } from '@/components/share-dialog';
 import './files-page.css';
 
-// File browser in the new design: upload, new folder, rename and move-to-trash for files and folders,
+// File browser in the new design: upload, new folder, rename, sharing, move-to-trash for files and folders,
 // breadcrumbs, grid and list views, search and sort, download for clean files, and favorites.
 // Uses the same endpoints as the main screen.
 type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
@@ -51,6 +52,7 @@ export default function FilesPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
   const open = useCallback(async (id: string | null) => {
     const path = id ? `/api/v1/folders/${encodeURIComponent(id)}` : '/api/v1/folders';
@@ -217,6 +219,7 @@ export default function FilesPage() {
                   <small>پوشه</small>
                 </button>
                 <div className="fp-mini-actions">
+                  <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })}>اشتراک</button>
                   <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
                   <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
                 </div>
@@ -232,6 +235,7 @@ export default function FilesPage() {
                 </div>
                 <div className="fp-file-actions">
                   <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                  <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })}>اشتراک</button>
                   <button className="btn small" disabled={busy} onClick={() => void favorite(f)} aria-label={`افزودن ${f.name} به علاقه‌مندی‌ها`}>★</button>
                   <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
                   <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
@@ -253,6 +257,7 @@ export default function FilesPage() {
                     <td><button className="fp-row-name" onClick={() => void open(f.id)} disabled={busy}><span className="fp-folder-icon is-small" aria-hidden="true">▰</span>{f.name}</button></td>
                     <td>—</td><td>—</td><td>—</td><td>—</td>
                     <td className="fp-row-actions">
+                      <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })}>اشتراک</button>
                       <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
                       <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
                     </td>
@@ -267,6 +272,7 @@ export default function FilesPage() {
                     <td><span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span></td>
                     <td className="fp-row-actions">
                       <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                      <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })}>اشتراک</button>
                       <button className="btn small" disabled={busy} onClick={() => void favorite(f)}>★</button>
                       <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
                       <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
@@ -286,6 +292,8 @@ export default function FilesPage() {
           </div>
         )}
       </div>
+
+      {shareTarget && <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />}
     </AppShell>
   );
 }
