@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, setCsrfToken } from '@/lib/api';
 import { AppShell, type Role } from '@/components/app-shell';
+import { UploadZone } from '@/components/upload-manager';
 import './files-page.css';
 
-// File browser in the new design: breadcrumbs, folders and files in grid or list view, search, sort,
-// download for clean files, and favorites. Uploads and structural changes stay on the main screen for now.
+// File browser in the new design: upload, new folder, rename and move-to-trash for files and folders,
+// breadcrumbs, grid and list views, search and sort, download for clean files, and favorites.
+// Uses the same endpoints as the main screen.
 type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = {
@@ -19,12 +21,7 @@ type FileItem = {
   currentVersionId: string | null;
   updatedAt: number;
 };
-type Browse = {
-  folder: Folder | null;
-  breadcrumb: { id: string; name: string }[];
-  folders: Folder[];
-  files: FileItem[];
-};
+type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
 type View =
   | { kind: 'loading' }
   | { kind: 'signed-out' }
@@ -33,7 +30,7 @@ type View =
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const when = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
-const SCAN_TEXT: Record<string, string> = { clean: 'سالم', queued: 'در صف بررسی', scanning: 'در حال بررسی', rejected: 'ردشده', failed: 'ناموفق' };
+const SCAN_TEXT: Record<string, string> = { clean: 'سالم', queued: 'در صف بررسی', scanning: 'در حال بررسی', rejected: 'ردشده', failed: 'ناموفق', quarantined: 'قرنطینه' };
 
 function bytesText(raw: string | number): string {
   const n = Number(raw);
@@ -53,27 +50,24 @@ export default function FilesPage() {
   const [sort, setSort] = useState<'date' | 'name' | 'size'>('date');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(null);
 
   const open = useCallback(async (id: string | null) => {
-    setBusy(true);
-    try {
-      const path = id ? `/api/v1/folders/${encodeURIComponent(id)}` : '/api/v1/folders';
-      setBrowse(await api<Browse>(path));
-      setQuery('');
-    } catch (e) {
-      setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'باز کردن پوشه انجام نشد.' });
-    } finally {
-      setBusy(false);
-    }
+    const path = id ? `/api/v1/folders/${encodeURIComponent(id)}` : '/api/v1/folders';
+    setBrowse(await api<Browse>(path));
+    setFolderId(id);
+    setQuery('');
   }, []);
+
+  const refresh = useCallback(async () => { await open(folderId); }, [open, folderId]);
 
   const load = useCallback(async () => {
     setView({ kind: 'loading' });
     try {
       const me = await api<Me>('/api/v1/auth/me');
       setCsrfToken(me.csrfToken);
-      setView({ kind: 'ready', me });
       await open(null);
+      setView({ kind: 'ready', me });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setView({ kind: 'signed-out' }); return; }
       setView({ kind: 'error', message: e instanceof ApiError ? e.code : 'بارگذاری فایل‌ها انجام نشد.' });
@@ -81,6 +75,19 @@ export default function FilesPage() {
   }, [open]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const act = async (work: () => Promise<unknown>, ok: string) => {
+    setBusy(true); setNotice(null);
+    try {
+      await work();
+      await refresh();
+      setNotice({ kind: 'success', text: ok });
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'عملیات انجام نشد.' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const q = query.trim().toLowerCase();
   const folders = useMemo(() => (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
@@ -104,6 +111,34 @@ export default function FilesPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const newFolder = () => {
+    const name = window.prompt('نام پوشه‌ی جدید:');
+    if (!name?.trim()) return;
+    void act(() => api('/api/v1/folders', { method: 'POST', body: JSON.stringify({ parentId: folderId, name: name.trim() }) }), 'پوشه ساخته شد');
+  };
+
+  const renameFolder = (f: Folder) => {
+    const name = window.prompt('نام جدید پوشه:', f.name);
+    if (!name?.trim() || name.trim() === f.name) return;
+    void act(() => api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) }), 'نام پوشه تغییر کرد');
+  };
+
+  const deleteFolder = (f: Folder) => {
+    if (!window.confirm(`پوشه‌ی «${f.name}» حذف شود؟ فقط پوشه‌ی خالی حذف می‌شود.`)) return;
+    void act(() => api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }), 'پوشه حذف شد');
+  };
+
+  const renameFile = (f: FileItem) => {
+    const name = window.prompt('نام جدید فایل:', f.name);
+    if (!name?.trim() || name.trim() === f.name) return;
+    void act(() => api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: JSON.stringify({ name: name.trim() }) }), 'نام فایل تغییر کرد');
+  };
+
+  const trashFile = (f: FileItem) => {
+    if (!window.confirm(`«${f.name}» به سطل زباله منتقل شود؟`)) return;
+    void act(() => api(`/api/v1/files/${f.id}`, { method: 'DELETE' }), 'فایل به سطل زباله رفت');
   };
 
   const favorite = async (file: FileItem) => {
@@ -136,12 +171,15 @@ export default function FilesPage() {
     <AppShell
       active="files"
       title={currentName}
-      description="پوشه‌ها و فایل‌های شما."
+      description="بارگذاری، پوشه‌ها و فایل‌های شما."
       role={me.user.role}
       userName={`${me.user.firstName} ${me.user.lastName}`.trim()}
       userEmail={me.user.email}
       onSignOut={async () => { await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrfToken(null); window.location.assign('/login'); }}
+      actions={<button className="btn small" disabled={busy} onClick={newFolder}>پوشه‌ی جدید</button>}
     >
+      <UploadZone folderId={folderId} onUploaded={(destination) => { if (!folderId && destination) void open(null); else void refresh(); }} />
+
       <nav className="fp-crumbs" aria-label="مسیر پوشه">
         <button className="fp-crumb" onClick={() => void open(null)}>فضای اصلی</button>
         {(browse?.breadcrumb ?? []).map((c) => (
@@ -157,14 +195,7 @@ export default function FilesPage() {
 
       <div className="fp-card">
         <div className="fp-tools">
-          <input
-            className="fp-search"
-            type="search"
-            placeholder="جست‌وجو در این پوشه"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="جست‌وجو در پوشه"
-          />
+          <input className="fp-search" type="search" placeholder="جست‌وجو در این پوشه" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در پوشه" />
           <select className="fp-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="مرتب‌سازی">
             <option value="date">جدیدترین</option>
             <option value="name">نام</option>
@@ -179,11 +210,17 @@ export default function FilesPage() {
         {mode === 'grid' && (
           <div className="fp-grid">
             {folders.map((f) => (
-              <button key={f.id} className="fp-folder" onClick={() => void open(f.id)} disabled={busy}>
-                <span className="fp-folder-icon" aria-hidden="true">▰</span>
-                <strong>{f.name}</strong>
-                <small>پوشه</small>
-              </button>
+              <div key={f.id} className="fp-folder-wrap">
+                <button className="fp-folder" onClick={() => void open(f.id)} disabled={busy}>
+                  <span className="fp-folder-icon" aria-hidden="true">▰</span>
+                  <strong>{f.name}</strong>
+                  <small>پوشه</small>
+                </button>
+                <div className="fp-mini-actions">
+                  <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
+                  <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
+                </div>
+              </div>
             ))}
             {files.map((f) => (
               <article key={f.id} className="fp-file">
@@ -192,10 +229,12 @@ export default function FilesPage() {
                 <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
                 <div className="fp-file-foot">
                   <span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span>
-                  <div className="fp-file-actions">
-                    <button className="btn small" disabled={busy} onClick={() => void favorite(f)} aria-label={`افزودن ${f.name} به علاقه‌مندی‌ها`}>★</button>
-                    <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
-                  </div>
+                </div>
+                <div className="fp-file-actions">
+                  <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                  <button className="btn small" disabled={busy} onClick={() => void favorite(f)} aria-label={`افزودن ${f.name} به علاقه‌مندی‌ها`}>★</button>
+                  <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
+                  <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
                 </div>
               </article>
             ))}
@@ -212,7 +251,11 @@ export default function FilesPage() {
                 {folders.map((f) => (
                   <tr key={f.id}>
                     <td><button className="fp-row-name" onClick={() => void open(f.id)} disabled={busy}><span className="fp-folder-icon is-small" aria-hidden="true">▰</span>{f.name}</button></td>
-                    <td>—</td><td>—</td><td>—</td><td>—</td><td></td>
+                    <td>—</td><td>—</td><td>—</td><td>—</td>
+                    <td className="fp-row-actions">
+                      <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
+                      <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
+                    </td>
                   </tr>
                 ))}
                 {files.map((f) => (
@@ -223,8 +266,10 @@ export default function FilesPage() {
                     <td>{when(f.updatedAt)}</td>
                     <td><span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span></td>
                     <td className="fp-row-actions">
-                      <button className="btn small" disabled={busy} onClick={() => void favorite(f)}>علاقه‌مندی</button>
                       <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
+                      <button className="btn small" disabled={busy} onClick={() => void favorite(f)}>★</button>
+                      <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
+                      <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
                     </td>
                   </tr>
                 ))}
@@ -237,7 +282,7 @@ export default function FilesPage() {
           <div className="fp-empty">
             <span className="fp-empty-icon" aria-hidden="true">▰</span>
             <strong>{query ? 'موردی با این جست‌وجو پیدا نشد' : 'این پوشه خالی است'}</strong>
-            <p>{query ? 'جست‌وجو را تغییر دهید.' : 'فایل‌ها و پوشه‌های این بخش اینجا نمایش داده می‌شوند.'}</p>
+            <p>{query ? 'جست‌وجو را تغییر دهید.' : 'فایل‌ها را بارگذاری کنید یا یک پوشه بسازید.'}</p>
           </div>
         )}
       </div>
