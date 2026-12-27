@@ -4,45 +4,45 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale } from '@/components/locale-provider';
 
 // Application shell: grouped sidebar, a calm top bar with language, direction, theme and one user menu,
-// and a drawer on small screens.
+// and a drawer on small screens. Every item points at a designed page.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
 
-export type NavItem = { id: string; label: string; icon: string; href: string; roles?: Role[] };
+export type NavItem = { id: string; label: string; icon: string; href: string; count?: number; roles?: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
 
 export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'کار من',
     items: [
-      { id: 'files', label: 'فایل‌های من', icon: '▤', href: '/' },
-      { id: 'recent', label: 'اخیر', icon: '◷', href: '/?section=recent' },
-      { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★', href: '/?section=favorites' },
-      { id: 'trash', label: 'سطل زباله', icon: '⌫', href: '/?section=trash' },
+      { id: 'files', label: 'فایل‌های من', icon: '▤', href: '/files' },
+      { id: 'recent', label: 'اخیر', icon: '◷', href: '/favorites?tab=recent' },
+      { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★', href: '/favorites' },
+      { id: 'trash', label: 'سطل زباله', icon: '⌫', href: '/trash' },
     ],
   },
   {
     title: 'همکاری',
     items: [
-      { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/?section=shared' },
-      { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗', href: '/?section=access-requests' },
-      { id: 'documents', label: 'اسناد', icon: '▧', href: '/?section=documents' },
+      { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/shared' },
+      { id: 'access-requests', label: 'درخواست‌های دسترسی', icon: '↗', href: '/files?section=access-requests' },
+      { id: 'documents', label: 'اسناد', icon: '▧', href: '/files?section=documents' },
     ],
   },
   {
     title: 'مدیریت',
     items: [
-      { id: 'users', label: 'کاربران', icon: '♙', href: '/?section=users', roles: ['region_manager', 'super_admin'] },
-      { id: 'reports', label: 'داشبورد', icon: '▥', href: '/?section=reports', roles: ['region_manager', 'super_admin'] },
-      { id: 'quarantine', label: 'قرنطینه', icon: '⚑', href: '/?section=quarantine', roles: ['region_manager', 'super_admin'] },
+      { id: 'users', label: 'کاربران', icon: '♙', href: '/users', roles: ['region_manager', 'super_admin'] },
+      { id: 'reports', label: 'داشبورد', icon: '▥', href: '/dashboard', roles: ['region_manager', 'super_admin'] },
+      { id: 'quarantine', label: 'قرنطینه', icon: '⚑', href: '/quarantine', roles: ['region_manager', 'super_admin'] },
     ],
   },
   {
     title: 'سامانه',
     items: [
-      { id: 'scan', label: 'بررسی امنیتی', icon: '⛨', href: '/?section=scan' },
+      { id: 'scan', label: 'بررسی امنیتی', icon: '⛨', href: '/scan' },
       { id: 'audit', label: 'گزارش رویدادها', icon: '≡', href: '/audit', roles: ['region_manager', 'super_admin'] },
-      { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉', href: '/?section=profile' },
+      { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉', href: '/profile' },
     ],
   },
 ];
@@ -149,6 +149,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                 >
                   <span className="app-nav-icon" aria-hidden="true">{item.icon}</span>
                   <span>{item.label}</span>
+                  {item.count ? <span className="app-nav-count">{item.count}</span> : null}
                 </a>
               ))}
             </div>
@@ -205,7 +206,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     <strong>{userName}</strong>
                     <span className="muted">{ROLE_LABEL[role]}</span>
                   </div>
-                  <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
+                  <a role="menuitem" className="app-menu-item" href="/profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
                   {onSignOut && <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>خروج از حساب</button>}
                 </div>
               )}
