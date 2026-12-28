@@ -49,7 +49,13 @@ export function createLibraryService(repo: LibraryRepo, now: () => number) {
       const siblings = await repo.listChildCategories(input.parentId);
       if (siblings.some((s) => s.name === name)) throw new LibraryError('name_taken');
       const id = crypto.randomUUID();
-      return repo.insertCategory({ id, parentId: input.parentId, name, sortOrder: input.sortOrder ?? siblings.length });
+      return repo.insertCategory({
+        id,
+        parentId: input.parentId,
+        name,
+        sortOrder: input.sortOrder ?? siblings.length,
+        createdBy: actor.id,
+      });
     },
 
     // Moving a category under one of its own descendants would create a cycle; that is refused.
