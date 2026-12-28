@@ -1,0 +1,38 @@
+/* Publish dialog for the public library: a focused modal with one category picker and clear actions. */
+
+.lp-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
+  background: rgba(8, 16, 14, .45); font-family: var(--font-body, 'Vazirmatn', Tahoma, sans-serif);
+}
+.lp-dialog {
+  width: min(560px, 100%); background: #fbfcfc; color: #17231f; border: 1px solid #dde3e1; border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(16, 28, 25, .22); padding: 22px; display: grid; gap: 14px; font-size: 14px; line-height: 1.7;
+}
+.lp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lp-head h2 { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 21px; margin: 0; }
+.lp-head p { margin: 2px 0 0; color: #6b7874; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 440px; }
+.lp-close { border: 0; background: #eef2f0; width: 34px; height: 34px; border-radius: 10px; color: #4b5a56; }
+.lp-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: #eef5f3; color: #1f4f45; font-size: 13px; }
+.lp-field { display: grid; gap: 6px; font-size: 13px; color: #4b5a56; }
+.lp-field select {
+  min-height: 42px; padding: 8px 12px; border-radius: 10px; border: 1px solid #d3dbd8; background: #fff;
+  color: #17231f; font: inherit; font-size: 14px;
+}
+.lp-field select:focus { border-color: #6fb3a6; box-shadow: 0 0 0 3px rgba(31, 79, 69, .12); outline: none; }
+.lp-loading, .lp-empty { color: #6b7874; font-size: 13px; padding: 10px 2px; }
+.lp-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.notice { border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.notice.error { background: #fbe6e2; color: #a63a2b; }
+
+@media (max-width: 560px) {
+  .lp-dialog { padding: 16px; }
+  .lp-actions .btn { flex: 1 1 auto; }
+}
+
+:root[data-theme="dark"] .lp-dialog { background: #172320; border-color: #26362f; color: #e7efec; }
+:root[data-theme="dark"] .lp-head h2 { color: #e7efec; }
+:root[data-theme="dark"] .lp-head p, :root[data-theme="dark"] .lp-loading, :root[data-theme="dark"] .lp-empty { color: #9bb0aa; }
+:root[data-theme="dark"] .lp-close { background: #22302c; color: #b5c5c0; }
+:root[data-theme="dark"] .lp-note { background: #1d3a34; color: #bfe9e4; }
+:root[data-theme="dark"] .lp-field { color: #b5c5c0; }
+:root[data-theme="dark"] .lp-field select { background: #101917; border-color: #33473f; color: #e7efec; }
