@@ -1,52 +1,36 @@
--- Public library: a taxonomy (level -> branch -> subject) defined only by the super admin,
--- and publications of clean file versions placed under one subject. Visitors need no account.
--- Archiving instead of deleting keeps existing publications and their history valid.
+-- Public library (v2).
+-- Publication categories are a separate tree from user folders. Depth is unlimited (self-reference).
+-- Only the super admin defines and changes categories. Users only choose a category when publishing.
+-- Publishing a folder keeps its internal structure (subfolders and files) under the chosen category.
+-- Archiving instead of deleting keeps existing publications valid.
 
-CREATE TABLE library_levels (
+CREATE TABLE library_categories (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parent_id   uuid REFERENCES library_categories(id) ON DELETE RESTRICT,
   name        text NOT NULL,
   sort_order  integer NOT NULL DEFAULT 0,
   created_by  uuid NOT NULL REFERENCES users(id),
   created_at  timestamptz NOT NULL DEFAULT now(),
   archived_at timestamptz,
-  CONSTRAINT library_levels_name_unique UNIQUE (name)
+  CONSTRAINT library_categories_name_unique UNIQUE NULLS NOT DISTINCT (parent_id, name)
 );
 
-CREATE TABLE library_branches (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  level_id    uuid NOT NULL REFERENCES library_levels(id) ON DELETE RESTRICT,
-  name        text NOT NULL,
-  sort_order  integer NOT NULL DEFAULT 0,
-  created_by  uuid NOT NULL REFERENCES users(id),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  archived_at timestamptz,
-  CONSTRAINT library_branches_name_unique UNIQUE (level_id, name)
-);
+CREATE INDEX library_categories_parent_idx ON library_categories (parent_id, sort_order);
 
-CREATE TABLE library_subjects (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  branch_id   uuid NOT NULL REFERENCES library_branches(id) ON DELETE RESTRICT,
-  name        text NOT NULL,
-  sort_order  integer NOT NULL DEFAULT 0,
-  created_by  uuid NOT NULL REFERENCES users(id),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  archived_at timestamptz,
-  CONSTRAINT library_subjects_name_unique UNIQUE (branch_id, name)
-);
-
--- One active publication per file. The version is pinned at publish time and must be clean (checked by the application).
+-- A publication places a file or a folder under one category.
+-- Exactly one of file_id / folder_id is set. A folder publication mirrors its subtree (clean, active files only).
 CREATE TABLE library_publications (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  file_id         uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-  version_id      uuid NOT NULL REFERENCES file_versions(id) ON DELETE CASCADE,
-  subject_id      uuid NOT NULL REFERENCES library_subjects(id) ON DELETE RESTRICT,
+  category_id     uuid NOT NULL REFERENCES library_categories(id) ON DELETE RESTRICT,
+  file_id         uuid REFERENCES files(id) ON DELETE CASCADE,
+  folder_id       uuid REFERENCES folders(id) ON DELETE CASCADE,
   published_by    uuid NOT NULL REFERENCES users(id),
   published_at    timestamptz NOT NULL DEFAULT now(),
   unpublished_at  timestamptz,
-  unpublished_by  uuid REFERENCES users(id)
+  unpublished_by  uuid REFERENCES users(id),
+  CONSTRAINT library_publications_one_target CHECK ((file_id IS NULL) <> (folder_id IS NULL))
 );
 
-CREATE UNIQUE INDEX library_publications_active_file_idx ON library_publications (file_id) WHERE unpublished_at IS NULL;
-CREATE INDEX library_publications_subject_idx ON library_publications (subject_id, published_at DESC) WHERE unpublished_at IS NULL;
-CREATE INDEX library_subjects_branch_idx ON library_subjects (branch_id, sort_order);
-CREATE INDEX library_branches_level_idx ON library_branches (level_id, sort_order);
+CREATE UNIQUE INDEX library_publications_active_file_idx ON library_publications (file_id) WHERE unpublished_at IS NULL AND file_id IS NOT NULL;
+CREATE UNIQUE INDEX library_publications_active_folder_idx ON library_publications (folder_id) WHERE unpublished_at IS NULL AND folder_id IS NOT NULL;
+CREATE INDEX library_publications_category_idx ON library_publications (category_id, published_at DESC) WHERE unpublished_at IS NULL;
