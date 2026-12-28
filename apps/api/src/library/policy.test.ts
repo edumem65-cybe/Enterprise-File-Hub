@@ -45,25 +45,29 @@ test('public library shows only confirmed and active publications', () => {
   assert.equal(isPubliclyVisible(pub('U1', 'M', { unpublishedAt: 1 })), false);
 });
 
-test('every new publication waits for the owner confirmation, including the super admin', () => {
+test('every new publication waits for a confirmation, including the super admin', () => {
   assert.equal(initialStatus(), 'pending');
 });
 
-test('security confirmation belongs to the owner only', () => {
-  const pending = pub('U1', 'M', { status: 'pending' });
-  assert.equal(canConfirmPublication(userU1, pending), true);
-  assert.equal(canConfirmPublication(manager, pending), false, 'a manager cannot confirm someone else');
-  assert.equal(canConfirmPublication(otherManager, pending), false);
-  assert.equal(canConfirmPublication(admin, pending), false, 'the super admin does not confirm others either');
-  assert.equal(canConfirmPublication(userU1, byU1), false, 'an already confirmed publication has nothing to confirm');
+test('security confirmation is available at every level for the publications that level can see', () => {
+  const pendingU1 = pub('U1', 'M', { status: 'pending' });
+  const pendingU2 = pub('U2', 'M2', { status: 'pending' });
+  const pendingM = pub('M', 'A', { status: 'pending' });
+  assert.equal(canConfirmPublication(userU1, pendingU1), true, 'owner confirms own');
+  assert.equal(canConfirmPublication(userU2, pendingU1), false);
+  assert.equal(canConfirmPublication(manager, pendingU1), true, 'manager confirms users they created');
+  assert.equal(canConfirmPublication(manager, pendingU2), false, 'manager cannot confirm others');
+  assert.equal(canConfirmPublication(manager, pendingM), true, 'manager confirms own');
+  assert.equal(canConfirmPublication(admin, pendingU2), true, 'super admin confirms any');
+  assert.equal(canConfirmPublication(admin, byU1), false, 'an approved publication has nothing to confirm');
 });
 
-test('manage: publisher, admin, or the manager who created the publisher; not after withdrawal', () => {
-  assert.equal(canManagePublication(userU1, byU1), true, 'the publisher manages their own publication');
+test('full management of visible publications at every level; nothing after withdrawal', () => {
+  assert.equal(canManagePublication(userU1, byU1), true);
   assert.equal(canManagePublication(userU2, byU1), false);
   assert.equal(canManagePublication(manager, byU1), true);
-  assert.equal(canManagePublication(otherManager, byU1), false);
-  assert.equal(canManagePublication(admin, byU1), true);
+  assert.equal(canManagePublication(manager, byU2), false);
+  assert.equal(canManagePublication(admin, byU2), true);
   assert.equal(canManagePublication(admin, pub('U1', 'M', { unpublishedAt: 5 })), false);
 });
 
