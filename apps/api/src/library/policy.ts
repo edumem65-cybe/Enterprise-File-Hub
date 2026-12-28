@@ -1,4 +1,4 @@
-// Visibility, security confirmation and statistics rules for the public library.
+// Visibility, security confirmation and management rules for the public library.
 // Pure functions: no database, no HTTP. Every route and every dashboard query must go through these rules.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
@@ -31,24 +31,23 @@ export function isPubliclyVisible(pub: Publication): boolean {
   return pub.status === 'approved' && pub.unpublishedAt === null;
 }
 
-// Security confirmation of a publication belongs to the owner only.
-// The owner confirms their own publication (re-authenticated in the UI), and nobody else can confirm it.
-// Managers and super admins do not confirm other people's publications; they see them and may withdraw them.
+// Security confirmation is the same at every level: whoever can see a pending publication can confirm it.
+// - the owner confirms their own publication
+// - a region manager confirms publications of the users they created
+// - the super admin confirms any pending publication
+// A confirmation is re-authenticated in the UI (the password is asked again).
 export function canConfirmPublication(viewer: Viewer, pub: Publication): boolean {
-  return pub.status === 'pending' && pub.publisher.id === viewer.id;
+  return pub.status === 'pending' && canSeePublication(viewer, pub);
 }
 
-// Editing the category and withdrawing from the public library:
-// the publisher, a super admin, or the region manager who created the publisher. Not after withdrawal.
+// Full management of a visible publication: change the category, withdraw it, or confirm it.
+// Same scope as visibility: owner, super admin (all), region manager (users they created). Not after withdrawal.
 export function canManagePublication(viewer: Viewer, pub: Publication): boolean {
   if (pub.unpublishedAt !== null) return false;
-  if (viewer.role === 'super_admin') return true;
-  if (pub.publisher.id === viewer.id) return true;
-  if (viewer.role === 'region_manager') return pub.publisher.createdBy === viewer.id;
-  return false;
+  return canSeePublication(viewer, pub);
 }
 
-// Every new publication waits for the owner's own confirmation, including the super admin's.
+// Every new publication waits for a confirmation, including the super admin's own.
 export function initialStatus(): 'pending' {
   return 'pending';
 }
