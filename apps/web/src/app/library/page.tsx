@@ -6,7 +6,7 @@ import './library-page.css';
 // Public library: no sign-in needed. Visitors walk down the category tree (level -> branch -> subject)
 // and download approved, clean files. Uses only the public API endpoints.
 type Category = { id: string; parentId: string | null; name: string; sortOrder: number };
-type Publication = { id: string; categoryId: string; targetKind: 'file' | 'folder'; publishedAt: number };
+type Publication = { id: string; categoryId: string; targetKind: 'file' | 'folder'; name: string; publishedAt: number };
 
 const dateText = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
 
@@ -89,7 +89,7 @@ export default function LibraryPage() {
             {files.map((f) => (
               <li key={f.id} className="lib-file">
                 <div className="lib-file-body">
-                  <strong>{f.targetKind === 'folder' ? 'پوشه‌ی منتشرشده' : 'فایل'}</strong>
+                  <strong>{f.name || (f.targetKind === 'folder' ? 'پوشه' : 'فایل')}</strong>
                   <small>منتشر شده در {dateText(f.publishedAt)}</small>
                 </div>
                 {f.targetKind === 'file' ? (
