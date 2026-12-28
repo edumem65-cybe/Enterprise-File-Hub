@@ -5,8 +5,8 @@ import { api, ApiError, uploadTus, type UploadProgress } from '@/lib/api';
 import './upload-manager.css';
 
 // Upload zone in the new design. Uses the same resumable upload function as the main screen (uploadTus),
-// so the transport and the server contract stay unchanged. Files dropped at the root land in a
-// "بارگذاری‌ها" folder, as before.
+// so the transport and the server contract stay unchanged. Files added at the root land in a
+// "بارگذاری‌ها" folder, as before. The destination is always a folder id.
 const ROOT_UPLOAD_FOLDER = 'بارگذاری‌ها';
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(Math.round(n));
@@ -18,7 +18,8 @@ function bytesText(n: number): string {
   return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(v)} ${units[i]}`;
 }
 
-async function resolveDestination(folderId: string | null): Promise<string | null> {
+// Returns the folder that receives the upload: the current folder, or the root upload folder (created when missing).
+async function resolveDestination(folderId: string | null): Promise<string> {
   if (folderId) return folderId;
   const root = await api<{ folders: { id: string; name: string }[] }>('/api/v1/folders');
   const existing = root.folders.find((f) => f.name === ROOT_UPLOAD_FOLDER);
