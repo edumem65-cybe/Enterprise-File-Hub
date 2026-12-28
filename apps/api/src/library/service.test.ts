@@ -85,10 +85,15 @@ test('categories nest to any depth and sibling names are unique', async () => {
   await assert.rejects(service.createCategory(admin, { parentId: level.id, name: 'علوم تجربی' }), codeIs('name_taken'));
 });
 
+test('category names must have at least two characters', async () => {
+  const { service } = setup();
+  await assert.rejects(service.createCategory(admin, { parentId: null, name: 'ب' }), codeIs('invalid_name'));
+});
+
 test('moving a category under its own descendant is refused (no cycles)', async () => {
   const { service } = setup();
   const a = await service.createCategory(admin, { parentId: null, name: 'الف' });
-  const b = await service.createCategory(admin, { parentId: a.id, name: 'ب' });
+  const b = await service.createCategory(admin, { parentId: a.id, name: 'باب' });
   await assert.rejects(service.moveCategory(admin, a.id, b.id), codeIs('cycle'));
 });
 
