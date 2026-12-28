@@ -52,7 +52,6 @@ const manager: Viewer = { id: 'M', role: 'region_manager' };
 const u1: Viewer = { id: 'U1', role: 'user' };
 const u2: Viewer = { id: 'U2', role: 'user' };
 
-// U1 was created by manager M. U2 was created by manager M2. Each owns one clean file and one folder.
 const targets: TargetRecord[] = [
   { kind: 'file', id: 'f1', ownerId: 'U1', ownerCreatedBy: 'M', cleanVersionId: 'v1' },
   { kind: 'file', id: 'f-dirty', ownerId: 'U1', ownerCreatedBy: 'M', cleanVersionId: null },
@@ -67,9 +66,11 @@ function setup() {
   return { service, store, tick: (by = 1) => { clock += by; } };
 }
 
+const codeIs = (code: string) => (e: unknown) => e instanceof LibraryError && e.code === code;
+
 test('only the super admin creates, moves and archives categories', async () => {
   const { service } = setup();
-  await assert.rejects(service.createCategory(manager, { parentId: null, name: 'متوسطه' }), (e: unknown) => e instanceof LibraryError && e.code === 'forbidden');
+  await assert.rejects(service.createCategory(manager, { parentId: null, name: 'متوسطه' }), codeIs('forbidden'));
   const level = await service.createCategory(admin, { parentId: null, name: 'متوسطه' });
   assert.equal(level.parentId, null);
 });
@@ -81,22 +82,31 @@ test('categories nest to any depth and sibling names are unique', async () => {
   const subject = await service.createCategory(admin, { parentId: branch.id, name: 'فیزیک' });
   const deeper = await service.createCategory(admin, { parentId: subject.id, name: 'مکانیک' });
   assert.equal(deeper.parentId, subject.id);
-  await assert.rejects(service.createCategory(admin, { parentId: level.id, name: 'علوم تجربی' }), (e: unknown) => e instanceof LibraryError && e.code === 'name_taken');
+  await assert.rejects(service.createCategory(admin, { parentId: level.id, name: 'علوم تجربی' }), codeIs('name_taken'));
 });
 
 test('moving a category under its own descendant is refused (no cycles)', async () => {
   const { service } = setup();
   const a = await service.createCategory(admin, { parentId: null, name: 'الف' });
   const b = await service.createCategory(admin, { parentId: a.id, name: 'ب' });
-  await assert.rejects(service.moveCategory(admin, a.id, b.id), (e: unknown) => e instanceof LibraryError && e.code === 'cycle');
+  await assert.rejects(service.moveCategory(admin, a.id, b.id), codeIs('cycle'));
 });
 
-test('a category with an active publication in its subtree cannot be archived', async () => {
+test('a category with children cannot be archived; a leaf with a publication cannot be archived either', async () => {
   const { service } = setup();
   const level = await service.createCategory(admin, { parentId: null, name: 'متوسطه' });
   const subject = await service.createCategory(admin, { parentId: level.id, name: 'فیزیک' });
+  await assert.rejects(service.archiveCategory(admin, level.id), codeIs('has_children'));
   await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: subject.id });
-  await assert.rejects(service.archiveCategory(admin, level.id), (e: unknown) => e instanceof LibraryError && e.code === 'in_use');
+  await assert.rejects(service.archiveCategory(admin, subject.id), codeIs('in_use'));
+});
+
+test('a leaf category without publications can be archived', async () => {
+  const { service } = setup();
+  const level = await service.createCategory(admin, { parentId: null, name: 'متوسطه' });
+  const subject = await service.createCategory(admin, { parentId: level.id, name: 'شیمی' });
+  await service.archiveCategory(admin, subject.id);
+  await assert.rejects(service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: subject.id }), codeIs('category_not_found'));
 });
 
 test('publish: a user publishes own file; a clean version is required; a file cannot be published twice', async () => {
@@ -105,19 +115,19 @@ test('publish: a user publishes own file; a clean version is required; a file ca
   const p = await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
   assert.equal(p.status, 'pending');
   assert.equal(p.versionId, 'v1');
-  await assert.rejects(service.publish(u1, { targetKind: 'file', targetId: 'f-dirty', categoryId: cat.id }), (e: unknown) => e instanceof LibraryError && e.code === 'not_clean');
-  await assert.rejects(service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id }), (e: unknown) => e instanceof LibraryError && e.code === 'already_published');
+  await assert.rejects(service.publish(u1, { targetKind: 'file', targetId: 'f-dirty', categoryId: cat.id }), codeIs('not_clean'));
+  await assert.rejects(service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id }), codeIs('already_published'));
 });
 
-test('publish: users cannot publish someone else\'s file; the creator manager can; the super admin can', async () => {
+test("publish: users cannot publish someone else's file; the creator manager can; the super admin can", async () => {
   const { service } = setup();
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
-  await assert.rejects(service.publish(u2, { targetKind: 'file', targetId: 'f1', categoryId: cat.id }), (e: unknown) => e instanceof LibraryError && e.code === 'forbidden');
+  await assert.rejects(service.publish(u2, { targetKind: 'file', targetId: 'f1', categoryId: cat.id }), codeIs('forbidden'));
   await service.publish(manager, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
   await service.publish(admin, { targetKind: 'file', targetId: 'f2', categoryId: cat.id });
 });
 
-test('publishing into a folder keeps the folder as a single publication', async () => {
+test('publishing a folder keeps it as a single publication', async () => {
   const { service } = setup();
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
   const p = await service.publish(u1, { targetKind: 'folder', targetId: 'd1', categoryId: cat.id });
@@ -129,10 +139,10 @@ test('security confirmation: owner confirms own; manager confirms users they cre
   const { service } = setup();
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
   const mine = await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
-  await assert.rejects(service.confirm(u2, mine.id), (e: unknown) => e instanceof LibraryError && e.code === 'forbidden');
+  await assert.rejects(service.confirm(u2, mine.id), codeIs('forbidden'));
   await service.confirm(manager, mine.id);
   const other = await service.publish(u2, { targetKind: 'file', targetId: 'f2', categoryId: cat.id });
-  await assert.rejects(service.confirm(manager, other.id), (e: unknown) => e instanceof LibraryError && e.code === 'forbidden');
+  await assert.rejects(service.confirm(manager, other.id), codeIs('forbidden'));
   await service.confirm(admin, other.id);
 });
 
@@ -162,7 +172,7 @@ test('management: each level acts only on the publications it can see', async ()
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
   const cat2 = await service.createCategory(admin, { parentId: null, name: 'شیمی' });
   const p = await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
-  await assert.rejects(service.retarget(u2, p.id, cat2.id), (e: unknown) => e instanceof LibraryError && e.code === 'forbidden');
+  await assert.rejects(service.retarget(u2, p.id, cat2.id), codeIs('forbidden'));
   await service.retarget(manager, p.id, cat2.id);
   await service.retarget(admin, p.id, cat.id);
 });
@@ -179,7 +189,7 @@ test('dashboard: each role sees only what its scope allows; "mine" narrows to ow
   assert.equal((await service.listForDashboard(u1, 'mine')).length, 1);
 });
 
-test('statistics: counts views and downloads only within the viewer\'s scope', async () => {
+test("statistics: counts views and downloads only within the viewer's scope", async () => {
   const { service, tick } = setup();
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
   const p1 = await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
@@ -190,9 +200,8 @@ test('statistics: counts views and downloads only within the viewer\'s scope', a
   await service.recordView(p1.id);
   await service.recordDownload(p1.id);
   await service.recordDownload(p2.id);
-  const from = 0, to = 10_000;
-  const adminRows = await service.stats(admin, from, to);
-  const userRows = await service.stats(u1, from, to);
+  const adminRows = await service.stats(admin, 0, 10_000);
+  const userRows = await service.stats(u1, 0, 10_000);
   assert.equal(adminRows.find((r) => r.publicationId === p1.id)?.downloads, 1);
   assert.equal(adminRows.find((r) => r.publicationId === p2.id)?.downloads, 1);
   assert.equal(userRows.length, 1, 'user sees only own statistics');
@@ -203,5 +212,5 @@ test('views and downloads count only for confirmed and active publications', asy
   const { service } = setup();
   const cat = await service.createCategory(admin, { parentId: null, name: 'فیزیک' });
   const p = await service.publish(u1, { targetKind: 'file', targetId: 'f1', categoryId: cat.id });
-  await assert.rejects(service.recordDownload(p.id), (e: unknown) => e instanceof LibraryError && e.code === 'not_found');
+  await assert.rejects(service.recordDownload(p.id), codeIs('not_found'));
 });
