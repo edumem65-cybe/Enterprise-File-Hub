@@ -9,6 +9,8 @@ import { Router } from './router.ts';
 import { authenticate, csrfOk } from './session.ts';
 import { serveStatic } from './static.ts';
 import { registerTus } from './tus.ts';
+import { registerLibraryRoutes } from '../library/library-routes.ts';
+import { libraryService } from '../library/wiring.ts';
 import { clientIp, HttpError, RateLimiter, sendError } from './util.ts';
 
 export type Role = 'all' | 'api' | 'file';
@@ -22,6 +24,7 @@ export function buildRouter(role: Role = 'all'): Router {
     registerRoutes(router);
     registerSessionRoutes(router);
     registerAuditRoutes(router);
+    registerLibraryRoutes(router, { service: () => libraryService() });
   }
   if (role !== 'api') {
     registerTus(router);
@@ -99,6 +102,8 @@ async function handle(app: App, router: Router, req: http.IncomingMessage, res: 
       res.destroy();
     } else if (err instanceof HttpError) {
       sendError(res, err.status, err.code);
+    } else if ((err as { code?: string }).code === 'library_unavailable') {
+      sendError(res, 503, 'library_unavailable');
     } else {
       app.log(`${requestId} ${method} ${url.pathname} failed: ${(err as Error).stack ?? String(err)}`);
       sendError(res, 500, 'internal_error', { requestId });
