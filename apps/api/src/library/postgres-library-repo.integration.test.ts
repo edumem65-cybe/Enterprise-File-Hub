@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createPostgresLibraryRepo, type Db } from './postgres-library-repo.ts';
 
 // Integration checks against a real PostgreSQL database that already has migrations applied (including 0015).
+// The application keeps its tables in the "app" schema, so the connection uses it as the search path.
 // Skipped when DATABASE_URL is not set, like the other integration tests of this project.
 // Creates its own super-admin user and removes what it created.
 
@@ -12,7 +13,7 @@ const url = process.env.DATABASE_URL;
 test('category tree on PostgreSQL: create, nest, list, subtree, move, archive', { skip: !url }, async () => {
   const pgName = 'pg';
   const pg = (await import(pgName)) as { Pool: new (cfg: object) => Db & { end(): Promise<void> } };
-  const pool = new pg.Pool({ connectionString: url, max: 2 });
+  const pool = new pg.Pool({ connectionString: url, max: 2, options: '-c search_path=app' });
   const adminId = randomUUID();
   const createdCategories: string[] = [];
   try {
@@ -48,7 +49,6 @@ test('category tree on PostgreSQL: create, nest, list, subtree, move, archive', 
   } finally {
     // Children first (the foreign key is RESTRICT), then the user.
     for (const id of [...createdCategories].reverse()) {
-      await pool.query('UPDATE library_categories SET archived_at = NULL WHERE id = $1', [id]).catch(() => undefined);
       await pool.query('DELETE FROM library_categories WHERE id = $1', [id]).catch(() => undefined);
     }
     await pool.query('DELETE FROM users WHERE id = $1', [adminId]).catch(() => undefined);
