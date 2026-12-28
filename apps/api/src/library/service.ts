@@ -83,6 +83,12 @@ export function createLibraryService(repo: LibraryRepo, now: () => number) {
       await repo.updateCategory(id, { archivedAt: now() });
     },
 
+    // Children of a category (or the roots when parentId is null). Archived categories are not listed.
+    async listChildren(parentId: string | null): Promise<CategoryRecord[]> {
+      if (parentId !== null) await requireActiveCategory(parentId);
+      return repo.listChildCategories(parentId);
+    },
+
     // ---- publications ----
 
     // The owner, a manager who created the owner, or the super admin may publish the target.
@@ -150,15 +156,20 @@ export function createLibraryService(repo: LibraryRepo, now: () => number) {
       return (await repo.listPublications()).filter((p) => subtree.has(p.categoryId) && isPubliclyVisible(toPolicy(p)));
     },
 
-    async recordView(publicationId: string): Promise<void> {
-      const p = await loadPublication(publicationId);
+    // One publication for anonymous download: approved and active only, otherwise not_found.
+    async getPublicPublication(id: string): Promise<PublicationRecord> {
+      const p = await loadPublication(id);
       if (!isPubliclyVisible(toPolicy(p))) throw new LibraryError('not_found');
+      return p;
+    },
+
+    async recordView(publicationId: string): Promise<void> {
+      await this.getPublicPublication(publicationId);
       await repo.recordEvent({ publicationId, kind: 'view', at: now() });
     },
 
     async recordDownload(publicationId: string): Promise<void> {
-      const p = await loadPublication(publicationId);
-      if (!isPubliclyVisible(toPolicy(p))) throw new LibraryError('not_found');
+      await this.getPublicPublication(publicationId);
       await repo.recordEvent({ publicationId, kind: 'download', at: now() });
     },
 
