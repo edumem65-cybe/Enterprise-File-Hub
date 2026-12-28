@@ -11,6 +11,9 @@ import type { App } from './http/context.ts';
 import { buildRouter, createHttpServer } from './http/server.ts';
 import { RateLimiter } from './http/util.ts';
 import { startJobs } from './jobs/maintenance.ts';
+import { createLibraryService } from './library/service.ts';
+import { createPostgresLibraryRepo, type Db } from './library/postgres-library-repo.ts';
+import { setLibraryService } from './library/wiring.ts';
 import { ClamdScanner } from './scan/clamd.ts';
 import type { Scanner } from './scan/clamd.ts';
 import { DevScanner } from './scan/dev-scanner.ts';
@@ -39,6 +42,8 @@ async function main(): Promise<void> {
     };
     await refresh();
     setInterval(() => void refresh().catch((e: Error) => log(`blocked extensions refresh failed: ${e.message}`)), 300_000).unref();
+    // Public library: connected only to the real database (the in-memory mode answers 503 for it).
+    setLibraryService(createLibraryService(createPostgresLibraryRepo(pool as unknown as Db), () => Date.now()));
   } else {
     const mem = new MemoryRepo();
     const org = randomUUID();

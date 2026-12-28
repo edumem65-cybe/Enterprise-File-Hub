@@ -1,0 +1,62 @@
+/* Scan centre: summary tiles, cards with upload rows, progress bars and verdict pills. */
+
+.scan-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.scan-stat { background: #fbfcfc; border: 1px solid #dde3e1; border-radius: 14px; padding: 16px 18px; display: grid; gap: 4px; }
+.scan-stat span { font-size: 13px; color: #6b7874; }
+.scan-stat strong { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 24px; color: #17231f; line-height: 1.2; }
+.scan-stat.is-good { border-inline-start: 3px solid #1f6b47; }
+.scan-stat.is-bad { border-inline-start: 3px solid #a63a2b; }
+
+.scan-card { background: #fbfcfc; border: 1px solid #dde3e1; border-radius: 14px; overflow: hidden; margin-bottom: 16px; }
+.scan-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid #e8ecea; }
+.scan-card-head h3 { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 18px; color: #17231f; margin: 0; }
+.scan-note { font-size: 12px; color: #6b7874; }
+
+.scan-list { list-style: none; margin: 0; padding: 0; }
+.scan-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  padding: 14px 20px; border-bottom: 1px solid #edf1ef;
+}
+.scan-item:last-child { border-bottom: 0; }
+.scan-body { display: grid; gap: 4px; min-width: 0; }
+.scan-body strong { font-weight: 500; color: #17231f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-body small { font-size: 12px; color: #6b7874; }
+.scan-reason { color: #a63a2b !important; }
+.scan-progress { height: 6px; border-radius: 999px; background: #e4e9e7; overflow: hidden; margin: 2px 0; }
+.scan-progress span { display: block; height: 100%; border-radius: inherit; background: #1f4f45; transition: width .3s ease; }
+
+.scan-pill { font-size: 12px; font-weight: 500; padding: 4px 11px; border-radius: 999px; white-space: nowrap; background: #f0f2f1; color: #4b5a56; }
+.scan-pill.pill-clean { background: #dff3e8; color: #1f6b47; }
+.scan-pill.pill-queued, .scan-pill.pill-scanning { background: #faf0da; color: #8a5a12; }
+.scan-pill.pill-rejected, .scan-pill.pill-failed, .scan-pill.pill-quarantined { background: #fbe6e2; color: #a63a2b; }
+
+.scan-empty { padding: 40px 16px; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.scan-empty-icon {
+  width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: #e4efec; color: #1f4f45; font-size: 22px; margin-bottom: 6px;
+}
+.scan-empty-icon.is-good { background: #dff3e8; color: #1f6b47; }
+.scan-empty strong { font-weight: 500; color: #17231f; }
+.scan-empty p { margin: 0; font-size: 13px; color: #6b7874; max-width: 46ch; }
+
+@media (max-width: 820px) {
+  .scan-summary { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  .scan-item { grid-template-columns: 1fr; padding: 12px 14px; }
+  .scan-item > .scan-pill { justify-self: start; }
+}
+
+:root[data-theme="dark"] .scan-stat, :root[data-theme="dark"] .scan-card { background: #172320; border-color: #26362f; }
+:root[data-theme="dark"] .scan-stat span, :root[data-theme="dark"] .scan-note, :root[data-theme="dark"] .scan-body small, :root[data-theme="dark"] .scan-empty p { color: #9bb0aa; }
+:root[data-theme="dark"] .scan-stat strong, :root[data-theme="dark"] .scan-card-head h3, :root[data-theme="dark"] .scan-body strong, :root[data-theme="dark"] .scan-empty strong { color: #e7efec; }
+:root[data-theme="dark"] .scan-card-head, :root[data-theme="dark"] .scan-item { border-color: #26362f; }
+:root[data-theme="dark"] .scan-progress { background: #26362f; }
+:root[data-theme="dark"] .scan-progress span { background: #3b8d7b; }
+:root[data-theme="dark"] .scan-pill { background: #22302c; color: #b5c5c0; }
+:root[data-theme="dark"] .scan-pill.pill-clean { background: #1b4333; color: #8fe0b4; }
+:root[data-theme="dark"] .scan-pill.pill-queued, :root[data-theme="dark"] .scan-pill.pill-scanning { background: #4a3b1d; color: #f3c76e; }
+:root[data-theme="dark"] .scan-pill.pill-rejected, :root[data-theme="dark"] .scan-pill.pill-failed, :root[data-theme="dark"] .scan-pill.pill-quarantined { background: #4a2730; color: #ffb4a8; }
+:root[data-theme="dark"] .scan-reason { color: #ffb4a8 !important; }
+:root[data-theme="dark"] .scan-empty-icon { background: #22403a; color: #bfe9e4; }
+:root[data-theme="dark"] .scan-empty-icon.is-good { background: #1b4333; color: #8fe0b4; }
