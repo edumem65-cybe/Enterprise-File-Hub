@@ -13,6 +13,7 @@ type Pub = {
   categoryId: string;
   targetKind: 'file' | 'folder';
   targetId: string;
+  name: string;
   publisherId: string;
   status: 'pending' | 'approved' | 'rejected';
   publishedAt: number;
@@ -168,7 +169,7 @@ export default function LibraryDashboardPage() {
             return (
               <li key={p.id} className="ld-row">
                 <div className="ld-body">
-                  <strong>{p.targetKind === 'folder' ? 'پوشه' : 'فایل'} <span className="ld-id">{p.targetId.slice(0, 8)}</span></strong>
+                  <strong>{p.name || (p.targetKind === 'folder' ? 'پوشه' : 'فایل')}</strong>
                   <small>دسته‌بندی: {catName[p.categoryId] ?? 'نامشخص'}</small>
                   <small>منتشر شده: {dateText(p.publishedAt)}{p.confirmedAt ? ` · تأیید: ${dateText(p.confirmedAt)}` : ''}</small>
                   <small>بازدید {fa(s?.views ?? 0)} · دانلود {fa(s?.downloads ?? 0)}</small>
