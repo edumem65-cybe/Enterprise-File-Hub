@@ -3,10 +3,14 @@ import { canConfirmPublication, canManagePublication, canSeePublication, initial
 import type { CategoryRecord, EventRecord, LibraryRepo, PublicationRecord } from './ports.ts';
 
 // Application rules for the public library. Every decision goes through policy.ts; this file only sequences the steps.
+// Written for Node's type-stripping mode: no constructor parameter properties, no enums.
 
 export class LibraryError extends Error {
-  constructor(public readonly code: string) {
+  readonly code: string;
+  constructor(code: string) {
     super(code);
+    this.name = 'LibraryError';
+    this.code = code;
   }
 }
 
@@ -63,10 +67,11 @@ export function createLibraryService(repo: LibraryRepo, now: () => number) {
       await repo.updateCategory(id, { parentId: newParentId });
     },
 
-    // A category can be archived only when no active publication sits in its subtree.
+    // A category can be archived only when it has no active child categories and no active publication in its subtree.
     async archiveCategory(actor: Viewer, id: string): Promise<void> {
       requireSuperAdmin(actor);
       await requireActiveCategory(id);
+      if ((await repo.listChildCategories(id)).length > 0) throw new LibraryError('has_children');
       const subtree = await repo.subtreeCategoryIds(id);
       if ((await repo.countActivePublicationsIn(subtree)) > 0) throw new LibraryError('in_use');
       await repo.updateCategory(id, { archivedAt: now() });
@@ -74,7 +79,7 @@ export function createLibraryService(repo: LibraryRepo, now: () => number) {
 
     // ---- publications ----
 
-    // Anyone who owns the target, or a manager who created its owner, or the super admin may publish it.
+    // The owner, a manager who created the owner, or the super admin may publish the target.
     // A file must be clean and active at publish time; a folder publishes its clean files as they are.
     async publish(actor: Viewer, input: { targetKind: 'file' | 'folder'; targetId: string; categoryId: string }): Promise<PublicationRecord> {
       await requireActiveCategory(input.categoryId);
