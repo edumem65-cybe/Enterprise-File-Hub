@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, setCsrfToken } from '@/lib/api';
 import { AppShell, type Role } from '@/components/app-shell';
-import './library-dashboard.css';
+import '../dashboard/library-dashboard.css';
 
 // Category manager for the super admin: browse the tree level by level, add a child, move a category, archive it.
 // Only the super admin reaches the admin endpoints; the server enforces that again on every call.
