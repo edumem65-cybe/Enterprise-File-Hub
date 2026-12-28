@@ -26,6 +26,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/shared' },
       { id: 'documents', label: 'اسناد', icon: '▧', href: '/documents' },
+      { id: 'library', label: 'انتشار عمومی', icon: '◈', href: '/library/dashboard' },
     ],
   },
   {
@@ -34,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'users', label: 'کاربران', icon: '♙', href: '/users', roles: ['region_manager', 'super_admin'] },
       { id: 'reports', label: 'داشبورد', icon: '▥', href: '/dashboard', roles: ['region_manager', 'super_admin'] },
       { id: 'quarantine', label: 'قرنطینه', icon: '⚑', href: '/quarantine', roles: ['region_manager', 'super_admin'] },
+      { id: 'library-manage', label: 'دسته‌بندی انتشار', icon: '◫', href: '/library/manage', roles: ['super_admin'] },
     ],
   },
   {
