@@ -43,7 +43,7 @@ export type EventRecord = {
 export interface LibraryRepo {
   getCategory(id: string): Promise<CategoryRecord | undefined>;
   listChildCategories(parentId: string | null): Promise<CategoryRecord[]>;
-  insertCategory(c: Omit<CategoryRecord, 'archivedAt'>): Promise<CategoryRecord>;
+  insertCategory(c: Omit<CategoryRecord, 'archivedAt'> & { createdBy: string }): Promise<CategoryRecord>;
   updateCategory(id: string, patch: Partial<Pick<CategoryRecord, 'name' | 'sortOrder' | 'parentId' | 'archivedAt'>>): Promise<void>;
   // The category itself and all categories below it, at any depth.
   subtreeCategoryIds(id: string): Promise<string[]>;
