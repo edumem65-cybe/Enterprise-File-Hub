@@ -2,12 +2,13 @@ import type { IncomingMessage } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { attachmentHeader, DOWNLOAD_SECURITY_HEADERS } from '../policy/content-disposition.ts';
-import type { UserRecord } from '../app/ports.ts';
+import type { Deps, UserRecord } from '../app/ports.ts';
 import { verifyPassword } from '../auth/password.ts';
 import type { Ctx } from '../http/context.ts';
 import type { Router } from '../http/router.ts';
 import { sendError, sendJson } from '../http/util.ts';
 import { LibraryError, type createLibraryService } from './service.ts';
+import type { PublicationRecord } from './ports.ts';
 import type { Viewer } from './policy.ts';
 
 // HTTP routes for the public library. The service is supplied by the composition root, so this file has no
@@ -77,6 +78,24 @@ const parseTime = (v: string | null, fallback: number): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+// Names of the published targets, read from the main store at request time (the publication keeps only ids).
+// Missing or deleted targets get an empty name instead of failing the whole listing.
+async function targetNames(deps: Deps, pubs: PublicationRecord[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const p of pubs) {
+    const key = `${p.targetKind}:${p.targetId}`;
+    if (names.has(key)) continue;
+    if (p.targetKind === 'file') {
+      const file = await deps.repo.getFile(p.targetId);
+      names.set(key, file?.name ?? '');
+    } else {
+      const folder = await deps.repo.getFolderFull(p.targetId);
+      names.set(key, folder?.name ?? '');
+    }
+  }
+  return names;
+}
+
 export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
   // ---- public: no account needed ----
 
@@ -91,11 +110,18 @@ export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
     }
   });
 
-  // Approved, active publications under a category (at any depth below it).
+  // Approved, active publications under a category (at any depth below it), with their names.
   r.add('GET', '/api/v1/library/categories/:id/contents', { auth: false, csrf: false }, async (ctx: Ctx) => {
     try {
       const rows = await deps.service(ctx).listPublic(ctx.params.id as string);
-      sendJson(ctx.res, 200, rows.map((p) => ({ id: p.id, categoryId: p.categoryId, targetKind: p.targetKind, publishedAt: p.publishedAt })));
+      const names = await targetNames(ctx.app.deps, rows);
+      sendJson(ctx.res, 200, rows.map((p) => ({
+        id: p.id,
+        categoryId: p.categoryId,
+        targetKind: p.targetKind,
+        name: names.get(`${p.targetKind}:${p.targetId}`) ?? '',
+        publishedAt: p.publishedAt,
+      })));
     } catch (error) {
       fail(ctx, error);
     }
@@ -196,17 +222,19 @@ export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
     }
   });
 
-  // Dashboard: scope=mine (own) or all (everything the viewer may see).
+  // Dashboard: scope=mine (own) or all (everything the viewer may see), with names of the targets.
   r.add('GET', '/api/v1/library/publications', { auth: true }, async (ctx: Ctx) => {
     try {
       const scope = ctx.url.searchParams.get('scope') ?? 'all';
       if (scope !== 'mine' && scope !== 'all') throw new LibraryError('invalid_scope');
       const rows = await deps.service(ctx).listForDashboard(viewerOf(ctx), scope);
+      const names = await targetNames(ctx.app.deps, rows);
       sendJson(ctx.res, 200, rows.map((p) => ({
         id: p.id,
         categoryId: p.categoryId,
         targetKind: p.targetKind,
         targetId: p.targetId,
+        name: names.get(`${p.targetKind}:${p.targetId}`) ?? '',
         publisherId: p.publisherId,
         status: p.status,
         publishedAt: p.publishedAt,
