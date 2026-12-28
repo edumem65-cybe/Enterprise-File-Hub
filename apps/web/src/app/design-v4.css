@@ -1,0 +1,116 @@
+/* Design v4 layer: audit log, empty states, page intros, chips, and mobile navigation.
+   Loaded after globals.css so these rules refine the base system without rewriting it. */
+
+:root {
+  --v4-bg: #f7f6f2;
+  --v4-ink: #1e1c18;
+  --v4-muted: #6b675e;
+  --v4-line: #e6e3db;
+  --v4-accent: #1f6f6b;
+  --v4-accent-soft: #e3f1ef;
+  --v4-ok: #2e7d4f;
+  --v4-ok-soft: #e5f3ea;
+  --v4-warn: #a16207;
+  --v4-warn-soft: #faf0d6;
+  --v4-bad: #b42318;
+  --v4-bad-soft: #fbe7e4;
+}
+
+/* Base text size: raise the floor so Persian stays readable everywhere */
+html, body { font-size: 15px; }
+.muted, .ts { font-size: 13px; }
+
+/* Page intro: every page explains itself in one line */
+.page-intro {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  margin: 0 0 20px;
+}
+.page-intro h2 { font-size: 24px; margin: 0 0 4px; }
+.page-intro p { color: var(--v4-muted); font-size: 14px; margin: 0; max-width: 62ch; }
+
+/* Empty states: icon, one sentence, one action */
+.empty-state {
+  display: grid; justify-items: center; gap: 6px; text-align: center;
+  padding: 44px 20px; border: 1px dashed var(--v4-line); border-radius: 14px; background: #fff;
+}
+.empty-state strong { font-size: 16px; font-weight: 500; }
+.empty-state p { margin: 0; color: var(--v4-muted); font-size: 14px; }
+.empty-state-icon {
+  width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--v4-accent-soft); color: var(--v4-accent); font-size: 22px; margin-bottom: 6px;
+}
+
+/* Chips: category filters */
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  border: 1px solid var(--v4-line); background: #fff; color: var(--v4-ink);
+  padding: 7px 12px; border-radius: 999px; font-size: 13px; display: inline-flex; gap: 8px; align-items: center;
+}
+.chip:hover { border-color: #cfc9bb; }
+.chip.active { background: var(--v4-accent); border-color: var(--v4-accent); color: #fff; }
+.chip-count {
+  font-size: 12px; min-width: 22px; padding: 0 6px; border-radius: 999px; text-align: center;
+  background: rgba(0, 0, 0, .06);
+}
+.chip.active .chip-count { background: rgba(255, 255, 255, .22); }
+
+/* Audit log */
+.audit-tools { display: grid; gap: 12px; margin-bottom: 20px; }
+.audit-filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.audit-filters .search { flex: 1 1 260px; }
+.audit-filters select.input { flex: 0 0 auto; width: auto; min-width: 150px; }
+.audit-day { margin-bottom: 22px; }
+.audit-day-title { font-size: 15px; font-weight: 500; margin: 0 0 10px; display: flex; gap: 10px; align-items: baseline; }
+.audit-list {
+  list-style: none; margin: 0; padding: 0; background: #fff;
+  border: 1px solid var(--v4-line); border-radius: 14px; overflow: hidden;
+}
+.audit-item {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  padding: 14px 18px; border-bottom: 1px solid var(--v4-line);
+}
+.audit-item:last-child { border-bottom: 0; }
+.audit-item:hover { background: #fcfbf8; }
+.audit-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--v4-muted); }
+.audit-dot.tone-ok { background: var(--v4-ok); }
+.audit-dot.tone-warn { background: var(--v4-warn); }
+.audit-dot.tone-bad { background: var(--v4-bad); }
+.audit-sentence { margin: 0; font-size: 15px; line-height: 1.7; }
+.audit-sentence strong { font-weight: 500; }
+.audit-target { color: var(--v4-muted); }
+.audit-meta { margin: 2px 0 0; display: flex; gap: 10px; align-items: center; color: var(--v4-muted); font-size: 13px; }
+.audit-outcome { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+.audit-outcome.tone-ok { background: var(--v4-ok-soft); color: var(--v4-ok); }
+.audit-outcome.tone-warn { background: var(--v4-warn-soft); color: var(--v4-warn); }
+.audit-outcome.tone-bad { background: var(--v4-bad-soft); color: var(--v4-bad); }
+.audit-time { color: var(--v4-muted); font-size: 13px; white-space: nowrap; }
+.audit-foot { color: var(--v4-muted); font-size: 13px; margin-top: 16px; }
+
+/* Sidebar and top bar refinements (desktop) */
+.sidebar { background: #1b2b2a; }
+.sidebar .side-label { color: #9fb6b2; letter-spacing: 0; }
+.nav button { font-size: 14px; padding: 10px 12px; }
+.nav button.active { background: rgba(31, 111, 107, .35); box-shadow: inset 3px 0 0 #5fb8b1; }
+.topbar { background: rgba(247, 246, 242, .94); border-bottom: 1px solid var(--v4-line); }
+.topbar h1 { font-size: 18px; font-weight: 500; }
+.topbar .user-chip .btn.small { font-size: 13px; }
+
+/* Hide developer-only controls from regular users (language and direction toggles stay in the user menu) */
+.user-chip .dev-only { display: none; }
+
+/* Mobile: navigation becomes a scrollable strip, tables get breathing room */
+@media (max-width: 680px) {
+  html, body { font-size: 16px; }
+  .sidebar { background: #1b2b2a; }
+  .nav button { font-size: 14px; }
+  .audit-item { grid-template-columns: 10px minmax(0, 1fr); padding: 12px 14px; }
+  .audit-time { grid-column: 2; justify-self: start; }
+  .page-intro h2 { font-size: 20px; }
+  .audit-filters select.input { flex: 1 1 100%; }
+  .empty-state { padding: 32px 16px; }
+}
+
+/* Touch targets: at least 40px on small screens */
+@media (pointer: coarse) {
+  .btn, .chip, .nav button { min-height: 40px; }
+}

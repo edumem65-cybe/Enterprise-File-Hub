@@ -1,0 +1,75 @@
+/* Share dialog: a focused modal with two sections (people and secure link), clear rows and permission chips. */
+
+.sd-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
+  background: rgba(8, 16, 14, .45); font-family: var(--font-body, 'Vazirmatn', Tahoma, sans-serif);
+}
+.sd-dialog {
+  width: min(620px, 100%); max-height: 90vh; overflow: auto; background: #fbfcfc; color: #17231f;
+  border: 1px solid #dde3e1; border-radius: 16px; box-shadow: 0 24px 60px rgba(16, 28, 25, .22);
+  padding: 22px; display: grid; gap: 14px; font-size: 14px; line-height: 1.7;
+}
+.sd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sd-head h2 { font-family: var(--font-display, 'Lalezar', sans-serif); font-weight: 400; font-size: 22px; margin: 0; }
+.sd-head p { margin: 2px 0 0; color: #6b7874; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.sd-close { border: 0; background: #eef2f0; width: 34px; height: 34px; border-radius: 10px; color: #4b5a56; }
+.sd-close:hover { background: #e2e8e6; }
+
+.sd-section { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid #e8ecea; }
+.sd-section h3 { margin: 0; font-size: 14px; font-weight: 500; color: #17231f; }
+
+.sd-form { display: grid; gap: 10px; }
+.sd-input {
+  width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid #d3dbd8;
+  background: #fff; color: #17231f; font: inherit; font-size: 14px; outline: none;
+}
+.sd-input:focus { border-color: #6fb3a6; box-shadow: 0 0 0 3px rgba(31, 79, 69, .12); }
+.sd-perms { display: flex; flex-wrap: wrap; gap: 6px; }
+.sd-perm {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid #d3dbd8; background: #fff; color: #4b5a56; font-size: 12px; cursor: pointer;
+}
+.sd-perm input { accent-color: #1f4f45; }
+.sd-perm.is-on { background: #1f4f45; border-color: #1f4f45; color: #fff; }
+
+.sd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sd-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid #edf1ef; border-radius: 12px; background: #fff;
+}
+.sd-row-body { display: grid; gap: 2px; min-width: 0; }
+.sd-row-body strong { font-weight: 500; color: #17231f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-row-body small { font-size: 12px; color: #6b7874; }
+.sd-empty { padding: 10px 2px; color: #6b7874; font-size: 13px; }
+
+.sd-created {
+  display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: #dff3e8; color: #1f6b47; font-size: 13px;
+}
+.sd-created code {
+  display: block; padding: 8px 10px; border-radius: 8px; background: #fff; color: #17231f;
+  overflow-wrap: anywhere; font-size: 12px;
+}
+
+.notice { border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.notice.error { background: #fbe6e2; color: #a63a2b; }
+.notice.success { background: #dff3e8; color: #1f6b47; }
+
+@media (max-width: 560px) {
+  .sd-dialog { padding: 16px; }
+  .sd-row { flex-direction: column; align-items: stretch; }
+  .sd-row .btn { align-self: flex-end; }
+}
+
+:root[data-theme="dark"] .sd-dialog { background: #172320; border-color: #26362f; color: #e7efec; }
+:root[data-theme="dark"] .sd-head h2, :root[data-theme="dark"] .sd-section h3, :root[data-theme="dark"] .sd-row-body strong { color: #e7efec; }
+:root[data-theme="dark"] .sd-head p, :root[data-theme="dark"] .sd-row-body small, :root[data-theme="dark"] .sd-empty { color: #9bb0aa; }
+:root[data-theme="dark"] .sd-close { background: #22302c; color: #b5c5c0; }
+:root[data-theme="dark"] .sd-section { border-color: #26362f; }
+:root[data-theme="dark"] .sd-input { background: #101917; border-color: #33473f; color: #e7efec; }
+:root[data-theme="dark"] .sd-perm { background: #101917; border-color: #33473f; color: #b5c5c0; }
+:root[data-theme="dark"] .sd-perm.is-on { background: #3b8d7b; border-color: #3b8d7b; color: #07100e; }
+:root[data-theme="dark"] .sd-row { background: #101917; border-color: #26362f; }
+:root[data-theme="dark"] .sd-created { background: #1b4333; color: #8fe0b4; }
+:root[data-theme="dark"] .sd-created code { background: #101917; color: #e7efec; }
+:root[data-theme="dark"] .notice.error { background: #4a2730; color: #ffb4a8; }
+:root[data-theme="dark"] .notice.success { background: #1b4333; color: #8fe0b4; }
