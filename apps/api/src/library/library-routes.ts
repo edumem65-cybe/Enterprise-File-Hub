@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { attachmentHeader, DOWNLOAD_SECURITY_HEADERS } from '../policy/content-disposition.ts';
 import type { UserRecord } from '../app/ports.ts';
+import { verifyPassword } from '../auth/password.ts';
 import type { Ctx } from '../http/context.ts';
 import type { Router } from '../http/router.ts';
 import { sendError, sendJson } from '../http/util.ts';
@@ -20,6 +21,7 @@ export type LibraryRouteDeps = {
 
 const CODE_STATUS: Record<string, number> = {
   forbidden: 403,
+  password_invalid: 403,
   not_found: 404,
   category_not_found: 404,
   target_not_found: 404,
@@ -78,7 +80,7 @@ const parseTime = (v: string | null, fallback: number): number => {
 export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
   // ---- public: no account needed ----
 
-  // Children of a category; no parent lists the top level (level names).
+  // Children of a category; no parent lists the top level.
   r.add('GET', '/api/v1/library/categories', { auth: false, csrf: false }, async (ctx: Ctx) => {
     try {
       const parent = ctx.url.searchParams.get('parent');
@@ -101,7 +103,7 @@ export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
 
   // Anonymous download of a published file. Folder publications are downloaded as a bundle in a later step.
   r.add('GET', '/api/v1/library/publications/:id/download', { auth: false, csrf: false }, async (ctx: Ctx) => {
-    const { app, res, req } = ctx;
+    const { app, res } = ctx;
     try {
       const service = deps.service(ctx);
       const pub = await service.getPublicPublication(ctx.params.id as string);
@@ -130,7 +132,6 @@ export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
         ETag: `"${version.sha256}"`,
       });
       createReadStream(path).pipe(res);
-      void req;
     } catch (error) {
       fail(ctx, error);
     }
@@ -152,9 +153,22 @@ export function registerLibraryRoutes(r: Router, deps: LibraryRouteDeps): void {
     }
   });
 
+  // Security confirmation: the owner or a manager/admin with visibility confirms the publication.
+  // The user must re-enter their password; a wrong password is refused and recorded in the audit log.
   r.add('POST', '/api/v1/library/publications/:id/confirm', { auth: true }, async (ctx: Ctx) => {
     try {
-      await deps.service(ctx).confirm(viewerOf(ctx), ctx.params.id as string);
+      const body = await readBody(ctx.req);
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length === 0) throw new LibraryError('invalid_body');
+      const actor = viewerOf(ctx);
+      const user = await ctx.app.deps.repo.getUser(actor.id);
+      const ok = user?.passwordHash ? await verifyPassword(password, user.passwordHash) : false;
+      if (!ok) {
+        await ctx.app.deps.repo.audit({ at: ctx.app.deps.now(), actorId: actor.id, action: 'library.confirm', resourceType: 'publication', resourceId: ctx.params.id as string, outcome: 'denied', metadata: { reason: 'password_invalid' } });
+        throw new LibraryError('password_invalid');
+      }
+      await deps.service(ctx).confirm(actor, ctx.params.id as string);
+      await ctx.app.deps.repo.audit({ at: ctx.app.deps.now(), actorId: actor.id, action: 'library.confirm', resourceType: 'publication', resourceId: ctx.params.id as string, outcome: 'success' });
       sendJson(ctx.res, 200, { ok: true });
     } catch (error) {
       fail(ctx, error);
