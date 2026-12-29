@@ -99,6 +99,8 @@ export function AppShell({ active, title, description, role, userName, userEmail
       return;
     }
     drawerWasOpen.current = true;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const sidebar = sidebarRef.current;
     const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
@@ -114,7 +116,10 @@ export function AppShell({ active, title, description, role, userName, userEmail
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', trap);
-    return () => document.removeEventListener('keydown', trap);
+    return () => {
+      document.removeEventListener('keydown', trap);
+      document.body.style.overflow = previousBodyOverflow;
+    };
   }, [drawer]);
 
   const applyTheme = (next: 'light' | 'dark') => {
