@@ -283,3 +283,12 @@ button:disabled,[aria-disabled="true"] { cursor:not-allowed!important; }
 :root[data-theme="dark"] .app-standalone .login-form { background:#14231e; border-color:var(--fh-line); }
 :root[data-theme="dark"] .app-standalone .login-form h1 { color:var(--fh-ink); }
 :root[data-theme="dark"] .app-standalone .login-sub { color:var(--fh-muted); }
+
+/* Keyboard-first navigation */
+.app-skip-link {
+  position:fixed; z-index:100; inset-block-start:10px; inset-inline-start:10px;
+  transform:translateY(-160%); padding:10px 16px; border-radius:10px;
+  background:var(--fh-forest-900); color:#fff; font-weight:700; box-shadow:var(--fh-shadow-2);
+}
+.app-skip-link:focus { transform:translateY(0); color:#fff; }
+.app-content:focus { outline:none; }
