@@ -31,6 +31,7 @@ export const metadata: Metadata = {
     template: '%s | هاب فایل سازمانی',
   },
   applicationName: 'هاب فایل سازمانی',
+  robots: { index: false, follow: false },
   description: 'سامانه امن مدیریت، نگهداری، جست‌وجو و اشتراک‌گذاری اسناد و فایل‌های سازمانی با کنترل دسترسی و ثبت رویدادها.',
   openGraph: {
     type: 'website',
