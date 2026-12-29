@@ -28,7 +28,7 @@ test('authenticated shell exposes keyboard skip navigation and an escapable mobi
     status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }),
   }));
   await page.route('**/api/v1/auth/login', (route) => route.fulfill(json({
-    user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100 },
+    user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false },
     usage: { usedBytes: '0', reservedBytes: '0', fileCount: 0, reservedFiles: 0 },
     csrfToken: 'test-csrf-token',
   })));
