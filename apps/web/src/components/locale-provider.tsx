@@ -18,6 +18,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'en' ? 'ltr' : 'rtl';
     try {
       window.localStorage.setItem('filehub:locale', locale);
     } catch {
