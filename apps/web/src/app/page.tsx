@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, json, setCsrfToken } from '@/lib/api';
 import { AppShell } from '@/components/app-shell';
 import { PasswordInput } from '@/components/password-input';
-import { IssuedPasswordDialog } from '@/components/issued-password-dialog';
+import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { ChangePasswordDialog } from '@/components/sections/change-password-dialog';
 import { FilesSection } from '@/components/sections/files-section';
 import { PublicationsSection } from '@/components/sections/publications-section';
@@ -20,6 +20,7 @@ import { ScanSection } from '@/components/sections/scan-section';
 import { AuditSection } from '@/components/sections/audit-section';
 import { ProfileSection } from '@/components/sections/profile-section';
 import { resolveSection, sectionLabel, type Role, type SectionId } from '@/lib/sections';
+import '@/app/login/login.css';
 
 // The one dashboard. Signed out: sign-in. Signed in: the frame and the section chosen by the address bar,
 // limited to the sections the role may see. Nothing else is a page of its own.
@@ -33,7 +34,7 @@ export default function Dashboard() {
   const [checking, setChecking] = useState(true);
   const [section, setSection] = useState<SectionId>('files');
   const [changingPassword, setChangingPassword] = useState(false);
-  const [issued, setIssued] = useState<{ title: string; rows: { label: string; password: string }[] } | null>(null);
+  const [issued, setIssued] = useState<IssuedPassword | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,11 +77,6 @@ export default function Dashboard() {
     setMe(null);
   };
 
-  const navigate = (next: SectionId) => {
-    setSection(next);
-    window.history.replaceState(null, '', `/?section=${next}`);
-  };
-
   if (checking) return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بررسی نشست…</div></div>;
 
   if (!me) {
@@ -118,9 +114,6 @@ export default function Dashboard() {
         onSignOut={() => void signOut()}
         onChangePassword={() => setChangingPassword(true)}
       >
-        <nav className="sr-only" aria-label="بخش‌های داشبورد">
-          <button onClick={() => navigate('files')}>فایل‌های من</button>
-        </nav>
         {section === 'files' && <FilesSection />}
         {section === 'publications' && <PublicationsSection role={role} userId={actorId} />}
         {section === 'favorites' && <FavoritesSection />}
@@ -136,8 +129,13 @@ export default function Dashboard() {
         {section === 'profile' && <ProfileSection me={me} />}
         <p className="muted" style={{ marginTop: 18 }}>نقش شما: {ROLE_NAME[role]}</p>
       </AppShell>
-      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} onChanged={() => setIssued({ title: 'گذرواژه تغییر کرد', rows: [] })} />}
-      {issued && issued.rows.length > 0 && <IssuedPasswordDialog data={issued} onClose={() => setIssued(null)} />}
+      {changingPassword && (
+        <ChangePasswordDialog
+          onClose={() => setChangingPassword(false)}
+          onChanged={() => setIssued({ title: 'گذرواژه با موفقیت تغییر کرد', rows: [] })}
+        />
+      )}
+      {issued && <div className="notice success" role="status" style={{ position: 'fixed', bottom: 16, insetInlineEnd: 16, zIndex: 70 }}>{issued.title} <button className="btn small" onClick={() => setIssued(null)}>بستن</button></div>}
     </>
   );
 }
