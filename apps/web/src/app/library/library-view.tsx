@@ -16,11 +16,11 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export default function LibraryView() {
+export default function LibraryView({ initialCategories = null }: { initialCategories?: Category[] | null }) {
   const [trail, setTrail] = useState<Category[]>([]);
-  const [children, setChildren] = useState<Category[]>([]);
+  const [children, setChildren] = useState<Category[]>(initialCategories ?? []);
   const [files, setFiles] = useState<Publication[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCategories === null);
   const [error, setError] = useState('');
 
   const open = useCallback(async (parent: Category | null) => {
@@ -37,7 +37,7 @@ export default function LibraryView() {
     }
   }, []);
 
-  useEffect(() => { void open(null); }, [open]);
+  useEffect(() => { if (initialCategories === null) void open(null); }, [open, initialCategories]);
 
   const enter = (c: Category) => {
     setTrail((t) => [...t, c]);
