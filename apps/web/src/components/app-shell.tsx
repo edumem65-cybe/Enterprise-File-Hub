@@ -16,6 +16,7 @@ const ICONS: Record<SectionId, string> = {
   'access-requests': '↗',
   documents: '▧',
   users: '♙',
+  'library-categories': '◫',
   reports: '▥',
   quarantine: '⚑',
   scan: '⛨',
