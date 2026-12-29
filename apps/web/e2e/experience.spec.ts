@@ -12,6 +12,8 @@ test('public library has indexable metadata, secure headers and no horizontal ov
   await expect(page.getByRole('heading', { name: 'کتابخانه‌ی عمومی' })).toBeVisible();
   await expect(page).toHaveTitle(/کتابخانه عمومی اسناد/);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /index/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'http://127.0.0.1:3000/library');
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'http://127.0.0.1:3000/library');
   expect(response?.headers()['x-content-type-options']).toBe('nosniff');
   expect(response?.headers()['x-frame-options']).toBe('DENY');
   expect(response?.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin');
