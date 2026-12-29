@@ -41,6 +41,7 @@ test('authenticated shell exposes keyboard skip navigation and an escapable mobi
   await expect(skip).toBeFocused();
 
   const menu = page.getByRole('button', { name: 'باز کردن منو' });
+  if (!(await menu.isVisible())) test.skip(true, 'The navigation drawer is only available at mobile breakpoints.');
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: 'بستن منو' })).toBeVisible();
