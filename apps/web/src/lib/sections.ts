@@ -1,6 +1,6 @@
 // One dashboard, one list of sections. What a person sees depends only on their role.
 // Sections are the only navigation: there are no separate pages for files, public library, or administration.
-// Keep this file the single source of truth for section order, labels and access.
+// This file is the single source of truth for section order, labels and access.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
 
@@ -8,6 +8,7 @@ export type SectionId =
   | 'files'
   | 'publications'
   | 'shared'
+  | 'access-requests'
   | 'favorites'
   | 'recent'
   | 'trash'
@@ -20,46 +21,61 @@ export type SectionId =
   | 'scan'
   | 'audit';
 
+export type SectionGroup = 'کار من' | 'همکاری' | 'مدیریت' | 'سامانه';
+
 export type Section = {
   id: SectionId;
   label: string;
-  group: 'کار من' | 'همکاری' | 'مدیریت' | 'سامانه';
-  // Roles that see this section. Scope within a section (own, managed, or all) is decided by the server.
+  group: SectionGroup;
+  // Roles that see this section. The scope inside a section (own, managed, or all) is decided by the server.
   roles: Role[];
 };
 
+const ALL: Role[] = ['user', 'region_manager', 'super_admin'];
+const MANAGERS: Role[] = ['region_manager', 'super_admin'];
+
 export const SECTIONS: Section[] = [
-  { id: 'files', label: 'فایل‌های من', group: 'کار من', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'publications', label: 'انتشار عمومی', group: 'کار من', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'recent', label: 'اخیر', group: 'کار من', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'favorites', label: 'علاقه‌مندی‌ها', group: 'کار من', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'trash', label: 'سطل زباله', group: 'کار من', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', group: 'همکاری', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'documents', label: 'اسناد', group: 'همکاری', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'users', label: 'کاربران', group: 'مدیریت', roles: ['region_manager', 'super_admin'] },
+  { id: 'files', label: 'فایل‌های من', group: 'کار من', roles: ALL },
+  { id: 'publications', label: 'انتشار عمومی', group: 'کار من', roles: ALL },
+  { id: 'recent', label: 'اخیر', group: 'کار من', roles: ALL },
+  { id: 'favorites', label: 'علاقه‌مندی‌ها', group: 'کار من', roles: ALL },
+  { id: 'trash', label: 'سطل زباله', group: 'کار من', roles: ALL },
+  { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', group: 'همکاری', roles: ALL },
+  { id: 'access-requests', label: 'درخواست‌های دسترسی', group: 'همکاری', roles: ALL },
+  { id: 'documents', label: 'اسناد', group: 'همکاری', roles: ALL },
+  { id: 'users', label: 'کاربران', group: 'مدیریت', roles: MANAGERS },
   { id: 'library-categories', label: 'دسته‌بندی انتشار', group: 'مدیریت', roles: ['super_admin'] },
-  { id: 'reports', label: 'داشبورد و آمار', group: 'مدیریت', roles: ['region_manager', 'super_admin'] },
-  { id: 'quarantine', label: 'قرنطینه', group: 'مدیریت', roles: ['region_manager', 'super_admin'] },
-  { id: 'scan', label: 'بررسی امنیتی', group: 'سامانه', roles: ['user', 'region_manager', 'super_admin'] },
-  { id: 'audit', label: 'گزارش رویدادها', group: 'سامانه', roles: ['region_manager', 'super_admin'] },
-  { id: 'profile', label: 'پروفایل و سهمیه', group: 'سامانه', roles: ['user', 'region_manager', 'super_admin'] },
+  { id: 'reports', label: 'داشبورد و آمار', group: 'مدیریت', roles: MANAGERS },
+  { id: 'quarantine', label: 'قرنطینه', group: 'مدیریت', roles: MANAGERS },
+  { id: 'scan', label: 'بررسی امنیتی', group: 'سامانه', roles: ALL },
+  { id: 'audit', label: 'گزارش رویدادها', group: 'سامانه', roles: MANAGERS },
+  { id: 'profile', label: 'پروفایل و سهمیه', group: 'سامانه', roles: ALL },
 ];
 
-// Sections a role can open, in display order, grouped for the sidebar.
+const GROUP_ORDER: SectionGroup[] = ['کار من', 'همکاری', 'مدیریت', 'سامانه'];
+
+// Sections a role can open, in display order.
 export function sectionsFor(role: Role): Section[] {
   return SECTIONS.filter((s) => s.roles.includes(role));
 }
 
-export function sectionGroups(role: Role): { group: Section['group']; items: Section[] }[] {
-  const order: Section['group'][] = ['کار من', 'همکاری', 'مدیریت', 'سامانه'];
-  return order
-    .map((group) => ({ group, items: sectionsFor(role).filter((s) => s.group === group) }))
+// The same sections grouped for the sidebar, in a fixed group order. Empty groups are dropped.
+export function sectionGroups(role: Role): { group: SectionGroup; items: Section[] }[] {
+  const allowed = sectionsFor(role);
+  return GROUP_ORDER
+    .map((group) => ({ group, items: allowed.filter((s) => s.group === group) }))
     .filter((g) => g.items.length > 0);
 }
 
-// Section to open when the page is loaded without a choice.
-export function defaultSection(role: Role): SectionId {
-  return role === 'user' ? 'files' : 'files';
+// Section shown when the dashboard opens without a choice.
+export function defaultSection(): SectionId {
+  return 'files';
+}
+
+// A section id from the address bar is used only if the role may see it; otherwise the default is shown.
+export function resolveSection(role: Role, requested: string | null | undefined): SectionId {
+  if (requested && SECTIONS.some((s) => s.id === requested && s.roles.includes(role))) return requested as SectionId;
+  return defaultSection();
 }
 
 export function isAllowed(role: Role, id: SectionId): boolean {
