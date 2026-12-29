@@ -30,6 +30,7 @@ Compose توسعه PostgreSQL، Redis و ClamAV را فراهم می‌کند. *
 - [عملیات، امنیت، Backup و بازیابی](docs/operations.md)
 - [ADRها](docs/adr/)
 - [نقشه راه و معیار خروج هر فاز](docs/roadmap.md)
+- [استاندارد طراحی، UX، امنیت و کیفیت فرانت‌اند](docs/frontend-experience-system.md)
 - [پرسش‌های باز](docs/open-questions.md)
 
 ## اصول امنیتی
