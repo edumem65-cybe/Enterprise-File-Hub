@@ -21,6 +21,7 @@ test('public library has indexable metadata, secure headers and no horizontal ov
 });
 
 test('authenticated shell exposes keyboard skip navigation and an escapable mobile drawer', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('filehub:theme', 'dark'));
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({
     status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }),
   }));
@@ -35,6 +36,7 @@ test('authenticated shell exposes keyboard skip navigation and an escapable mobi
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود' }).click();
 
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const skip = page.getByRole('link', { name: 'پرش به محتوای اصلی' });
   await expect(skip).toHaveAttribute('href', '#main-content');
   await skip.focus();
@@ -55,6 +57,8 @@ test('authenticated application is marked private for search engines', async ({ 
   }));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'ورود به حساب' })).toBeVisible();
+  await expect(page.getByLabel('گذرواژه')).toHaveAttribute('type', 'password');
+  await expect(page.locator('.reveal-toggle')).toHaveCount(0);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
