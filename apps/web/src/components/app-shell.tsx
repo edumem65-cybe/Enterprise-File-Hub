@@ -63,6 +63,9 @@ export function AppShell({ active, title, description, role, userName, userEmail
   const [direction, setDirection] = useState<'rtl' | 'ltr'>('rtl');
   const { locale, setLocale } = useLocale();
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drawerWasOpen = useRef(false);
 
   useEffect(() => {
     try {
@@ -89,6 +92,31 @@ export function AppShell({ active, title, description, role, userName, userEmail
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, []);
 
+  useEffect(() => {
+    if (!drawer) {
+      if (drawerWasOpen.current) menuButtonRef.current?.focus();
+      drawerWasOpen.current = false;
+      return;
+    }
+    drawerWasOpen.current = true;
+    const sidebar = sidebarRef.current;
+    const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ) ?? []).filter((element) => element.offsetParent !== null);
+    focusable()[0]?.focus();
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (!items.length) { event.preventDefault(); return; }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', trap);
+    return () => document.removeEventListener('keydown', trap);
+  }, [drawer]);
+
   const applyTheme = (next: 'light' | 'dark') => {
     setTheme(next);
     document.documentElement.dataset.theme = next;
@@ -111,7 +139,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
   return (
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
       <a className="app-skip-link" href="#main-content">پرش به محتوای اصلی</a>
-      <aside className="app-sidebar" aria-label="ناوبری اصلی">
+      <aside ref={sidebarRef} className="app-sidebar" aria-label="ناوبری اصلی">
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
           <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
@@ -148,7 +176,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
       <div className="app-main">
         <header className="app-topbar">
-          <button type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
