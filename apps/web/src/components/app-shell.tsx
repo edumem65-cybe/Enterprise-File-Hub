@@ -92,13 +92,13 @@ export function AppShell({ active, title, description, role, userName, userEmail
   const applyTheme = (next: 'light' | 'dark') => {
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    window.localStorage.setItem('filehub:theme', next);
+    try { window.localStorage.setItem('filehub:theme', next); } catch { /* Session preference remains active. */ }
   };
 
   const applyDirection = (next: 'rtl' | 'ltr') => {
     setDirection(next);
     document.documentElement.dir = next;
-    window.localStorage.setItem('filehub:direction', next);
+    try { window.localStorage.setItem('filehub:direction', next); } catch { /* Session preference remains active. */ }
   };
 
   const applyLocale = (next: 'fa' | 'en') => {
