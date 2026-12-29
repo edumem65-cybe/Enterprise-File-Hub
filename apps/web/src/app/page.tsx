@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, json, setCsrfToken } from '@/lib/api';
 import { AppShell } from '@/components/app-shell';
 import { PasswordInput } from '@/components/password-input';
+import { useLocale } from '@/components/locale-provider';
+import { translate } from '@/lib/i18n';
 import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-password-dialog';
 import { ChangePasswordDialog } from '@/components/sections/change-password-dialog';
 import { FilesSection } from '@/components/sections/files-section';
@@ -31,6 +33,8 @@ type Me = { user: { id: string; role: Role; firstName: string; lastName: string;
 const ROLE_NAME: Record<Role, string> = { user: 'کاربر', region_manager: 'مدیر منطقه', super_admin: 'مدیر ارشد' };
 
 export default function Dashboard() {
+  const { locale, setLocale } = useLocale();
+  const t = (value: string) => translate(value, locale);
   const [me, setMe] = useState<Me | null>(null);
   const [checking, setChecking] = useState(true);
   const [section, setSection] = useState<SectionId>('files');
@@ -72,30 +76,39 @@ export default function Dashboard() {
     }
   };
 
+  const changeLocale = () => {
+    const next = locale === 'fa' ? 'en' : 'fa';
+    setLocale(next);
+    document.documentElement.lang = next;
+    document.documentElement.dir = next === 'en' ? 'ltr' : 'rtl';
+    try { window.localStorage.setItem('filehub:direction', next === 'en' ? 'ltr' : 'rtl'); } catch { /* Session locale still changes. */ }
+  };
+
   const signOut = async () => {
     await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
     setCsrfToken(null);
     setMe(null);
   };
 
-  if (checking) return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بررسی نشست…</div></div>;
+  if (checking) return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> {t('در حال بررسی نشست کاربری…')}</div></div>;
 
   if (!me) {
     return (
       <main className="app-standalone">
         <form className="login-form" onSubmit={login} style={{ width: 'min(400px, 100%)' }}>
-          <h1>ورود به حساب</h1>
-          <p className="login-sub">با ایمیل سازمانی خود وارد شوید.</p>
-          {error && <div className="login-error" role="alert">{error}</div>}
-          <label className="login-field">ایمیل سازمانی
+          <button type="button" className="login-locale" aria-label={locale === 'fa' ? 'Change language' : 'تغییر زبان'} onClick={changeLocale}>{locale === 'fa' ? 'EN' : 'FA'}</button>
+          <h1>{t('ورود به حساب کاربری')}</h1>
+          <p className="login-sub">{t('برای دسترسی به فضای امن فایل‌های سازمانی وارد شوید.')}</p>
+          {error && <div className="login-error" role="alert">{t(error)}</div>}
+          <label className="login-field">{t('ایمیل سازمانی')}
             <input className="login-input" type="email" autoComplete="username" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          <label className="login-field">گذرواژه
+          <label className="login-field">{t('گذرواژه')}
             <PasswordInput className="login-input" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
-          <button className="login-submit" disabled={busy}>{busy ? 'در حال ورود…' : 'ورود'}</button>
-          <a className="login-link" href="/forgot-password">گذرواژه را فراموش کرده‌اید؟</a>
-          <a className="login-link" href="/library">کتابخانه‌ی عمومی</a>
+          <button className="login-submit" disabled={busy}>{busy ? t('در حال ورود…') : t('ورود امن')}</button>
+          <a className="login-link" href="/forgot-password">{t('گذرواژه را فراموش کرده‌اید؟')}</a>
+          <a className="login-link" href="/library">{t('کتابخانه‌ی عمومی')}</a>
         </form>
       </main>
     );
