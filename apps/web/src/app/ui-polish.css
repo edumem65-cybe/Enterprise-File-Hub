@@ -1,0 +1,247 @@
+/* UI polish for the unified dashboard. Loaded last, so it refines the earlier design layers without touching markup.
+   Goals: content centred in the work area, a readable type scale (no text below 13px), clear hierarchy,
+   consistent controls, and a layout that works on phones. */
+
+:root {
+  --ui-radius: 14px;
+  --ui-gap: 18px;
+  --ui-text: 15px;
+  --ui-small: 13.5px;
+  --ui-micro: 12.5px;
+}
+
+/* ---------- Frame and centred content ---------- */
+.app-shell { font-size: var(--ui-text); line-height: 1.75; }
+.app-main { min-width: 0; }
+.app-content {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 22px 32px 56px;
+}
+.app-topbar {
+  padding: 14px 32px;
+  min-height: 72px;
+  border-bottom: 1px solid rgba(22, 35, 31, .06);
+}
+.app-topbar-title h1 { font-size: 24px; font-weight: 500; letter-spacing: 0; }
+.app-topbar-title p { display: block; font-size: var(--ui-small); color: var(--sh-muted); margin-top: 2px; }
+
+/* ---------- Sidebar ---------- */
+.app-sidebar { padding: 26px 16px 20px; gap: 22px; }
+.app-brand strong { font-size: 19px; }
+.app-brand small { font-size: var(--ui-micro); }
+.app-nav { gap: 20px; }
+.app-nav-title { font-size: var(--ui-micro); color: #8ea39e; margin: 0 12px 6px; letter-spacing: .2px; }
+.app-nav-link { font-size: 15px; padding: 10px 12px; border-radius: 11px; gap: 12px; }
+.app-nav-icon { font-size: 16px; width: 22px; }
+.app-sidebar-who strong { font-size: 14px; }
+.app-sidebar-who span { font-size: var(--ui-micro); }
+
+/* ---------- Typographic scale inside sections ---------- */
+.app-shell small,
+.app-shell .muted,
+.app-shell .fp-crumb,
+.app-shell .scs-note { font-size: var(--ui-small); }
+.app-shell small { color: var(--sh-muted); line-height: 1.6; }
+.app-shell h2 { font-size: 22px; }
+.app-shell h3 { font-size: 18px; }
+.app-shell strong { font-weight: 500; }
+.app-shell .muted { color: var(--sh-muted); }
+.app-shell .notice { font-size: 14px; padding: 10px 14px; border-radius: 12px; margin-bottom: 14px; }
+
+/* ---------- Cards, spacing and surfaces ---------- */
+.app-shell .card,
+.app-shell .panel,
+.app-shell .fp-card,
+.app-shell .ld-card,
+.app-shell .doc-card,
+.app-shell .trash-card,
+.app-shell .quar-card,
+.app-shell .shared-card,
+.app-shell .scs-card,
+.app-shell .fl-card,
+.app-shell .profile-card,
+.app-shell .users-card {
+  border-radius: var(--ui-radius);
+  box-shadow: 0 1px 0 rgba(22, 35, 31, .03);
+}
+.app-shell .ld-stat,
+.app-shell .users-stat,
+.app-shell .trash-stat,
+.app-shell .quar-stat,
+.app-shell .shared-stat,
+.app-shell .scs-stat,
+.app-shell .dash-total {
+  padding: 18px 20px;
+  border-radius: var(--ui-radius);
+}
+.app-shell .ld-stat strong,
+.app-shell .users-stat strong,
+.app-shell .trash-stat strong,
+.app-shell .quar-stat strong,
+.app-shell .shared-stat strong,
+.app-shell .scs-stat strong,
+.app-shell .dash-total strong { font-size: 30px; }
+.app-shell .ld-stat span,
+.app-shell .users-stat span,
+.app-shell .trash-stat span,
+.app-shell .quar-stat span,
+.app-shell .shared-stat span,
+.app-shell .scs-stat span,
+.app-shell .dash-total span { font-size: var(--ui-small); }
+
+/* ---------- Controls ---------- */
+.app-shell .btn {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 14px;
+  border-radius: 11px;
+  white-space: nowrap;
+}
+.app-shell .btn.small { min-height: 32px; padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+.app-shell .btn:disabled { opacity: .55; cursor: not-allowed; }
+.app-shell .input,
+.app-shell select,
+.app-shell .fp-search,
+.app-shell .fp-sort,
+.app-shell .ld-input,
+.app-shell .trash-search,
+.app-shell .shared-search,
+.app-shell .users-search,
+.app-shell .users-select,
+.app-shell .quar-search,
+.app-shell .quar-select,
+.app-shell .fl-search,
+.app-shell .doc-input {
+  min-height: 42px;
+  font-size: 14px;
+  border-radius: 11px;
+}
+.app-shell select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7874' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
+}
+.app-shell .chip { font-size: 14px; padding: 7px 14px; }
+.app-shell .chip-count { font-size: 12px; }
+
+/* ---------- Tables ---------- */
+.app-shell table th { font-size: var(--ui-small); font-weight: 500; padding: 12px 16px; }
+.app-shell table td { font-size: 14px; padding: 14px 16px; }
+.app-shell .fp-row-actions .btn,
+.app-shell .trash-actions .btn,
+.app-shell .users-table td .btn { margin-block: 2px; }
+
+/* ---------- Rows and lists ---------- */
+.app-shell .ld-row,
+.app-shell .fl-item,
+.app-shell .shared-item,
+.app-shell .quar-item,
+.app-shell .audit-item { padding: 16px 20px; gap: 14px; }
+.app-shell .ld-body strong,
+.app-shell .fl-body strong,
+.app-shell .shared-body strong,
+.app-shell .quar-body strong,
+.app-shell .trash-file strong { font-size: 15px; }
+.app-shell .ld-pill,
+.app-shell .fp-scan,
+.app-shell .shared-scan,
+.app-shell .fl-scan,
+.app-shell .quar-state,
+.app-shell .trash-left,
+.app-shell .scs-pill { font-size: 13px; padding: 4px 12px; }
+
+/* ---------- File grid ---------- */
+.app-shell .fp-grid { gap: 14px; padding: 18px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.app-shell .fp-file,
+.app-shell .fp-folder { padding: 16px; border-radius: 13px; }
+.app-shell .fp-folder strong,
+.app-shell .fp-file strong { font-size: 15px; }
+.app-shell .fp-file-actions { gap: 6px; }
+.app-shell .fp-tools { padding: 14px 18px; gap: 10px; }
+
+/* ---------- Empty states ---------- */
+.app-shell .ld-empty,
+.app-shell .fp-empty,
+.app-shell .trash-empty,
+.app-shell .quar-empty,
+.app-shell .shared-empty,
+.app-shell .scs-empty,
+.app-shell .fl-empty,
+.app-shell .users-empty { padding: 56px 20px; }
+.app-shell .ld-empty strong,
+.app-shell .fp-empty strong,
+.app-shell .trash-empty strong,
+.app-shell .quar-empty strong,
+.app-shell .shared-empty strong,
+.app-shell .scs-empty strong,
+.app-shell .fl-empty strong { font-size: 17px; }
+
+/* ---------- Dashboard and section grids ---------- */
+.app-shell .ld-summary,
+.app-shell .trash-summary,
+.app-shell .quar-summary,
+.app-shell .shared-summary,
+.app-shell .scs-summary,
+.app-shell .users-summary { gap: 16px; margin-bottom: 20px; }
+.app-shell .dash-grid,
+.app-shell .doc-layout { gap: 18px; }
+.app-shell .profile-grid { gap: 18px; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1080px) {
+  .app-content { padding: 20px 22px 48px; }
+  .app-topbar { padding: 12px 22px; }
+}
+
+/* ---------- Phone ---------- */
+@media (max-width: 820px) {
+  :root { --ui-text: 15px; }
+  .app-topbar { padding: 10px 14px; min-height: 60px; gap: 10px; }
+  .app-topbar-title h1 { font-size: 19px; }
+  .app-topbar-title p { display: none; }
+  .app-content { padding: 16px 14px 44px; }
+  .app-shell .btn { min-height: 40px; }
+  .app-shell .btn.small { min-height: 36px; }
+  .app-shell .fp-card,
+  .app-shell .ld-card,
+  .app-shell .trash-card,
+  .app-shell .quar-card,
+  .app-shell .shared-card,
+  .app-shell .scs-card,
+  .app-shell .users-card { border-radius: 12px; }
+  .app-shell .fp-tools,
+  .app-shell .trash-tools,
+  .app-shell .shared-tools { flex-direction: column; align-items: stretch; }
+  .app-shell .fp-search,
+  .app-shell .fp-sort,
+  .app-shell .trash-search,
+  .app-shell .shared-search { max-width: none; width: 100%; }
+  .app-shell .ld-row { padding: 14px; }
+  .app-shell .ld-actions,
+  .app-shell .fl-actions,
+  .app-shell .trash-actions { flex-wrap: wrap; }
+}
+
+@media (max-width: 480px) {
+  .app-content { padding: 14px 12px 40px; }
+  .app-topbar-actions { gap: 6px; }
+  .app-shell .ld-stat strong,
+  .app-shell .users-stat strong,
+  .app-shell .trash-stat strong,
+  .app-shell .quar-stat strong,
+  .app-shell .shared-stat strong,
+  .app-shell .scs-stat strong { font-size: 24px; }
+  .app-shell .fp-grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
+  .app-shell .fp-file-actions .btn { flex: 1 1 auto; }
+}
+
+/* ---------- Focus and motion ---------- */
+.app-shell :focus-visible { outline: 2px solid #2b8c82; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell * { transition: none !important; animation: none !important; }
+}

@@ -2,26 +2,27 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale } from '@/components/locale-provider';
+import { Icon, type IconName } from '@/components/icons';
 import { sectionGroups, type Role, type SectionId } from '@/lib/sections';
 
 // Application frame of the unified dashboard: a sidebar built from the section registry, a top bar with
 // language, direction, theme and one user menu (profile, change password, sign out), and a drawer on small screens.
 
-const ICONS: Record<SectionId, string> = {
-  files: '▤',
-  publications: '◈',
-  favorites: '★',
-  trash: '⌫',
-  shared: '⇄',
-  'access-requests': '↗',
-  documents: '▧',
-  users: '♙',
-  'library-categories': '◫',
-  reports: '▥',
-  quarantine: '⚑',
-  scan: '⛨',
-  audit: '≡',
-  profile: '◉',
+const ICONS: Record<SectionId, IconName> = {
+  files: 'files',
+  publications: 'publish',
+  favorites: 'favorites',
+  trash: 'trash',
+  shared: 'shared',
+  'access-requests': 'requests',
+  documents: 'documents',
+  users: 'users',
+  'library-categories': 'categories',
+  reports: 'reports',
+  quarantine: 'quarantine',
+  scan: 'scan',
+  audit: 'audit',
+  profile: 'profile',
 };
 
 const ROLE_LABEL: Record<Role, string> = { user: 'کاربر', region_manager: 'مدیر منطقه', super_admin: 'مدیر ارشد' };
@@ -96,8 +97,8 @@ export function AppShell({ active, title, description, role, userName, userEmail
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
       <aside className="app-sidebar" aria-label="ناوبری اصلی">
         <div className="app-brand">
-          <span className="app-brand-mark" aria-hidden="true">▣</span>
-          <span><strong>هاب فایل سازمانی</strong><small>مدیریت امن فایل</small></span>
+          <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
+          <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
         </div>
         <nav className="app-nav">
           {sectionGroups(role).map((g) => (
@@ -111,7 +112,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                   aria-current={item.id === active ? 'page' : undefined}
                   onClick={() => setDrawer(false)}
                 >
-                  <span className="app-nav-icon" aria-hidden="true">{ICONS[item.id]}</span>
+                  <span className="app-nav-icon" aria-hidden="true"><Icon name={ICONS[item.id]} size={19} /></span>
                   <span>{item.label}</span>
                 </a>
               ))}
@@ -131,7 +132,9 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
       <div className="app-main">
         <header className="app-topbar">
-          <button className="app-menu-btn" aria-label="باز کردن منو" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>☰</button>
+          <button className="app-menu-btn" aria-label="باز کردن منو" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+            <Icon name="menu" size={20} />
+          </button>
           <div className="app-topbar-title">
             <h1>{title}</h1>
             {description && <p>{description}</p>}
@@ -140,7 +143,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
             <Segmented label="زبان" value={locale === 'en' ? 'en' : 'fa'} onChange={(v) => applyLocale(v as 'fa' | 'en')} options={[{ value: 'fa', text: 'FA' }, { value: 'en', text: 'EN' }]} />
             <Segmented label="جهت صفحه" value={direction} onChange={(v) => applyDirection(v as 'rtl' | 'ltr')} options={[{ value: 'rtl', text: 'RTL' }, { value: 'ltr', text: 'LTR' }]} />
             <button type="button" className="app-icon-btn" aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'} onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
-              {theme === 'dark' ? '☀' : '☾'}
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
             </button>
             <div className="app-usermenu" ref={menuRef}>
               <button className="app-usermenu-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
@@ -153,15 +156,25 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     <strong>{userName}</strong>
                     <span className="muted">{ROLE_LABEL[role]}</span>
                   </div>
-                  <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
-                  {onChangePassword && <button role="menuitem" className="app-menu-item" onClick={() => { setMenu(false); onChangePassword(); }}>تغییر گذرواژه</button>}
-                  {onSignOut && <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>خروج از حساب</button>}
+                  <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>
+                    <Icon name="profile" size={17} /> پروفایل و سهمیه
+                  </a>
+                  {onChangePassword && (
+                    <button role="menuitem" className="app-menu-item" onClick={() => { setMenu(false); onChangePassword(); }}>
+                      <Icon name="key" size={17} /> تغییر گذرواژه
+                    </button>
+                  )}
+                  {onSignOut && (
+                    <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>
+                      <Icon name="logout" size={17} /> خروج از حساب
+                    </button>
+                  )}
                 </div>
               )}
             </div>
           </div>
         </header>
-        <main className="app-content">{children}</main>
+        <main className="app-content" data-entered="true">{children}</main>
       </div>
     </div>
   );
