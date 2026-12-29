@@ -43,6 +43,8 @@ test('authenticated shell exposes keyboard skip navigation and an escapable mobi
   await expect(skip).toHaveAttribute('href', '#main-content');
   await skip.focus();
   await expect(skip).toBeFocused();
+  // The focused skip link overlays the page; move keyboard focus before pointer interaction.
+  await page.keyboard.press('Tab');
 
   const menu = page.getByRole('button', { name: 'باز کردن منو' });
   if (!(await menu.isVisible())) test.skip(true, 'The navigation drawer is only available at mobile breakpoints.');
