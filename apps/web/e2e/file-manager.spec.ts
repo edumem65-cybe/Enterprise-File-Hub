@@ -30,7 +30,7 @@ test('authenticated user reaches the empty file workspace', async ({ page }) => 
   await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await expect(page.getByRole('heading', { name: 'مدیریت فایل‌ها' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'فایل‌های من' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'پوشه‌ی جدید' })).toBeVisible();
 });
 
@@ -46,7 +46,7 @@ test('administrator role exposes user administration navigation', async ({ page 
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await expect(page.getByRole('link', { name: 'مدیریت کاربران' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'کاربران' })).toBeVisible();
 });
 
 
