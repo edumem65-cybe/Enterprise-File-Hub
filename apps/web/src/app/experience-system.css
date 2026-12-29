@@ -218,7 +218,7 @@ button:disabled,[aria-disabled="true"] { cursor:not-allowed!important; }
 @media (max-width:900px) {
   .app-shell { grid-template-columns:minmax(0,1fr); }
   .app-sidebar {
-    position:fixed; z-index:50; inset-block:0; inset-inline-end:0;
+    position:fixed; z-index:50; inset-block:0; inset-inline-start:0; inset-inline-end:auto;
     width:min(310px,88vw); height:100dvh; transform:translateX(105%);
     transition:transform 220ms cubic-bezier(.2,.75,.25,1);
   }
@@ -360,7 +360,7 @@ button:disabled,[aria-disabled="true"] { cursor:not-allowed!important; }
 /* Mobile-first application frame: the drawer is the default; desktop progressively restores the rail. */
 .app-shell { grid-template-columns:minmax(0,1fr); }
 .app-sidebar {
-  position:fixed; z-index:50; inset-block:0; inset-inline-end:0;
+  position:fixed; z-index:50; inset-block:0; inset-inline-start:0; inset-inline-end:auto;
   width:min(310px,88vw); height:100dvh; transform:translateX(105%);
   transition:transform 220ms cubic-bezier(.2,.75,.25,1);
 }
