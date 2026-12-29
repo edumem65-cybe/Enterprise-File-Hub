@@ -1,0 +1,330 @@
+/* Modern layer for the unified dashboard.
+   Palette: archive ink (sidebar), paper (canvas), library green (action), brass (emphasis, sparingly).
+   Motion: one page-entry sequence per visit, plus short responses to a person's own actions. Reduced motion is respected.
+   Gradients appear only where they carry meaning: the sidebar depth, the primary action, progress and stat accents. */
+
+:root {
+  --m-ink: #0e1b19;
+  --m-ink-2: #142623;
+  --m-paper: #eef3f1;
+  --m-card: #fbfcfc;
+  --m-green: #1f6f66;
+  --m-green-2: #2f8a7e;
+  --m-brass: #c9a24a;
+  --m-brass-soft: #f6efdb;
+  --m-line: #dce5e2;
+  --m-text: #14211e;
+  --m-muted: #66736f;
+  --m-ok: #1f7a4d;
+  --m-bad: #b2412d;
+  --m-warn: #a8741a;
+  --m-ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* ---------- Canvas and sidebar depth ---------- */
+.app-shell {
+  background:
+    radial-gradient(1200px 520px at 100% -10%, rgba(201, 162, 74, .08), transparent 60%),
+    var(--m-paper);
+  color: var(--m-text);
+}
+.app-sidebar {
+  background:
+    radial-gradient(260px 180px at 0% 0%, rgba(201, 162, 74, .16), transparent 70%),
+    linear-gradient(180deg, var(--m-ink) 0%, var(--m-ink-2) 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .04);
+}
+.app-brand-mark {
+  background: linear-gradient(140deg, #cfe9e2 0%, #8fcfbf 100%);
+  color: #0e1b19;
+  box-shadow: 0 6px 18px rgba(143, 207, 191, .25);
+}
+.app-nav-link { color: #c3d3ce; }
+.app-nav-link:hover { background: rgba(255, 255, 255, .055); color: #fff; }
+.app-nav-link.is-active {
+  background: linear-gradient(90deg, rgba(201, 162, 74, .18), rgba(201, 162, 74, .04));
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 74, .22);
+}
+.app-nav-link.is-active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -14px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--m-brass);
+  box-shadow: 0 0 12px rgba(201, 162, 74, .6);
+}
+.app-nav-link.is-active .app-nav-icon { color: var(--m-brass); }
+.app-nav-icon { display: grid; place-items: center; color: #8fb3aa; transition: color .2s var(--m-ease); }
+.app-nav-link:hover .app-nav-icon { color: #d9efe9; }
+.app-nav-count { background: linear-gradient(135deg, #d9644a, #b2412d); box-shadow: 0 2px 8px rgba(178, 65, 45, .35); }
+
+/* ---------- Top bar ---------- */
+.app-topbar {
+  background: rgba(238, 243, 241, .82);
+  backdrop-filter: saturate(160%) blur(10px);
+  -webkit-backdrop-filter: saturate(160%) blur(10px);
+  border-bottom: 1px solid rgba(20, 33, 30, .06);
+}
+.app-topbar-title h1 {
+  background: linear-gradient(90deg, var(--m-ink) 0%, var(--m-green) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.app-icon-btn, .app-menu-btn {
+  display: inline-grid;
+  place-items: center;
+  color: var(--m-green);
+  transition: transform .2s var(--m-ease), background-color .2s;
+}
+.app-icon-btn:hover, .app-menu-btn:hover { background: #ffffff; transform: translateY(-1px); }
+.app-usermenu-btn { transition: box-shadow .2s var(--m-ease); }
+.app-usermenu-btn:hover { box-shadow: 0 6px 18px rgba(20, 33, 30, .08); }
+.app-avatar {
+  background: linear-gradient(135deg, #cfe9e2, #9fd6c8);
+  color: var(--m-ink);
+}
+.app-menu {
+  transform-origin: top left;
+  animation: m-pop .22s var(--m-ease) both;
+  border-color: rgba(20, 33, 30, .08);
+  box-shadow: 0 22px 48px rgba(14, 27, 25, .16);
+}
+.app-menu-item { display: flex; align-items: center; gap: 10px; color: var(--m-text); }
+.app-menu-item svg { color: var(--m-green); flex-shrink: 0; }
+.app-menu-item.danger svg { color: var(--m-bad); }
+
+/* ---------- Page entry: one orchestrated sequence per visit ---------- */
+.app-content[data-entered="true"] > * {
+  animation: m-rise .5s var(--m-ease) both;
+}
+.app-content[data-entered="true"] > *:nth-child(2) { animation-delay: .05s; }
+.app-content[data-entered="true"] > *:nth-child(3) { animation-delay: .1s; }
+.app-content[data-entered="true"] > *:nth-child(4) { animation-delay: .15s; }
+
+@keyframes m-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m-pop {
+  from { opacity: 0; transform: scale(.97) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Primary action and emphasis ---------- */
+.app-shell .btn.primary,
+.app-shell .login-submit {
+  background: linear-gradient(135deg, var(--m-green-2) 0%, var(--m-green) 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(31, 111, 102, .28), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: transform .18s var(--m-ease), box-shadow .18s var(--m-ease), filter .18s;
+}
+.app-shell .btn.primary:hover:not(:disabled),
+.app-shell .login-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(31, 111, 102, .34), inset 0 1px 0 rgba(255, 255, 255, .18);
+  filter: saturate(1.05);
+}
+.app-shell .btn.primary:active:not(:disabled) { transform: translateY(0); }
+.app-shell .btn.danger { background: #fff; color: var(--m-bad); border-color: #efcdc4; }
+.app-shell .btn.danger:hover:not(:disabled) { background: #fdf3f0; }
+.app-shell .btn { transition: background-color .18s, border-color .18s, transform .18s var(--m-ease); }
+.app-shell .btn:active:not(:disabled) { transform: translateY(1px); }
+
+/* ---------- Stat cards: an accent rule, not a wash ---------- */
+.app-shell .ld-stat,
+.app-shell .users-stat,
+.app-shell .trash-stat,
+.app-shell .quar-stat,
+.app-shell .shared-stat,
+.app-shell .scs-stat,
+.app-shell .dash-total {
+  position: relative;
+  overflow: hidden;
+  background: var(--m-card);
+}
+.app-shell .ld-stat::before,
+.app-shell .users-stat::before,
+.app-shell .trash-stat::before,
+.app-shell .quar-stat::before,
+.app-shell .shared-stat::before,
+.app-shell .scs-stat::before,
+.app-shell .dash-total::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--m-green-2), var(--m-green));
+}
+.app-shell .ld-stat strong,
+.app-shell .users-stat strong,
+.app-shell .trash-stat strong,
+.app-shell .quar-stat strong,
+.app-shell .shared-stat strong,
+.app-shell .scs-stat strong,
+.app-shell .dash-total strong {
+  background: linear-gradient(135deg, var(--m-ink) 0%, var(--m-green) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.app-shell .is-wait::before,
+.app-shell .quar-stat.is-alert::before { background: linear-gradient(90deg, #d9b35d, var(--m-brass)); }
+.app-shell .quar-stat.is-alert::before,
+.app-shell .scs-stat.is-bad::before,
+.app-shell .trash-stat.is-bad::before { background: linear-gradient(90deg, #d9725b, var(--m-bad)); }
+.app-shell .scs-stat.is-ok::before { background: linear-gradient(90deg, #5fbf8c, var(--m-ok)); }
+
+/* ---------- Cards and surfaces ---------- */
+.app-shell .fp-card,
+.app-shell .ld-card,
+.app-shell .trash-card,
+.app-shell .quar-card,
+.app-shell .shared-card,
+.app-shell .scs-card,
+.app-shell .fl-card,
+.app-shell .users-card,
+.app-shell .profile-card,
+.app-shell .doc-card {
+  background: var(--m-card);
+  border-color: var(--m-line);
+  box-shadow: 0 1px 2px rgba(14, 27, 25, .04), 0 8px 24px rgba(14, 27, 25, .03);
+}
+.app-shell .fp-tools,
+.app-shell .trash-tools,
+.app-shell .shared-tools,
+.app-shell .fl-tools {
+  background: linear-gradient(180deg, #ffffff, var(--m-card));
+}
+
+/* ---------- Files: interactive tiles respond to the person ---------- */
+.app-shell .fp-file,
+.app-shell .fp-folder {
+  transition: transform .2s var(--m-ease), box-shadow .2s var(--m-ease), border-color .2s;
+}
+.app-shell .fp-file:hover,
+.app-shell .fp-folder:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #b9ccc6;
+  box-shadow: 0 12px 28px rgba(14, 27, 25, .08);
+}
+.app-shell .fp-folder-icon { background: var(--m-brass-soft); color: #7d5e1c; }
+.app-shell .fp-file-icon { background: linear-gradient(135deg, #e0f1ec, #c7e6dd); color: var(--m-green); }
+.app-shell .fp-folder-icon,
+.app-shell .fp-file-icon { box-shadow: inset 0 0 0 1px rgba(20, 33, 30, .04); }
+.app-shell .file-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 18px 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(201, 162, 74, .14), rgba(201, 162, 74, .04));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 74, .25);
+  font-size: 14px;
+}
+
+/* ---------- Progress: a gradient that carries the value ---------- */
+.app-shell .profile-bar span,
+.app-shell .scs-bar span,
+.app-shell .up-bar span,
+.app-shell .dash-bar-track span {
+  background: linear-gradient(90deg, var(--m-green-2), var(--m-green));
+  box-shadow: 0 0 10px rgba(47, 138, 126, .35);
+}
+.app-shell .scs-item.tone-bad .scs-bar span { background: linear-gradient(90deg, #d9725b, var(--m-bad)); }
+.app-shell .scs-item.tone-ok .scs-bar span { background: linear-gradient(90deg, #5fbf8c, var(--m-ok)); }
+
+/* ---------- Status pills: colour with a dot, readable at a glance ---------- */
+.app-shell .scs-pill,
+.app-shell .fp-scan,
+.app-shell .shared-scan,
+.app-shell .fl-scan,
+.app-shell .quar-state,
+.app-shell .ld-pill,
+.app-shell .trash-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-shell .scs-pill::before,
+.app-shell .fp-scan::before,
+.app-shell .shared-scan::before,
+.app-shell .fl-scan::before,
+.app-shell .quar-state::before,
+.app-shell .ld-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .85;
+}
+
+/* ---------- Focus, selection and inputs ---------- */
+.app-shell :focus-visible { outline: 2px solid var(--m-brass); outline-offset: 2px; }
+.app-shell ::selection { background: rgba(201, 162, 74, .3); }
+.app-shell .input:focus,
+.app-shell .fp-search:focus,
+.app-shell .ld-input:focus,
+.app-shell .trash-search:focus,
+.app-shell .shared-search:focus,
+.app-shell .users-search:focus,
+.app-shell .quar-search:focus,
+.app-shell .fl-search:focus,
+.app-shell .doc-input:focus {
+  border-color: var(--m-green-2);
+  box-shadow: 0 0 0 4px rgba(47, 138, 126, .14);
+}
+
+/* ---------- Loading: a calm shimmer instead of a bare spinner ---------- */
+.app-shell .loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 0;
+  color: var(--m-muted);
+}
+.app-shell .loading-spinner {
+  border-color: rgba(31, 111, 102, .2);
+  border-top-color: var(--m-green);
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .app-content[data-entered="true"] > *,
+  .app-menu { animation: none !important; }
+  .app-shell .fp-file:hover,
+  .app-shell .fp-folder:hover:not(:disabled),
+  .app-shell .btn.primary:hover:not(:disabled) { transform: none; }
+}
+
+/* ---------- Dark theme: the same identity on the ink canvas ---------- */
+:root[data-theme="dark"] .app-shell {
+  background:
+    radial-gradient(1000px 500px at 100% -10%, rgba(201, 162, 74, .07), transparent 60%),
+    #0b1513;
+  color: #e4eeeb;
+}
+:root[data-theme="dark"] .app-topbar { background: rgba(11, 21, 19, .8); border-color: rgba(255, 255, 255, .06); }
+:root[data-theme="dark"] .app-topbar-title h1 {
+  background: linear-gradient(90deg, #e4eeeb 0%, #8fd0bd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-theme="dark"] .app-shell .fp-card,
+:root[data-theme="dark"] .app-shell .ld-card,
+:root[data-theme="dark"] .app-shell .trash-card,
+:root[data-theme="dark"] .app-shell .quar-card,
+:root[data-theme="dark"] .app-shell .shared-card,
+:root[data-theme="dark"] .app-shell .scs-card,
+:root[data-theme="dark"] .app-shell .users-card,
+:root[data-theme="dark"] .app-shell .profile-card,
+:root[data-theme="dark"] .app-shell .doc-card { background: #13221f; border-color: #213734; }
