@@ -5,19 +5,17 @@ import { useLocale } from '@/components/locale-provider';
 import { sectionGroups, type Role, type SectionId } from '@/lib/sections';
 
 // Application frame of the unified dashboard: a sidebar built from the section registry, a top bar with
-// language, direction, theme and one user menu, and a drawer on small screens. Sections are the only navigation.
+// language, direction, theme and one user menu (profile, change password, sign out), and a drawer on small screens.
 
 const ICONS: Record<SectionId, string> = {
   files: '▤',
   publications: '◈',
-  recent: '◷',
   favorites: '★',
   trash: '⌫',
   shared: '⇄',
   'access-requests': '↗',
   documents: '▧',
   users: '♙',
-  'library-categories': '◫',
   reports: '▥',
   quarantine: '⚑',
   scan: '⛨',
@@ -35,6 +33,7 @@ type ShellProps = {
   userName: string;
   userEmail: string;
   onSignOut?: () => void;
+  onChangePassword?: () => void;
   children: ReactNode;
 };
 
@@ -55,7 +54,7 @@ function Segmented({ label, options, value, onChange }: {
   );
 }
 
-export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, children }: ShellProps) {
+export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, onChangePassword, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -154,6 +153,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     <span className="muted">{ROLE_LABEL[role]}</span>
                   </div>
                   <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
+                  {onChangePassword && <button role="menuitem" className="app-menu-item" onClick={() => { setMenu(false); onChangePassword(); }}>تغییر گذرواژه</button>}
                   {onSignOut && <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>خروج از حساب</button>}
                 </div>
               )}
