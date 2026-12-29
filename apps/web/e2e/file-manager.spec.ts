@@ -31,7 +31,7 @@ test('authenticated user reaches the empty file workspace', async ({ page }) => 
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await expect(page.getByRole('heading', { name: 'مدیریت فایل‌ها' })).toBeVisible();
-  await expect(page.getByText('فایل‌ها و پوشه‌های فضای کاری خود را مدیریت کنید.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'پوشه‌ی جدید' })).toBeVisible();
 });
 
 
@@ -86,8 +86,8 @@ test('administrator can permanently delete selected Trash items with an audit re
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await page.getByRole('link', { name: 'سطل زباله' }).click();
   await page.getByRole('checkbox', { name: 'انتخاب old-report.pdf' }).check();
-  await page.getByRole('button', { name: /حذف دائمی انتخاب‌شده‌ها/ }).click();
-  await expect(page.getByText('سطل زباله خالی است.')).toBeVisible();
+  await page.getByRole('button', { name: 'حذف دائمی انتخاب‌ها' }).click();
+  await expect(page.getByText('سطل زباله خالی است')).toBeVisible();
 });
 
 
@@ -110,11 +110,11 @@ test('user can download selected historical versions as one ZIP', async ({ page 
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await page.getByRole('button', { name: 'نسخه‌ها' }).click();
-  await page.getByRole('checkbox', { name: 'انتخاب نسخه 1' }).check();
-  await page.getByRole('checkbox', { name: 'انتخاب نسخه 2' }).check();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه ۱' }).check();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه ۲' }).check();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: /دریافت گروهی نسخه‌های انتخاب‌شده/ }).click(),
+    page.getByRole('button', { name: /دریافت گروهی/ }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('file-versions.zip');
 });
@@ -151,9 +151,9 @@ test('user can remove eligible historical versions while retaining the current v
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
   await page.getByRole('button', { name: 'نسخه‌ها' }).click();
-  await page.getByRole('checkbox', { name: 'انتخاب نسخه 1' }).check();
+  await page.getByRole('checkbox', { name: 'انتخاب نسخه ۱' }).check();
   await page.getByLabel('دلیل حذف نسخه‌های تاریخی').fill('approved old version cleanup');
   await page.getByRole('button', { name: 'حذف نسخه‌های انتخاب‌شده' }).click();
-  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 1' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه 2' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه ۱' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'انتخاب نسخه ۲' })).toBeVisible();
 });
