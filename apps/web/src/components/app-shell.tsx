@@ -104,7 +104,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
     const sidebar = sidebarRef.current;
     const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-    ) ?? []).filter((element) => element.offsetParent !== null);
+    ) ?? []).filter((element) => element.getClientRects().length > 0);
     focusable()[0]?.focus();
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
