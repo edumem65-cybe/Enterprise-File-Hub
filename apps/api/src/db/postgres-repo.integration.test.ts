@@ -25,6 +25,8 @@ test('PostgresRepo against a real PostgreSQL', { skip }, async (t) => {
   const pg = (await import(pgModule)) as { Pool: new (cfg: object) => SqlPool & { end(): Promise<void> } };
   const schema = `file_upload_it_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
   const admin = new pg.Pool({ connectionString: url, max: 1 });
+  // Install shared extensions in public before applying migrations in the isolated schema.
+  await admin.query('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public');
   await admin.query(`CREATE SCHEMA ${schema}`);
   const pool = new pg.Pool({ connectionString: url, max: 10, options: `-c search_path=${schema},public` });
 
