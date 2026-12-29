@@ -112,9 +112,7 @@ export function PublicationsSection({ role, userId }: { role: Role; userId: stri
   };
 
   const confirm = (p: Pub) => {
-    const pass = window.prompt('برای تأیید امنیتی، گذرواژه‌ی خود را دوباره وارد کنید:');
-    if (!pass) return;
-    void run(() => api(`/api/v1/library/publications/${p.id}/confirm`, { method: 'POST', body: JSON.stringify({ password: pass }) }), 'انتشار تأیید شد');
+    void run(() => api(`/api/v1/library/publications/${p.id}/confirm`, { method: 'POST', body: '{}' }), 'انتشار تأیید شد');
   };
 
   const withdraw = (p: Pub) => {
