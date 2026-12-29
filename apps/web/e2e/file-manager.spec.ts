@@ -52,7 +52,7 @@ test('administrator role exposes user administration navigation', async ({ page 
 
 test('administrator can permanently delete selected Trash items with an audit reason', async ({ page }) => {
   let meReads = 0;
-  let trashReads = 0;
+  let trashPurged = false;
   await page.route('**/api/v1/auth/me', (route) => {
     meReads++;
     if (meReads === 1) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) });
@@ -66,14 +66,12 @@ test('administrator can permanently delete selected Trash items with an audit re
     usage: { usedBytes: '0', reservedBytes: '0', fileCount: 0, reservedFiles: 0 }, csrfToken: 'test-csrf-token',
   })));
   await page.route('**/api/v1/folders', (route) => route.fulfill(json({ folder: null, breadcrumb: [], folders: [], files: [] })));
-  await page.route('**/api/v1/trash', (route) => {
-    trashReads++;
-    return route.fulfill(json(trashReads === 1 ? [{ fileId: 'trash-file-1', name: 'old-report.pdf', sizeBytes: '123', trashedAt: 1_700_000_000_000, ownerId: 'admin-1' }] : []));
-  });
+  await page.route('**/api/v1/trash', (route) => route.fulfill(json(trashPurged ? [] : [{ fileId: 'trash-file-1', name: 'old-report.pdf', sizeBytes: '123', trashedAt: 1_700_000_000_000, ownerId: 'admin-1' }])));
   await page.route('**/api/v1/trash/purge-batch', async (route) => {
     const body = route.request().postDataJSON() as { fileIds: string[]; reason: string };
     expect(body.fileIds).toEqual(['trash-file-1']);
     expect(body.reason).toBe('approved bulk cleanup');
+    trashPurged = true;
     await route.fulfill(json({ purged: ['trash-file-1'], failed: [] }));
   });
   page.on('dialog', async (dialog) => {
@@ -122,7 +120,7 @@ test('user can download selected historical versions as one ZIP', async ({ page 
 
 test('user can remove eligible historical versions while retaining the current version', async ({ page }) => {
   let meReads = 0;
-  let versionReads = 0;
+  let versionsPurged = false;
   await page.route('**/api/v1/auth/me', (route) => {
     meReads++;
     if (meReads === 1) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) });
@@ -130,19 +128,17 @@ test('user can remove eligible historical versions while retaining the current v
   });
   await page.route('**/api/v1/auth/login', (route) => route.fulfill(json({ user: { id: 'user-1', role: 'user', email: 'person@example.test', firstName: 'Ava', lastName: 'Example', status: 'active', quotaBytes: '1048576', maxFiles: 100, mustChangePassword: false }, usage: { usedBytes: '18', reservedBytes: '0', fileCount: 1, reservedFiles: 0 }, csrfToken: 'test-csrf-token' })));
   await page.route('**/api/v1/folders', (route) => route.fulfill(json({ folder: null, breadcrumb: [], folders: [], files: [{ id: 'file-1', name: 'report.pdf', folderId: 'root', sizeBytes: '10', scanState: 'clean', versionCount: 2, currentVersionId: 'version-2', updatedAt: 1_700_000_000_000 }] })));
-  await page.route('**/api/v1/files/file-1/versions', (route) => {
-    versionReads++;
-    return route.fulfill(json(versionReads === 1 ? [
-      { id: 'version-1', versionNo: 1, sizeBytes: '8', scanState: 'clean', createdBy: 'user-1', current: false, createdAt: 1_699_000_000_000 },
-      { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
-    ] : [
-      { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
-    ]));
-  });
+  await page.route('**/api/v1/files/file-1/versions', (route) => route.fulfill(json(versionsPurged ? [
+    { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
+  ] : [
+    { id: 'version-1', versionNo: 1, sizeBytes: '8', scanState: 'clean', createdBy: 'user-1', current: false, createdAt: 1_699_000_000_000 },
+    { id: 'version-2', versionNo: 2, sizeBytes: '10', scanState: 'clean', createdBy: 'user-1', current: true, createdAt: 1_700_000_000_000 },
+  ])));
   await page.route('**/api/v1/files/file-1/versions/purge-batch', async (route) => {
     const body = route.request().postDataJSON() as { versionIds: string[]; reason: string };
     expect(body.versionIds).toEqual(['version-1']);
     expect(body.reason).toBe('approved old version cleanup');
+    versionsPurged = true;
     await route.fulfill(json({ purged: ['version-1'], failed: [] }));
   });
   page.on('dialog', (dialog) => dialog.accept());
