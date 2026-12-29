@@ -136,7 +136,11 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
   const applyLocale = (next: 'fa' | 'en') => {
     setLocale(next);
+    const nextDirection = next === 'en' ? 'ltr' : 'rtl';
+    setDirection(nextDirection);
     document.documentElement.lang = next;
+    document.documentElement.dir = nextDirection;
+    try { window.localStorage.setItem('filehub:direction', nextDirection); } catch { /* Session direction still changes. */ }
   };
 
   const initials = userName.trim().slice(0, 1) || '•';
