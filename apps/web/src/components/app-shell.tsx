@@ -65,13 +65,28 @@ export function AppShell({ active, title, description, role, userName, userEmail
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-    setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
-    const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
+    try {
+      const savedTheme = window.localStorage.getItem('filehub:theme');
+      const savedDirection = window.localStorage.getItem('filehub:direction');
+      const nextTheme = savedTheme === 'dark' || savedTheme === 'light'
+        ? savedTheme
+        : document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      const nextDirection = savedDirection === 'ltr' || savedDirection === 'rtl'
+        ? savedDirection
+        : document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl';
+      document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.dir = nextDirection;
+      setTheme(nextTheme);
+      setDirection(nextDirection);
+    } catch {
+      setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+      setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
+    }
+    const close = (e: PointerEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
-    document.addEventListener('mousedown', close);
+    document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, []);
 
   const applyTheme = (next: 'light' | 'dark') => {
@@ -95,12 +110,13 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
   return (
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
+      <a className="app-skip-link" href="#main-content">پرش به محتوای اصلی</a>
       <aside className="app-sidebar" aria-label="ناوبری اصلی">
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
           <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
         </div>
-        <nav className="app-nav">
+        <nav className="app-nav" id="primary-navigation" aria-label="بخش‌های سامانه">
           {sectionGroups(role).map((g) => (
             <div className="app-nav-group" key={g.group}>
               <p className="app-nav-title">{g.group}</p>
@@ -132,7 +148,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
       <div className="app-main">
         <header className="app-topbar">
-          <button className="app-menu-btn" aria-label="باز کردن منو" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+          <button type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
@@ -165,7 +181,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     </button>
                   )}
                   {onSignOut && (
-                    <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>
+                    <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut(); }}>
                       <Icon name="logout" size={17} /> خروج از حساب
                     </button>
                   )}
@@ -174,7 +190,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
             </div>
           </div>
         </header>
-        <main className="app-content" data-entered="true">{children}</main>
+        <main id="main-content" className="app-content" data-entered="true" tabIndex={-1}>{children}</main>
       </div>
     </div>
   );
