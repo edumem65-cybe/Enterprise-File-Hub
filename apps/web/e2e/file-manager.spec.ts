@@ -82,6 +82,8 @@ test('administrator can permanently delete selected Trash items with an audit re
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
+  const menu = page.getByRole('button', { name: 'باز کردن منو' });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole('link', { name: 'سطل زباله' }).click();
   await page.getByRole('checkbox', { name: 'انتخاب old-report.pdf' }).check();
   await page.getByRole('button', { name: 'حذف دائمی انتخاب‌ها' }).click();
