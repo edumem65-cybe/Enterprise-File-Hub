@@ -181,7 +181,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     </button>
                   )}
                   {onSignOut && (
-                    <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut(); }}>
+                    <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut?.(); }}>
                       <Icon name="logout" size={17} /> خروج از حساب
                     </button>
                   )}
