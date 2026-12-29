@@ -46,7 +46,7 @@ test('administrator role exposes user administration navigation', async ({ page 
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await expect(page.getByRole('button', { name: 'مدیریت کاربران' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'مدیریت کاربران' })).toBeVisible();
 });
 
 
@@ -84,7 +84,7 @@ test('administrator can permanently delete selected Trash items with an audit re
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await page.getByRole('button', { name: 'سطل زباله' }).click();
+  await page.getByRole('link', { name: 'سطل زباله' }).click();
   await page.getByRole('checkbox', { name: 'انتخاب old-report.pdf' }).check();
   await page.getByRole('button', { name: /حذف دائمی انتخاب‌شده‌ها/ }).click();
   await expect(page.getByText('سطل زباله خالی است.')).toBeVisible();
