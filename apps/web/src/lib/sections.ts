@@ -10,12 +10,10 @@ export type SectionId =
   | 'shared'
   | 'access-requests'
   | 'favorites'
-  | 'recent'
   | 'trash'
   | 'profile'
   | 'documents'
   | 'users'
-  | 'library-categories'
   | 'reports'
   | 'quarantine'
   | 'scan'
@@ -37,14 +35,12 @@ const MANAGERS: Role[] = ['region_manager', 'super_admin'];
 export const SECTIONS: Section[] = [
   { id: 'files', label: 'فایل‌های من', group: 'کار من', roles: ALL },
   { id: 'publications', label: 'انتشار عمومی', group: 'کار من', roles: ALL },
-  { id: 'recent', label: 'اخیر', group: 'کار من', roles: ALL },
-  { id: 'favorites', label: 'علاقه‌مندی‌ها', group: 'کار من', roles: ALL },
+  { id: 'favorites', label: 'علاقه‌مندی‌ها و اخیر', group: 'کار من', roles: ALL },
   { id: 'trash', label: 'سطل زباله', group: 'کار من', roles: ALL },
   { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', group: 'همکاری', roles: ALL },
   { id: 'access-requests', label: 'درخواست‌های دسترسی', group: 'همکاری', roles: ALL },
   { id: 'documents', label: 'اسناد', group: 'همکاری', roles: ALL },
   { id: 'users', label: 'کاربران', group: 'مدیریت', roles: MANAGERS },
-  { id: 'library-categories', label: 'دسته‌بندی انتشار', group: 'مدیریت', roles: ['super_admin'] },
   { id: 'reports', label: 'داشبورد و آمار', group: 'مدیریت', roles: MANAGERS },
   { id: 'quarantine', label: 'قرنطینه', group: 'مدیریت', roles: MANAGERS },
   { id: 'scan', label: 'بررسی امنیتی', group: 'سامانه', roles: ALL },
@@ -76,6 +72,10 @@ export function defaultSection(): SectionId {
 export function resolveSection(role: Role, requested: string | null | undefined): SectionId {
   if (requested && SECTIONS.some((s) => s.id === requested && s.roles.includes(role))) return requested as SectionId;
   return defaultSection();
+}
+
+export function sectionLabel(id: SectionId): string {
+  return SECTIONS.find((s) => s.id === id)?.label ?? '';
 }
 
 export function isAllowed(role: Role, id: SectionId): boolean {
