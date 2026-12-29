@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, setCsrfToken } from '@/lib/api';
-import { AppShell, type Role } from '@/components/app-shell';
-import './shared-page.css';
+import { useEffect, useMemo, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
+import '@/app/shared/shared-page.css';
 
-// Shared with me: folders and files that an owner or manager explicitly shared with this account.
-type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
+// "Shared with me" section: folders and files that others explicitly shared with this account.
+// Renders only the section body; the dashboard shell provides the frame and the navigation.
+
 type SharedFolder = { id: string; parentId: string | null; ownerId: string; name: string; pathIds: string };
 type SharedFile = {
   id: string;
@@ -18,11 +18,6 @@ type SharedFile = {
   currentVersionId: string | null;
   updatedAt: number;
 };
-type View =
-  | { kind: 'loading' }
-  | { kind: 'signed-out' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; me: Me };
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const when = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
@@ -38,34 +33,28 @@ function bytesText(raw: string | number): string {
   return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(v)} ${units[i]}`;
 }
 
-export default function SharedPage() {
-  const [view, setView] = useState<View>({ kind: 'loading' });
+export function SharedSection() {
   const [folders, setFolders] = useState<SharedFolder[]>([]);
   const [files, setFiles] = useState<SharedFile[]>([]);
   const [tab, setTab] = useState<'files' | 'folders'>('files');
   const [query, setQuery] = useState('');
-  const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
-  const load = useCallback(async () => {
-    setView({ kind: 'loading' });
-    try {
-      const me = await api<Me>('/api/v1/auth/me');
-      setCsrfToken(me.csrfToken);
-      const [f, d] = await Promise.all([
-        api<SharedFile[]>('/api/v1/shared-files'),
-        api<SharedFolder[]>('/api/v1/shared-folders'),
-      ]);
-      setFiles(f);
-      setFolders(d);
-      setView({ kind: 'ready', me });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setView({ kind: 'signed-out' }); return; }
-      setView({ kind: 'error', message: e instanceof ApiError ? e.code : 'بارگذاری موارد اشتراکی انجام نشد.' });
-    }
+  useEffect(() => {
+    (async () => {
+      try {
+        const [f, d] = await Promise.all([api<SharedFile[]>('/api/v1/shared-files'), api<SharedFolder[]>('/api/v1/shared-folders')]);
+        setFiles(f);
+        setFolders(d);
+        setLoaded(true);
+      } catch (e) {
+        setError(e instanceof ApiError ? e.code : 'بارگذاری موارد اشتراکی انجام نشد.');
+      }
+    })();
   }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   const q = query.trim().toLowerCase();
   const shownFiles = useMemo(() => files.filter((f) => !q || f.name.toLowerCase().includes(q)), [files, q]);
@@ -84,29 +73,13 @@ export default function SharedPage() {
     }
   };
 
-  if (view.kind === 'loading') {
-    return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری موارد اشتراکی…</div></div>;
-  }
-  if (view.kind === 'signed-out') {
-    return <div className="app-standalone"><div className="empty-state"><strong>ابتدا وارد شوید</strong><p>برای دیدن موارد اشتراکی وارد حساب خود شوید.</p><div className="empty-state-action"><a className="btn primary" href="/login">ورود</a></div></div></div>;
-  }
-  if (view.kind === 'error') {
-    return <div className="app-standalone"><div className="notice error">{view.message} <button className="btn small" onClick={() => void load()}>تلاش دوباره</button></div></div>;
-  }
+  if (error) return <div className="notice error">{error}</div>;
+  if (!loaded) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری…</div>;
 
-  const { me } = view;
   const total = files.length + folders.length;
 
   return (
-    <AppShell
-      active="shared"
-      title="اشتراک‌گذاری‌شده با من"
-      description="فایل‌ها و پوشه‌هایی که دیگران با شما به اشتراک گذاشته‌اند."
-      role={me.user.role}
-      userName={`${me.user.firstName} ${me.user.lastName}`.trim()}
-      userEmail={me.user.email}
-      onSignOut={async () => { await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrfToken(null); window.location.assign('/login'); }}
-    >
+    <section className="shared-section" aria-label="اشتراک‌گذاری‌شده با من">
       <div className="shared-summary">
         <div className="shared-stat"><span>فایل‌ها</span><strong>{fa(files.length)}</strong></div>
         <div className="shared-stat"><span>پوشه‌ها</span><strong>{fa(folders.length)}</strong></div>
@@ -125,14 +98,7 @@ export default function SharedPage() {
               پوشه‌ها <span className="chip-count">{fa(folders.length)}</span>
             </button>
           </div>
-          <input
-            className="shared-search"
-            type="search"
-            placeholder="جست‌وجو در نام موارد"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="جست‌وجو در موارد اشتراکی"
-          />
+          <input className="shared-search" type="search" placeholder="جست‌وجو در نام موارد" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در موارد اشتراکی" />
         </div>
 
         {tab === 'files' && (
@@ -142,17 +108,10 @@ export default function SharedPage() {
                 <span className="shared-icon" aria-hidden="true">▤</span>
                 <div className="shared-body">
                   <strong>{file.name}</strong>
-                  <small>{bytesText(file.sizeBytes)} · {fa(file.versionCount)} نسخه</small>
+                  <small>{bytesText(file.sizeBytes)} · {fa(file.versionCount)} نسخه · {when(file.updatedAt)}</small>
                 </div>
                 <span className={`shared-scan scan-${file.scanState}`}>{SCAN_TEXT[file.scanState] ?? file.scanState}</span>
-                <button
-                  className="btn small"
-                  disabled={busy || file.scanState !== 'clean' || !file.currentVersionId}
-                  onClick={() => void download(file)}
-                  title={file.scanState !== 'clean' ? 'تا پایان بررسی امنیتی دریافت ممکن نیست' : undefined}
-                >
-                  دریافت
-                </button>
+                <button className="btn small" disabled={busy || file.scanState !== 'clean' || !file.currentVersionId} onClick={() => void download(file)} title={file.scanState !== 'clean' ? 'تا پایان بررسی امنیتی دریافت ممکن نیست' : undefined}>دریافت</button>
               </li>
             ))}
             {shownFiles.length === 0 && <li className="shared-empty-row">فایلی با این جست‌وجو پیدا نشد.</li>}
@@ -168,7 +127,6 @@ export default function SharedPage() {
                   <strong>{folder.name}</strong>
                   <small>پوشه‌ی اشتراکی</small>
                 </div>
-                <a className="btn small" href="/">باز کردن در فضای کاری</a>
               </li>
             ))}
             {shownFolders.length === 0 && <li className="shared-empty-row">پوشه‌ای با این جست‌وجو پیدا نشد.</li>}
@@ -183,6 +141,6 @@ export default function SharedPage() {
           </div>
         )}
       </div>
-    </AppShell>
+    </section>
   );
 }

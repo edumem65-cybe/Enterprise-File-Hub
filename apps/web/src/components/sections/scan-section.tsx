@@ -1,22 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError, setCsrfToken } from '@/lib/api';
-import { AppShell, type Role } from '@/components/app-shell';
-import './scan-v2.css';
+import { api, ApiError } from '@/lib/api';
+import '@/app/scan/scan-v2.css';
 
-// Upload and scan status in the new design. Uses only the endpoints the server already has:
-//  GET /api/v1/uploads          unfinished upload sessions of the current user
-//  GET /api/v1/uploads/:id      state, offset and verdict of one session
-// Refreshes every 15 seconds while the page is open. Quarantine lives on its own page.
-type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
+// "Security scan" section: status of this user's uploads (sending, scanning, verdict), refreshed every 15 seconds.
+// Renders only the section body; the dashboard shell provides the frame and the navigation.
+
 type Session = { sessionId: string; fileName: string; offset: string; size: string; state: string; expiresAt: number };
 type Status = { sessionId: string; state: string; offset: string; size: string; fileName: string; versionId: string | null; scanState: string | null; rejectReason: string | null };
-type View =
-  | { kind: 'loading' }
-  | { kind: 'signed-out' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; me: Me };
 type Tone = 'ok' | 'wait' | 'bad' | 'idle';
 
 const STATE_TEXT: Record<string, string> = {
@@ -63,74 +55,47 @@ function toneOf(s: Status): Tone {
   return 'wait';
 }
 
-export default function ScanPage() {
-  const [view, setView] = useState<View>({ kind: 'loading' });
+export function ScanSection() {
   const [rows, setRows] = useState<Status[]>([]);
   const [updated, setUpdated] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const loadRows = useCallback(async () => {
     const list = await api<Session[]>('/api/v1/uploads');
     const statuses = await Promise.all(list.slice(0, 30).map((s) => api<Status>(`/api/v1/uploads/${s.sessionId}`)));
     setRows(statuses);
     setUpdated(Date.now());
+    setLoaded(true);
   }, []);
 
-  const load = useCallback(async () => {
-    setView({ kind: 'loading' });
-    try {
-      const me = await api<Me>('/api/v1/auth/me');
-      setCsrfToken(me.csrfToken);
-      await loadRows();
-      setView({ kind: 'ready', me });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setView({ kind: 'signed-out' }); return; }
-      setView({ kind: 'error', message: e instanceof ApiError ? e.code : 'بارگذاری وضعیت بررسی انجام نشد.' });
-    }
-  }, [loadRows]);
-
-  useEffect(() => { void load(); }, [load]);
-
   useEffect(() => {
-    if (view.kind !== 'ready') return;
+    loadRows().catch((e) => setError(e instanceof ApiError ? e.code : 'بارگذاری وضعیت بررسی انجام نشد.'));
     const timer = setInterval(() => { void loadRows().catch(() => undefined); }, 15000);
     return () => clearInterval(timer);
-  }, [view.kind, loadRows]);
+  }, [loadRows]);
 
-  if (view.kind === 'loading') {
-    return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری وضعیت بررسی…</div></div>;
-  }
-  if (view.kind === 'signed-out') {
-    return <div className="app-standalone"><div className="empty-state"><strong>ابتدا وارد شوید</strong><p>برای دیدن وضعیت آپلودهای خود وارد حساب شوید.</p><div className="empty-state-action"><a className="btn primary" href="/login">ورود</a></div></div></div>;
-  }
-  if (view.kind === 'error') {
-    return <div className="app-standalone"><div className="notice error">{view.message} <button className="btn small" onClick={() => void load()}>تلاش دوباره</button></div></div>;
-  }
+  if (error) return <div className="notice error">{error}</div>;
+  if (!loaded) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری وضعیت بررسی…</div>;
 
-  const { me } = view;
   const waiting = rows.filter((r) => toneOf(r) === 'wait').length;
   const clean = rows.filter((r) => toneOf(r) === 'ok').length;
   const bad = rows.filter((r) => toneOf(r) === 'bad').length;
 
   return (
-    <AppShell
-      active="scan"
-      title="بررسی امنیتی"
-      description="وضعیت آپلودهای شما: ارسال، بررسی امنیتی و نتیجه."
-      role={me.user.role}
-      userName={`${me.user.firstName} ${me.user.lastName}`.trim()}
-      userEmail={me.user.email}
-      actions={<button className="btn small" onClick={() => void loadRows()}>بروزرسانی</button>}
-      onSignOut={async () => { await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrfToken(null); window.location.assign('/login'); }}
-    >
+    <section className="scs-section" aria-label="بررسی امنیتی">
       <div className="scs-summary">
         <div className="scs-stat is-wait"><span>در انتظار</span><strong>{fa(waiting)}</strong></div>
         <div className="scs-stat is-ok"><span>سالم</span><strong>{fa(clean)}</strong></div>
         <div className="scs-stat is-bad"><span>ردشده یا ناموفق</span><strong>{fa(bad)}</strong></div>
       </div>
 
-      <p className="scs-note">
-        {updated ? `آخرین بروزرسانی: ${new Intl.DateTimeFormat('fa-IR', { timeStyle: 'short' }).format(new Date(updated))} · هر ۱۵ ثانیه تازه می‌شود` : 'در حال بارگذاری…'}
-      </p>
+      <div className="scs-note-row">
+        <p className="scs-note">
+          {updated ? `آخرین بروزرسانی: ${new Intl.DateTimeFormat('fa-IR', { timeStyle: 'short' }).format(new Date(updated))} · هر ۱۵ ثانیه تازه می‌شود` : 'در حال بارگذاری…'}
+        </p>
+        <button className="btn small" onClick={() => void loadRows()}>بروزرسانی</button>
+      </div>
 
       <div className="scs-card">
         <ul className="scs-list">
@@ -166,6 +131,6 @@ export default function ScanPage() {
           </div>
         )}
       </div>
-    </AppShell>
+    </section>
   );
 }

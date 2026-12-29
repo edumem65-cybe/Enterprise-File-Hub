@@ -1,13 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, setCsrfToken } from '@/lib/api';
-import { AppShell, type Role } from '@/components/app-shell';
-import './files-lists.css';
+import { api, ApiError } from '@/lib/api';
+import '@/app/favorites/files-lists.css';
 
-// Favorites and recent files in one page with two tabs. Both lists come from the same file shape.
-// The sidebar can open the recent tab directly with ?tab=recent.
-type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string }; csrfToken: string };
+// "Favorites and recent" section: two tabs over the same file rows.
+// Renders only the section body; the dashboard shell provides the frame and the navigation.
+
 type FileItem = {
   id: string;
   name: string;
@@ -18,11 +17,6 @@ type FileItem = {
   updatedAt: number;
 };
 type Tab = 'favorites' | 'recent';
-type View =
-  | { kind: 'loading' }
-  | { kind: 'signed-out' }
-  | { kind: 'error'; message: string }
-  | { kind: 'ready'; me: Me };
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const when = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
@@ -38,42 +32,27 @@ function bytesText(raw: string | number): string {
   return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(v)} ${units[i]}`;
 }
 
-export default function FilesListsPage() {
-  const [view, setView] = useState<View>({ kind: 'loading' });
+export function FavoritesSection() {
   const [tab, setTab] = useState<Tab>('favorites');
   const [favorites, setFavorites] = useState<FileItem[]>([]);
   const [recent, setRecent] = useState<FileItem[]>([]);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'recent') setTab('recent');
-  }, []);
+  const [loaded, setLoaded] = useState(false);
 
   const loadLists = useCallback(async () => {
-    const [fav, rec] = await Promise.all([
-      api<FileItem[]>('/api/v1/favorites'),
-      api<FileItem[]>('/api/v1/recent'),
-    ]);
+    const [fav, rec] = await Promise.all([api<FileItem[]>('/api/v1/favorites'), api<FileItem[]>('/api/v1/recent')]);
     setFavorites(fav);
     setRecent(rec);
   }, []);
 
-  const load = useCallback(async () => {
-    setView({ kind: 'loading' });
-    try {
-      const me = await api<Me>('/api/v1/auth/me');
-      setCsrfToken(me.csrfToken);
-      await loadLists();
-      setView({ kind: 'ready', me });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { setView({ kind: 'signed-out' }); return; }
-      setView({ kind: 'error', message: e instanceof ApiError ? e.code : 'بارگذاری فهرست‌ها انجام نشد.' });
-    }
+  useEffect(() => {
+    loadLists()
+      .then(() => setLoaded(true))
+      .catch((e) => setError(e instanceof ApiError ? e.code : 'بارگذاری فهرست‌ها انجام نشد.'));
   }, [loadLists]);
-
-  useEffect(() => { void load(); }, [load]);
 
   const list = tab === 'favorites' ? favorites : recent;
   const shown = useMemo(() => {
@@ -107,34 +86,18 @@ export default function FilesListsPage() {
     }
   };
 
-  if (view.kind === 'loading') {
-    return <div className="app-standalone"><div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری…</div></div>;
-  }
-  if (view.kind === 'signed-out') {
-    return <div className="app-standalone"><div className="empty-state"><strong>ابتدا وارد شوید</strong><p>برای دیدن فایل‌ها وارد حساب خود شوید.</p><div className="empty-state-action"><a className="btn primary" href="/login">ورود</a></div></div></div>;
-  }
-  if (view.kind === 'error') {
-    return <div className="app-standalone"><div className="notice error">{view.message} <button className="btn small" onClick={() => void load()}>تلاش دوباره</button></div></div>;
-  }
+  if (error) return <div className="notice error">{error}</div>;
+  if (!loaded) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری…</div>;
 
-  const { me } = view;
   const isFav = tab === 'favorites';
 
   return (
-    <AppShell
-      active={isFav ? 'favorites' : 'recent'}
-      title={isFav ? 'علاقه‌مندی‌ها' : 'فایل‌های اخیر'}
-      description={isFav ? 'فایل‌هایی که برای دسترسی سریع نشان کرده‌اید.' : 'فایل‌هایی که اخیراً باز یا تغییر داده‌اید.'}
-      role={me.user.role}
-      userName={`${me.user.firstName} ${me.user.lastName}`.trim()}
-      userEmail={me.user.email}
-      onSignOut={async () => { await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined); setCsrfToken(null); window.location.assign('/login'); }}
-    >
+    <section className="fl-section" aria-label={isFav ? 'علاقه‌مندی‌ها' : 'فایل‌های اخیر'}>
       <div className="fl-tabs" role="tablist" aria-label="نوع فهرست">
-        <button role="tab" aria-selected={tab === 'favorites'} className={tab === 'favorites' ? 'chip active' : 'chip'} onClick={() => setTab('favorites')}>
+        <button role="tab" aria-selected={isFav} className={isFav ? 'chip active' : 'chip'} onClick={() => setTab('favorites')}>
           علاقه‌مندی‌ها <span className="chip-count">{fa(favorites.length)}</span>
         </button>
-        <button role="tab" aria-selected={tab === 'recent'} className={tab === 'recent' ? 'chip active' : 'chip'} onClick={() => setTab('recent')}>
+        <button role="tab" aria-selected={!isFav} className={!isFav ? 'chip active' : 'chip'} onClick={() => setTab('recent')}>
           اخیر <span className="chip-count">{fa(recent.length)}</span>
         </button>
       </div>
@@ -143,14 +106,7 @@ export default function FilesListsPage() {
 
       <div className="fl-card">
         <div className="fl-tools">
-          <input
-            className="fl-search"
-            type="search"
-            placeholder="جست‌وجو در نام فایل‌ها"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="جست‌وجو"
-          />
+          <input className="fl-search" type="search" placeholder="جست‌وجو در نام فایل‌ها" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو" />
         </div>
 
         <ul className="fl-list">
@@ -176,10 +132,9 @@ export default function FilesListsPage() {
           <div className="fl-empty">
             <span className="fl-empty-icon" aria-hidden="true">{isFav ? '★' : '◷'}</span>
             <strong>{list.length === 0 ? (isFav ? 'هنوز فایلی را علاقه‌مند نکرده‌اید' : 'هنوز فایلی باز نشده است') : 'فایلی با این جست‌وجو پیدا نشد'}</strong>
-            <p>{list.length === 0 ? (isFav ? 'با زدن علاقه‌مندی روی هر فایل، آن را اینجا می‌بینید.' : 'فایل‌هایی که باز یا ویرایش می‌کنید، اینجا نمایش داده می‌شوند.') : 'جست‌وجو را تغییر دهید.'}</p>
           </div>
         )}
       </div>
-    </AppShell>
+    </section>
   );
 }
