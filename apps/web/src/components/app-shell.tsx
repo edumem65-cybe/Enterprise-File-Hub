@@ -2,69 +2,39 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale } from '@/components/locale-provider';
+import { sectionGroups, type Role, type SectionId } from '@/lib/sections';
 
-// Application shell: grouped sidebar, a calm top bar with language, direction, theme and one user menu,
-// and a drawer on small screens. Every item links to a designed page.
+// Application frame of the unified dashboard: a sidebar built from the section registry, a top bar with
+// language, direction, theme and one user menu, and a drawer on small screens. Sections are the only navigation.
 
-export type Role = 'user' | 'region_manager' | 'super_admin';
-
-export type NavItem = { id: string; label: string; icon: string; href: string; count?: number; roles?: Role[] };
-export type NavGroup = { title: string; items: NavItem[] };
-
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    title: 'کار من',
-    items: [
-      { id: 'files', label: 'فایل‌های من', icon: '▤', href: '/files' },
-      { id: 'recent', label: 'اخیر', icon: '◷', href: '/favorites' },
-      { id: 'favorites', label: 'علاقه‌مندی‌ها', icon: '★', href: '/favorites' },
-      { id: 'trash', label: 'سطل زباله', icon: '⌫', href: '/trash' },
-    ],
-  },
-  {
-    title: 'همکاری',
-    items: [
-      { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', icon: '⇄', href: '/shared' },
-      { id: 'documents', label: 'اسناد', icon: '▧', href: '/documents' },
-      { id: 'library', label: 'انتشار عمومی', icon: '◈', href: '/library/dashboard' },
-    ],
-  },
-  {
-    title: 'مدیریت',
-    items: [
-      { id: 'users', label: 'کاربران', icon: '♙', href: '/users', roles: ['region_manager', 'super_admin'] },
-      { id: 'reports', label: 'داشبورد', icon: '▥', href: '/dashboard', roles: ['region_manager', 'super_admin'] },
-      { id: 'quarantine', label: 'قرنطینه', icon: '⚑', href: '/quarantine', roles: ['region_manager', 'super_admin'] },
-      { id: 'library-manage', label: 'دسته‌بندی انتشار', icon: '◫', href: '/library/manage', roles: ['super_admin'] },
-    ],
-  },
-  {
-    title: 'سامانه',
-    items: [
-      { id: 'scan', label: 'بررسی امنیتی', icon: '⛨', href: '/scan' },
-      { id: 'audit', label: 'گزارش رویدادها', icon: '≡', href: '/audit', roles: ['region_manager', 'super_admin'] },
-      { id: 'profile', label: 'پروفایل و سهمیه', icon: '◉', href: '/profile' },
-    ],
-  },
-];
-
-export function visibleGroups(role: Role): NavGroup[] {
-  return NAV_GROUPS
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || i.roles.includes(role)) }))
-    .filter((g) => g.items.length > 0);
-}
+const ICONS: Record<SectionId, string> = {
+  files: '▤',
+  publications: '◈',
+  recent: '◷',
+  favorites: '★',
+  trash: '⌫',
+  shared: '⇄',
+  'access-requests': '↗',
+  documents: '▧',
+  users: '♙',
+  'library-categories': '◫',
+  reports: '▥',
+  quarantine: '⚑',
+  scan: '⛨',
+  audit: '≡',
+  profile: '◉',
+};
 
 const ROLE_LABEL: Record<Role, string> = { user: 'کاربر', region_manager: 'مدیر منطقه', super_admin: 'مدیر ارشد' };
 
 type ShellProps = {
-  active: string;
+  active: SectionId;
   title: string;
   description?: string;
   role: Role;
   userName: string;
   userEmail: string;
   onSignOut?: () => void;
-  actions?: ReactNode;
   children: ReactNode;
 };
 
@@ -77,13 +47,7 @@ function Segmented({ label, options, value, onChange }: {
   return (
     <div className="app-seg" role="group" aria-label={label}>
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={value === o.value}
-          className={value === o.value ? 'is-on' : undefined}
-          onClick={() => onChange(o.value)}
-        >
+        <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'is-on' : undefined} onClick={() => onChange(o.value)}>
           {o.text}
         </button>
       ))}
@@ -91,7 +55,7 @@ function Segmented({ label, options, value, onChange }: {
   );
 }
 
-export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, actions, children }: ShellProps) {
+export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -100,8 +64,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-    setTheme(current);
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
     setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
     const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
@@ -137,20 +100,19 @@ export function AppShell({ active, title, description, role, userName, userEmail
           <span><strong>هاب فایل سازمانی</strong><small>مدیریت امن فایل</small></span>
         </div>
         <nav className="app-nav">
-          {visibleGroups(role).map((g) => (
-            <div className="app-nav-group" key={g.title}>
-              <p className="app-nav-title">{g.title}</p>
+          {sectionGroups(role).map((g) => (
+            <div className="app-nav-group" key={g.group}>
+              <p className="app-nav-title">{g.group}</p>
               {g.items.map((item) => (
                 <a
                   key={item.id}
-                  href={item.href}
+                  href={`/?section=${item.id}`}
                   className={item.id === active ? 'app-nav-link is-active' : 'app-nav-link'}
                   aria-current={item.id === active ? 'page' : undefined}
                   onClick={() => setDrawer(false)}
                 >
-                  <span className="app-nav-icon" aria-hidden="true">{item.icon}</span>
+                  <span className="app-nav-icon" aria-hidden="true">{ICONS[item.id]}</span>
                   <span>{item.label}</span>
-                  {item.count ? <span className="app-nav-count">{item.count}</span> : null}
                 </a>
               ))}
             </div>
@@ -175,27 +137,11 @@ export function AppShell({ active, title, description, role, userName, userEmail
             {description && <p>{description}</p>}
           </div>
           <div className="app-topbar-actions">
-            <Segmented
-              label="زبان"
-              value={locale === 'en' ? 'en' : 'fa'}
-              onChange={(v) => applyLocale(v as 'fa' | 'en')}
-              options={[{ value: 'fa', text: 'FA' }, { value: 'en', text: 'EN' }]}
-            />
-            <Segmented
-              label="جهت صفحه"
-              value={direction}
-              onChange={(v) => applyDirection(v as 'rtl' | 'ltr')}
-              options={[{ value: 'rtl', text: 'RTL' }, { value: 'ltr', text: 'LTR' }]}
-            />
-            <button
-              type="button"
-              className="app-icon-btn"
-              aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'}
-              onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
+            <Segmented label="زبان" value={locale === 'en' ? 'en' : 'fa'} onChange={(v) => applyLocale(v as 'fa' | 'en')} options={[{ value: 'fa', text: 'FA' }, { value: 'en', text: 'EN' }]} />
+            <Segmented label="جهت صفحه" value={direction} onChange={(v) => applyDirection(v as 'rtl' | 'ltr')} options={[{ value: 'rtl', text: 'RTL' }, { value: 'ltr', text: 'LTR' }]} />
+            <button type="button" className="app-icon-btn" aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'} onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
               {theme === 'dark' ? '☀' : '☾'}
             </button>
-            {actions}
             <div className="app-usermenu" ref={menuRef}>
               <button className="app-usermenu-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
                 <span className="app-avatar small" aria-hidden="true">{initials}</span>
@@ -207,7 +153,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     <strong>{userName}</strong>
                     <span className="muted">{ROLE_LABEL[role]}</span>
                   </div>
-                  <a role="menuitem" className="app-menu-item" href="/profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
+                  <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>پروفایل و سهمیه</a>
                   {onSignOut && <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>خروج از حساب</button>}
                 </div>
               )}
