@@ -25,7 +25,11 @@ const lalezar = localFont({
   display: 'swap',
 });
 
+const configuredSiteUrl = process.env.NEXT_PUBLIC_APP_URL;
+const metadataBase = configuredSiteUrl ? new URL(configuredSiteUrl) : undefined;
+
 export const metadata: Metadata = {
+  metadataBase,
   title: {
     default: 'هاب فایل سازمانی',
     template: '%s | هاب فایل سازمانی',
