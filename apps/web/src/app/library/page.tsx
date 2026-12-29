@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 async function getPublicCategories(): Promise<Category[] | null> {
-  const apiBase = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:8080').replace(/\\/$/, '');
+  const apiBase = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
   try {
     const response = await fetch(`${apiBase}/api/v1/library/categories`, { cache: 'no-store' });
     if (!response.ok) return null;
