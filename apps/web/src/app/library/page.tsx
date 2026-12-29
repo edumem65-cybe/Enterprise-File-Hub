@@ -26,7 +26,10 @@ export const metadata: Metadata = {
 async function getPublicCategories(): Promise<Category[] | null> {
   const apiBase = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
   try {
-    const response = await fetch(`${apiBase}/api/v1/library/categories`, { cache: 'no-store' });
+    const response = await fetch(`${apiBase}/api/v1/library/categories`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(2500),
+    });
     if (!response.ok) return null;
     const data: unknown = await response.json();
     return Array.isArray(data) ? data as Category[] : null;
