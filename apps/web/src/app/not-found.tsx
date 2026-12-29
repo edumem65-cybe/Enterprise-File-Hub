@@ -8,7 +8,7 @@ export default function NotFound() {
         <p className="fh-state-eyebrow">صفحه پیدا نشد</p>
         <h1 id="not-found-title">این مسیر در دسترس نیست</h1>
         <p>ممکن است نشانی تغییر کرده باشد یا صفحه دیگر وجود نداشته باشد.</p>
-        <div className="fh-state-actions"><Link className="fh-state-primary" href="/">بازگشت به سامانه</Link><button className="fh-state-secondary" onClick={() => history.back()}>صفحه قبل</button></div>
+        <div className="fh-state-actions"><Link className="fh-state-primary" href="/">بازگشت به سامانه</Link><Link className="fh-state-secondary" href="/library">کتابخانه عمومی</Link></div>
       </section>
     </main>
   );
