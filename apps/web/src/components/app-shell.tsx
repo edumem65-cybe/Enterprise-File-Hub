@@ -63,44 +63,99 @@ export function AppShell({ active, title, description, role, userName, userEmail
   const [direction, setDirection] = useState<'rtl' | 'ltr'>('rtl');
   const { locale, setLocale } = useLocale();
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const drawerWasOpen = useRef(false);
 
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-    setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
-    const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
+    try {
+      const savedTheme = window.localStorage.getItem('filehub:theme');
+      const savedDirection = window.localStorage.getItem('filehub:direction');
+      const nextTheme = savedTheme === 'dark' || savedTheme === 'light'
+        ? savedTheme
+        : document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      const nextDirection = savedDirection === 'ltr' || savedDirection === 'rtl'
+        ? savedDirection
+        : document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl';
+      document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.dir = nextDirection;
+      setTheme(nextTheme);
+      setDirection(nextDirection);
+    } catch {
+      setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+      setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
+    }
+    const close = (e: PointerEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
-    document.addEventListener('mousedown', close);
+    document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, []);
+
+  useEffect(() => {
+    if (!drawer) {
+      if (drawerWasOpen.current) menuButtonRef.current?.focus();
+      drawerWasOpen.current = false;
+      return;
+    }
+    drawerWasOpen.current = true;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const sidebar = sidebarRef.current;
+    const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ) ?? []).filter((element) => element.getClientRects().length > 0);
+    // Wait one frame so the drawer's open class and responsive layout are committed before moving focus.
+    const focusFrame = window.requestAnimationFrame(() => focusable()[0]?.focus());
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (!items.length) { event.preventDefault(); return; }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', trap);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', trap);
+      document.body.style.overflow = previousBodyOverflow;
+    };
+  }, [drawer]);
 
   const applyTheme = (next: 'light' | 'dark') => {
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    window.localStorage.setItem('filehub:theme', next);
+    try { window.localStorage.setItem('filehub:theme', next); } catch { /* Session preference remains active. */ }
   };
 
   const applyDirection = (next: 'rtl' | 'ltr') => {
     setDirection(next);
     document.documentElement.dir = next;
-    window.localStorage.setItem('filehub:direction', next);
+    try { window.localStorage.setItem('filehub:direction', next); } catch { /* Session preference remains active. */ }
   };
 
   const applyLocale = (next: 'fa' | 'en') => {
     setLocale(next);
+    const nextDirection = next === 'en' ? 'ltr' : 'rtl';
+    setDirection(nextDirection);
     document.documentElement.lang = next;
+    document.documentElement.dir = nextDirection;
+    try { window.localStorage.setItem('filehub:direction', nextDirection); } catch { /* Session direction still changes. */ }
   };
 
   const initials = userName.trim().slice(0, 1) || '•';
 
   return (
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
-      <aside className="app-sidebar" aria-label="ناوبری اصلی">
+      <a className="app-skip-link" href="#main-content">پرش به محتوای اصلی</a>
+      <aside ref={sidebarRef} className="app-sidebar" aria-label="ناوبری اصلی">
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
           <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
         </div>
-        <nav className="app-nav">
+        <nav className="app-nav" id="primary-navigation" aria-label="بخش‌های سامانه">
           {sectionGroups(role).map((g) => (
             <div className="app-nav-group" key={g.group}>
               <p className="app-nav-title">{g.group}</p>
@@ -132,7 +187,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
 
       <div className="app-main">
         <header className="app-topbar">
-          <button className="app-menu-btn" aria-label="باز کردن منو" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
@@ -165,7 +220,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
                     </button>
                   )}
                   {onSignOut && (
-                    <button role="menuitem" className="app-menu-item danger" onClick={onSignOut}>
+                    <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut?.(); }}>
                       <Icon name="logout" size={17} /> خروج از حساب
                     </button>
                   )}
@@ -174,7 +229,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
             </div>
           </div>
         </header>
-        <main className="app-content" data-entered="true">{children}</main>
+        <main id="main-content" className="app-content" data-entered="true" tabIndex={-1}>{children}</main>
       </div>
     </div>
   );

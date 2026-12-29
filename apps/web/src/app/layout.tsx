@@ -6,9 +6,10 @@ import './app-shell.css';
 import './app-extras.css';
 import './ui-polish.css';
 import './ui-modern.css';
+import './experience-system.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
-// Fonts are shipped with the code, so the build never needs to reach Google Fonts.
+// Fonts are shipped with the code, so rendering never depends on a third-party font CDN.
 const vazir = localFont({
   src: [
     { path: '../fonts/Vazirmatn-Regular.ttf', weight: '400', style: 'normal' },
@@ -24,15 +25,35 @@ const lalezar = localFont({
   display: 'swap',
 });
 
+const configuredSiteUrl = process.env.NEXT_PUBLIC_APP_URL;
+const metadataBase = configuredSiteUrl ? new URL(configuredSiteUrl) : undefined;
+
 export const metadata: Metadata = {
-  title: 'مدیریت فایل سازمانی',
-  description: 'سامانه امن نگهداری، اشتراک‌گذاری و مدیریت فایل‌های سازمانی',
+  metadataBase,
+  title: {
+    default: 'هاب فایل سازمانی',
+    template: '%s | هاب فایل سازمانی',
+  },
+  applicationName: 'هاب فایل سازمانی',
+  robots: { index: false, follow: false },
+  description: 'سامانه امن مدیریت، نگهداری، جست‌وجو و اشتراک‌گذاری اسناد و فایل‌های سازمانی با کنترل دسترسی و ثبت رویدادها.',
+  openGraph: {
+    type: 'website',
+    locale: 'fa_IR',
+    siteName: 'هاب فایل سازمانی',
+    title: 'هاب فایل سازمانی',
+    description: 'مدیریت امن اسناد و فایل‌های سازمانی',
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f3f6f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#0c1714' },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

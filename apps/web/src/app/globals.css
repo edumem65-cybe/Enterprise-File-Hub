@@ -205,16 +205,7 @@ select.input { appearance: auto; }
 .field > .input { color: var(--ink); }
 .actions { display: flex; gap: var(--s-1); flex-wrap: wrap; }
 
-/* password field with peek/reveal button */
-.password-field { position: relative; }
-.password-field .input { padding-inline-end: 52px; direction: ltr; text-align: left; }
-.reveal-toggle {
-  position: absolute; top: 50%; inset-inline-end: 6px; transform: translateY(-50%);
-  width: 34px; height: 30px; border: 0; border-radius: 7px;
-  background: var(--primary-soft); color: var(--primary); font-size: 15px; line-height: 1;
-  display: grid; place-items: center; user-select: none; touch-action: none;
-}
-.reveal-toggle:hover { background: #d8e4ff; }
+/* Password fields intentionally remain masked; no reveal control is rendered. */
 
 /* ---------- 7. Status, progress, notices ---------- */
 .status {

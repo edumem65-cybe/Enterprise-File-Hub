@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Keep only the newest verification run for a branch; older PR commits are superseded.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -56,6 +61,39 @@ jobs:
       - name: Install the pg driver (test only)
         working-directory: apps/api
         run: npm install --no-save pg@8
+      - name: Apply migrations and seed the public-library integration administrator
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgres://postgres:ci@localhost:5432/filehub
+        run: |
+          node --input-type=module <<'NODE'
+          import { Pool } from 'pg';
+          import { migrate } from './src/db/migrate.ts';
+
+          const pool = new Pool({
+            connectionString: process.env.DATABASE_URL,
+            options: '-c search_path=app,public',
+          });
+          try {
+            await pool.query('CREATE SCHEMA IF NOT EXISTS app');
+            await pool.query('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public');
+            await migrate(pool, 'db/migrations', (line) => process.stdout.write(line + '\n'));
+            const orgId = '00000000-0000-4000-8000-000000000015';
+            const adminId = '00000000-0000-4000-8000-000000000016';
+            await pool.query(
+              'INSERT INTO org_units (id, name, path_ids) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING',
+              [orgId, 'CI Integration', '/' + orgId + '/'],
+            );
+            await pool.query(
+              `INSERT INTO users (id, username, email, first_name, last_name, org_unit_id, role, managed_by, quota_bytes, max_files)
+               VALUES ($1, $2, $3, $4, $5, $6, 'super_admin', NULL, NULL, NULL)
+               ON CONFLICT (id) DO NOTHING`,
+              [adminId, 'ci-library-admin', 'ci-library-admin@example.test', 'CI', 'Admin', orgId],
+            );
+          } finally {
+            await pool.end();
+          }
+          NODE
       - name: Integration tests
         working-directory: apps/api
         env:
@@ -79,10 +117,12 @@ jobs:
         working-directory: apps/web
         env:
           API_INTERNAL_URL: http://127.0.0.1:8080
+          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
         run: npm run build
 
   web-browser-e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,12 +133,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Chromium
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Run browser smoke tests
         working-directory: apps/web
         env:
           CI: 'true'
           API_INTERNAL_URL: http://127.0.0.1:8080
+          NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
         run: npm run test:e2e
 
   office-renderer-integration:
