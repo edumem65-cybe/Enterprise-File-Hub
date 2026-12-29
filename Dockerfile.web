@@ -13,7 +13,9 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./apps/web
 
 ARG API_INTERNAL_URL=http://filehub-api:8080
+ARG NEXT_PUBLIC_APP_URL
 ENV API_INTERNAL_URL=${API_INTERNAL_URL}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 ENV NODE_ENV=production
 
 RUN pnpm --filter @file-hub/web build
