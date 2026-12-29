@@ -154,11 +154,14 @@ button:disabled,[aria-disabled="true"] { cursor:not-allowed!important; }
 .app-shell .input:focus,.app-shell input:focus,.app-shell select:focus,.app-shell textarea:focus {
   border-color:var(--fh-jade-600); box-shadow:0 0 0 4px rgba(45,138,121,.12);
 }
-.app-shell .empty-state {
+.app-shell .empty-state,.app-shell .empty {
   border:1px dashed var(--fh-line-strong); border-radius:var(--fh-radius-lg);
   background:linear-gradient(145deg,#fff,#f8fbf9); padding:clamp(30px,5vw,58px) 20px;
 }
-.app-shell .empty-state-icon { background:var(--fh-jade-100); color:var(--fh-jade-700); border-radius:17px; }
+.app-shell .empty-state-icon,.app-shell .empty-icon {
+  display:grid; place-items:center; width:52px; height:52px; margin:0 auto 8px;
+  background:var(--fh-jade-100); color:var(--fh-jade-700); border-radius:17px;
+}
 .app-shell table { border-collapse:separate; border-spacing:0; }
 .app-shell th { color:#60716a; background:#f5f8f6; font-weight:700; }
 .app-shell td,.app-shell th { border-color:#e9efec; }
@@ -270,7 +273,7 @@ button:disabled,[aria-disabled="true"] { cursor:not-allowed!important; }
 :root[data-theme="dark"] .app-shell { background:var(--fh-canvas); color:var(--fh-ink); }
 :root[data-theme="dark"] .app-topbar { background:rgba(12,23,20,.9); border-color:var(--fh-line); }
 :root[data-theme="dark"] .app-topbar-title h1,:root[data-theme="dark"] .app-shell .page-intro h2 { color:var(--fh-ink); }
-:root[data-theme="dark"] .app-shell .empty-state { background:linear-gradient(145deg,#14231e,#192b25); border-color:var(--fh-line-strong); }
+:root[data-theme="dark"] .app-shell .empty-state,:root[data-theme="dark"] .app-shell .empty { background:linear-gradient(145deg,#14231e,#192b25); border-color:var(--fh-line-strong); }
 :root[data-theme="dark"] .app-shell .table-wrap { background:var(--fh-surface); border-color:var(--fh-line); }
 :root[data-theme="dark"] .app-shell th { background:#192b25; color:#b8c9c0; }
 :root[data-theme="dark"] .app-shell td,:root[data-theme="dark"] .app-shell th { border-color:#263b32; }
