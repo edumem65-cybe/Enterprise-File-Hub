@@ -191,10 +191,14 @@ services:
       dockerfile: Dockerfile.web
       args:
         API_INTERNAL_URL: http://filehub-api:8080
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-}
 
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
+
+    environment:
+      API_INTERNAL_URL: http://filehub-api:8080
 
     ports:
       - "${FILEHUB_WEB_BIND:-127.0.0.1}:${FILEHUB_WEB_PORT:-8088}:8088"
