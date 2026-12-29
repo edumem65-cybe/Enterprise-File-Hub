@@ -8,6 +8,7 @@ import { IssuedPasswordDialog, type IssuedPassword } from '@/components/issued-p
 import { ChangePasswordDialog } from '@/components/sections/change-password-dialog';
 import { FilesSection } from '@/components/sections/files-section';
 import { PublicationsSection } from '@/components/sections/publications-section';
+import { CategoriesSection } from '@/components/sections/categories-section';
 import { SharedSection } from '@/components/sections/shared-section';
 import { AccessRequestsSection } from '@/components/sections/access-requests-section';
 import { FavoritesSection } from '@/components/sections/favorites-section';
@@ -23,7 +24,7 @@ import { resolveSection, sectionLabel, type Role, type SectionId } from '@/lib/s
 import '@/app/login/login.css';
 
 // The one dashboard. Signed out: sign-in. Signed in: the frame and the section chosen by the address bar,
-// limited to the sections the role may see. Nothing else is a page of its own.
+// limited to the sections the role may see. The public library is the only other page, at /library.
 
 type Me = { user: { id: string; role: Role; firstName: string; lastName: string; email: string; orgUnit?: string | null; status: string; quotaBytes: string | null; maxFiles: number | null }; usage: { usedBytes: string; reservedBytes: string; fileCount: number; reservedFiles: number }; csrfToken: string };
 
@@ -94,6 +95,7 @@ export default function Dashboard() {
           </label>
           <button className="login-submit" disabled={busy}>{busy ? 'در حال ورود…' : 'ورود'}</button>
           <a className="login-link" href="/forgot-password">گذرواژه را فراموش کرده‌اید؟</a>
+          <a className="login-link" href="/library">کتابخانه‌ی عمومی</a>
         </form>
       </main>
     );
@@ -116,6 +118,7 @@ export default function Dashboard() {
       >
         {section === 'files' && <FilesSection />}
         {section === 'publications' && <PublicationsSection role={role} userId={actorId} />}
+        {section === 'library-categories' && role === 'super_admin' && <CategoriesSection />}
         {section === 'favorites' && <FavoritesSection />}
         {section === 'trash' && <TrashSection />}
         {section === 'shared' && <SharedSection />}
