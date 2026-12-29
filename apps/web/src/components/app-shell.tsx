@@ -105,7 +105,8 @@ export function AppShell({ active, title, description, role, userName, userEmail
     const focusable = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
     ) ?? []).filter((element) => element.getClientRects().length > 0);
-    focusable()[0]?.focus();
+    // Wait one frame so the drawer's open class and responsive layout are committed before moving focus.
+    const focusFrame = window.requestAnimationFrame(() => focusable()[0]?.focus());
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
       const items = focusable();
@@ -117,6 +118,7 @@ export function AppShell({ active, title, description, role, userName, userEmail
     };
     document.addEventListener('keydown', trap);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', trap);
       document.body.style.overflow = previousBodyOverflow;
     };
