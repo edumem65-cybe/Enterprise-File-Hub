@@ -122,6 +122,7 @@ jobs:
 
   web-browser-e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -132,7 +133,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Chromium
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Run browser smoke tests
         working-directory: apps/web
         env:
