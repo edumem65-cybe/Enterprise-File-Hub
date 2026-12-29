@@ -71,7 +71,6 @@ jobs:
           });
           try {
             await pool.query('CREATE SCHEMA IF NOT EXISTS app');
-            await pool.query('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public');
             await migrate(pool, 'db/migrations', (line) => process.stdout.write(line + '\n'));
             const orgId = '00000000-0000-4000-8000-000000000015';
             const adminId = '00000000-0000-4000-8000-000000000016';
