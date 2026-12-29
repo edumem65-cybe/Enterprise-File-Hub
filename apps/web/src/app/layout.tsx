@@ -5,6 +5,7 @@ import './design-v4.css';
 import './app-shell.css';
 import './app-extras.css';
 import './ui-polish.css';
+import './ui-modern.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
 // Fonts are shipped with the code, so the build never needs to reach Google Fonts.
