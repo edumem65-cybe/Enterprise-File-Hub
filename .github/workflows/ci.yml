@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Keep only the newest verification run for a branch; older PR commits are superseded.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
