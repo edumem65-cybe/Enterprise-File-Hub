@@ -9,12 +9,20 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>('fa');
   useEffect(() => {
-    const saved = window.localStorage.getItem('filehub:locale');
-    if (saved === 'fa' || saved === 'en') setLocale(saved);
+    try {
+      const saved = window.localStorage.getItem('filehub:locale');
+      if (saved === 'fa' || saved === 'en') setLocale(saved);
+    } catch {
+      // Storage can be unavailable in privacy-restricted browser contexts.
+    }
   }, []);
   useEffect(() => {
-    window.localStorage.setItem('filehub:locale', locale);
     document.documentElement.lang = locale;
+    try {
+      window.localStorage.setItem('filehub:locale', locale);
+    } catch {
+      // The current session still works when persistence is unavailable.
+    }
   }, [locale]);
   return <LocaleContext.Provider value={{ locale, setLocale }}>{children}</LocaleContext.Provider>;
 }
