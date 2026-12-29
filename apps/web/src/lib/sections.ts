@@ -1,5 +1,6 @@
 // One dashboard, one list of sections. What a person sees depends only on their role.
-// Sections are the only navigation: there are no separate pages for files, public library, or administration.
+// Sections are the only navigation: there are no separate pages for files or administration.
+// The public library is the one exception: it is open to visitors, so it has its own address (/library).
 // This file is the single source of truth for section order, labels and access.
 
 export type Role = 'user' | 'region_manager' | 'super_admin';
@@ -14,6 +15,7 @@ export type SectionId =
   | 'profile'
   | 'documents'
   | 'users'
+  | 'library-categories'
   | 'reports'
   | 'quarantine'
   | 'scan'
@@ -31,6 +33,7 @@ export type Section = {
 
 const ALL: Role[] = ['user', 'region_manager', 'super_admin'];
 const MANAGERS: Role[] = ['region_manager', 'super_admin'];
+const SUPER: Role[] = ['super_admin'];
 
 export const SECTIONS: Section[] = [
   { id: 'files', label: 'فایل‌های من', group: 'کار من', roles: ALL },
@@ -41,6 +44,7 @@ export const SECTIONS: Section[] = [
   { id: 'access-requests', label: 'درخواست‌های دسترسی', group: 'همکاری', roles: ALL },
   { id: 'documents', label: 'اسناد', group: 'همکاری', roles: ALL },
   { id: 'users', label: 'کاربران', group: 'مدیریت', roles: MANAGERS },
+  { id: 'library-categories', label: 'دسته‌بندی انتشار', group: 'مدیریت', roles: SUPER },
   { id: 'reports', label: 'داشبورد و آمار', group: 'مدیریت', roles: MANAGERS },
   { id: 'quarantine', label: 'قرنطینه', group: 'مدیریت', roles: MANAGERS },
   { id: 'scan', label: 'بررسی امنیتی', group: 'سامانه', roles: ALL },
