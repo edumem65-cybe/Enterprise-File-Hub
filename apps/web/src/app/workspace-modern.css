@@ -1452,3 +1452,30 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media(prefers-reduced-motion:reduce) {
   .app-shell .app-nav-link { transition:none; }
 }
+
+
+/* Navigation finish: stronger group rhythm, active marker and keyboard-visible focus. */
+.app-shell .app-nav { padding: 12px 12px 18px!important; }
+.app-shell .app-nav-group { margin: 0 0 17px!important; }
+.app-shell .app-nav-title { margin: 0 10px 7px!important; color: rgba(202,225,212,.58)!important; font-size: 10px!important; font-weight: 750!important; letter-spacing: .04em; }
+.app-shell .app-nav-link {
+  position: relative; min-height: 43px; margin: 3px 0!important; padding: 10px 12px!important;
+  border: 1px solid transparent!important; border-radius: 12px!important;
+  color: rgba(231,244,237,.78)!important; transition: background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease!important;
+}
+.app-shell .app-nav-link:hover { transform: translateX(-2px); background: rgba(255,255,255,.075)!important; color: #fff!important; }
+.app-shell .app-nav-link.is-active { border-color: rgba(134,208,170,.17)!important; box-shadow: inset 0 0 0 1px rgba(134,208,170,.04),0 5px 16px rgba(0,0,0,.12); }
+.app-shell .app-nav-link:focus-visible,.app-shell .app-menu-btn:focus-visible,.app-shell .app-icon-btn:focus-visible,.app-shell .app-usermenu-btn:focus-visible {
+  outline: 2px solid #9be0b8!important; outline-offset: 3px!important;
+}
+.app-shell .app-nav-icon { display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 29px; border-radius: 9px; background: rgba(255,255,255,.055); color: #b7d9c5; }
+.app-shell .app-nav-link.is-active .app-nav-icon { background: rgba(134,208,170,.18); color: #b9f0ce; }
+.app-shell .app-sidebar-foot { margin: 10px 13px 14px!important; padding: 12px!important; border: 1px solid rgba(255,255,255,.1)!important; border-radius: 15px!important; background: rgba(255,255,255,.045)!important; }
+.app-shell .app-sidebar-who span { color: rgba(222,239,229,.57)!important; }
+@media (max-width:1080px) {
+  .app-shell .app-sidebar.app-drawer { width: min(300px,86vw)!important; min-width: min(300px,86vw)!important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-shell .app-nav-link { transition: none!important; }
+  .app-shell .app-nav-link:hover { transform: none; }
+}
