@@ -716,3 +716,11 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .users-admin .modal-body .toolbar:has(input[type="checkbox"]) { grid-template-columns:1fr; }
   .app-shell .users-admin .modal-body .table-wrap table { min-width:360px; }
 }
+
+/* State-aware status action: disabling is destructive; enabling is positive. */
+.app-shell .users-table .user-action-status.is-disable { color:#a53e3e!important;background:#fff0ef!important;border-color:#f3d0cd!important; }
+.app-shell .users-table .user-action-status.is-disable:hover:not(:disabled) { background:#ffe1de!important;border-color:#eab0aa!important; }
+.app-shell .users-table .user-action-status.is-enable { color:#176b58!important;background:#e7f6ed!important;border-color:#c7e9d4!important; }
+.app-shell .users-table .user-action-status.is-enable:hover:not(:disabled) { background:#d4f0df!important;border-color:#9ed8b7!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-status.is-disable { color:#ffb8b2!important;background:#48262a!important;border-color:#69383d!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-status.is-enable { color:#9ce2b8!important;background:#183c2d!important;border-color:#285b43!important; }
