@@ -69,6 +69,8 @@ export function FilesSection() {
   const [sort, setSort] = useState<'date' | 'oldest' | 'name' | 'size'>('date');
   const [typeFilter, setTypeFilter] = useState('all');
   const [scanFilter, setScanFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('all');
+  const [sizeFilter, setSizeFilter] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -113,6 +115,14 @@ export function FilesSection() {
     const list = (browse?.files ?? []).filter((f) => {
       if (q && !f.name.toLowerCase().includes(q)) return false;
       if (scanFilter !== 'all' && f.scanState !== scanFilter) return false;
+      const age = Date.now() - f.updatedAt;
+      if (dateFilter === 'today' && age > 86400000) return false;
+      if (dateFilter === 'week' && age > 7 * 86400000) return false;
+      if (dateFilter === 'month' && age > 30 * 86400000) return false;
+      const size = Number(f.sizeBytes);
+      if (sizeFilter === 'small' && size >= 10 * 1024 * 1024) return false;
+      if (sizeFilter === 'medium' && (size < 10 * 1024 * 1024 || size >= 100 * 1024 * 1024)) return false;
+      if (sizeFilter === 'large' && size < 100 * 1024 * 1024) return false;
       const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
       const kind = /^(png|jpe?g|gif|webp|svg|bmp)$/.test(ext) ? 'image' : /^(pdf|docx?|odt|txt|rtf)$/.test(ext) ? 'document' : /^(xlsx?|csv|ods)$/.test(ext) ? 'sheet' : /^(pptx?|odp)$/.test(ext) ? 'presentation' : 'other';
       return typeFilter === 'all' || kind === typeFilter;
@@ -123,7 +133,7 @@ export function FilesSection() {
       if (sort === 'oldest') return a.updatedAt - b.updatedAt;
       return b.updatedAt - a.updatedAt;
     });
-  }, [browse, q, sort, typeFilter, scanFilter]);
+  }, [browse, q, sort, typeFilter, scanFilter, dateFilter, sizeFilter]);
 
   const download = async (file: FileItem) => {
     if (!file.currentVersionId || file.scanState !== 'clean') return;
@@ -231,6 +241,8 @@ export function FilesSection() {
   if (!browse) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری فایل‌ها…</div>;
 
   const empty = folders.length === 0 && files.length === 0;
+  const activeFilters = [typeFilter !== 'all', scanFilter !== 'all', dateFilter !== 'all', sizeFilter !== 'all'].filter(Boolean).length;
+  const clearFilters = () => { setQuery(''); setTypeFilter('all'); setScanFilter('all'); setDateFilter('all'); setSizeFilter('all'); setSort('date'); };
 
   return (
     <section className="fs-section" aria-label="فایل‌های من">
@@ -250,7 +262,8 @@ export function FilesSection() {
       <div className="ui-toolbar" role="toolbar" aria-label="ابزار فهرست">
         <label className="ui-search">
           <Icon name="search" size={17} />
-          <input type="search" placeholder="جست‌وجو در نام فایل و پوشه…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
+          <input type="search" placeholder="نام فایل، پسوند یا بخشی از نام را بنویسید…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
+          {query && <button type="button" className="ui-search-clear" aria-label="پاک کردن جست‌وجو" onClick={() => setQuery('')}><Icon name="close" size={15} /></button>}
         </label>
         <label className="ui-select">
           <span className="sr-only">مرتب‌سازی</span>
@@ -265,6 +278,18 @@ export function FilesSection() {
           <span className="sr-only">نوع فایل</span>
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="فیلتر نوع فایل">
             <option value="all">همه نوع فایل</option><option value="document">اسناد</option><option value="image">تصاویر</option><option value="sheet">صفحه‌گسترده</option><option value="presentation">ارائه‌ها</option><option value="other">سایر فایل‌ها</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">بازه زمانی</span>
+          <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} aria-label="فیلتر بازه زمانی">
+            <option value="all">هر زمان</option><option value="today">۲۴ ساعت اخیر</option><option value="week">۷ روز اخیر</option><option value="month">۳۰ روز اخیر</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">حجم فایل</span>
+          <select value={sizeFilter} onChange={(e) => setSizeFilter(e.target.value)} aria-label="فیلتر حجم فایل">
+            <option value="all">هر حجمی</option><option value="small">کمتر از ۱۰ مگابایت</option><option value="medium">۱۰ تا ۱۰۰ مگابایت</option><option value="large">بیشتر از ۱۰۰ مگابایت</option>
           </select>
         </label>
         <label className="ui-select">
@@ -284,6 +309,11 @@ export function FilesSection() {
         <button className="btn primary ui-toolbar-action" disabled={busy} onClick={() => setNameTask({ kind: 'new-folder' })}>
           <Icon name="plus" size={16} /> پوشه‌ی جدید
         </button>
+      </div>
+
+      <div className="ui-results-bar" aria-live="polite">
+        <span>{fa(folders.length + files.length)} مورد در این نما</span>
+        {(query || activeFilters > 0) && <button type="button" onClick={clearFilters}><Icon name="close" size={14} /> پاک‌کردن جست‌وجو و فیلترها</button>}
       </div>
 
       {selectedIds.length > 0 && (
