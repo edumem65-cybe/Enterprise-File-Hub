@@ -321,3 +321,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .users-admin .users-summary { grid-template-columns:minmax(0,1fr)!important; }
   .users-admin .users-table tbody td { font-size:12px; }
 }
+
+@media (min-width:1081px) {
+  .app-shell.sidebar-collapsed .app-sidebar.app-drawer { width:86px!important; min-width:86px!important; }
+}
