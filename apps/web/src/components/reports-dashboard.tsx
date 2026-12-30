@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { JalaliDatePicker } from '@/components/jalali-date-picker';
 
 type Report = {
   generatedAt: number; from: number; to: number;
@@ -48,8 +49,8 @@ export function ReportsDashboard() {
       <div className="actions"><button className="btn" onClick={()=>exportReport('xls')} disabled={!data}>خروجی Excel</button><button className="btn" onClick={()=>exportReport('pdf')} disabled={!data}>خروجی PDF</button></div>
     </div>
     <div className="toolbar" style={{padding:16,borderBottom:'1px solid var(--line)'}}>
-      <label className="field">از تاریخ<input className="input" type="date" value={from} onChange={e=>setFrom(e.target.value)} /></label>
-      <label className="field">تا تاریخ<input className="input" type="date" value={to} onChange={e=>setTo(e.target.value)} /></label>
+      <label className="field">از تاریخ<JalaliDatePicker value={from} onChange={setFrom} /></label>
+      <label className="field">تا تاریخ<JalaliDatePicker value={to} onChange={setTo} /></label>
       <button className="btn primary" onClick={()=>void refresh()} disabled={loading||!from||!to||from>to}>{loading?'در حال دریافت…':'اعمال فیلتر'}</button>
     </div>
     {error&&<div className="notice error">{error}</div>}
