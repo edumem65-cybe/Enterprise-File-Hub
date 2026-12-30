@@ -100,7 +100,7 @@
 .quar-state { padding:5px 10px;border:1px solid transparent;font-size:11px;font-weight:750; }
 .quar-state.state-rejected,.quar-state.state-failed { background:var(--red-soft);color:var(--red); }
 .quar-state.state-quarantined { background:var(--amber-soft);color:var(--amber); }
-.quar-state.state-scanning { background:var(--blue-soft);color:var(--blue); }
+.quar-state.state-scanning { background:var(--primary-soft);color:var(--primary); }
 .quar-empty { padding:48px 18px; }
 .quar-empty-icon { background:var(--green-soft);color:var(--green); }
 .quar-section :is(input,select,button):focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
