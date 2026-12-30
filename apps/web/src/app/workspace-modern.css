@@ -223,3 +223,41 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 :root[data-theme="dark"] .users-admin .users-table tbody tr:hover td { background:#1a2c25!important; }
 :root[data-theme="dark"] .users-admin .user-action-password { background:#3a3019!important; color:#f3d7a0!important; border-color:#514321!important; }
 :root[data-theme="dark"] .users-admin .user-action-transfer { background:#292540!important; color:#c8c0ff!important; border-color:#393451!important; }
+
+/* Tablet uses the same accessible drawer interaction as mobile. */
+@media (max-width:1080px) {
+  .app-shell .app-sidebar.app-drawer {
+    position:fixed!important; inset-block:0!important; inset-inline-start:0!important; inset-inline-end:auto!important;
+    width:272px!important; min-width:272px!important; height:100vh!important; max-height:100vh!important;
+    transform:translateX(110%)!important; transition:transform .24s cubic-bezier(.2,.75,.25,1)!important;
+    visibility:visible!important; z-index:50!important; overflow-y:auto!important;
+    box-shadow:0 0 40px rgba(0,0,0,.28)!important;
+  }
+  .app-shell.drawer-open .app-sidebar.app-drawer { transform:translateX(0)!important; }
+  .app-shell .app-scrim { display:block!important; position:fixed!important; inset:0!important; z-index:45!important; background:rgba(5,18,13,.48)!important; }
+}
+@media (min-width:1081px) {
+  .app-shell .app-sidebar.app-drawer { position:sticky!important; top:0!important; align-self:start!important; height:100vh!important; max-height:100vh!important; }
+}
+/* Keep both light and dark appearances within the same emerald palette. */
+:root[data-theme="dark"] {
+  --ink:#e6f0eb; --ink-soft:#c0d4ca; --muted:#9bb2a7;
+  --line:#2a4036; --line-strong:#3a5548;
+  --bg:#101b16; --surface:#17251e; --surface-subtle:#1a2b23; --surface-muted:#20342a;
+  --primary:#55b68b; --primary-hover:#70c99f; --primary-soft:#1e4030; --focus:#75cda2;
+  --green:#70c99a; --green-soft:#1c3b2b; --amber:#e0b65f; --amber-soft:#40351e;
+  --red:#f08b81; --red-soft:#432522;
+  --shadow-xs:0 2px 7px rgba(0,0,0,.15); --shadow-sm:0 5px 18px rgba(0,0,0,.2); --shadow-md:0 15px 38px rgba(0,0,0,.32);
+  --up-surface-raised:#1b2b23;
+}
+:root[data-theme="dark"] html,:root[data-theme="dark"] body,:root[data-theme="dark"] .app-shell { background:var(--bg)!important; color:var(--ink)!important; }
+:root[data-theme="dark"] .app-shell :is(.ui-search,.ui-select select,.ui-toolbar,.ui-menu-list,.ui-card,.users-insights,.users-table-wrap) { background-color:var(--surface)!important; color:var(--ink)!important; border-color:var(--line)!important; }
+:root[data-theme="dark"] .app-shell :is(.ui-card-title,.ui-card-open strong,.tree-name,.users-admin .users-name strong) { color:var(--ink)!important; }
+:root[data-theme="dark"] .app-shell .ui-results-bar button { background:var(--primary-soft)!important; color:var(--primary)!important; }
+:root[data-theme="dark"] .app-shell .ui-menu-icon { background:#244a36!important; color:#8bd4a9!important; }
+:root[data-theme="dark"] .app-shell .ui-menu-item:nth-child(2) .ui-menu-icon { background:#263954!important; color:#a8c7f5!important; }
+:root[data-theme="dark"] .app-shell .ui-menu-item:nth-child(3) .ui-menu-icon { background:#332f55!important; color:#c0b8ff!important; }
+:root[data-theme="dark"] .app-shell .ui-menu-item:nth-child(4) .ui-menu-icon { background:#47381e!important; color:#e9c16e!important; }
+:root[data-theme="dark"] .app-shell .ui-menu-item.is-danger .ui-menu-icon { background:#482725!important; color:#f08b81!important; }
+:root[data-theme="dark"] .app-shell .tree-row:hover,.app-shell :is(.tree-name:hover,.tree-toggle:hover) { background:var(--surface-muted)!important; }
+:root[data-theme="dark"] .app-shell .ui-table tbody tr:hover td { background:#1c3026!important; }
