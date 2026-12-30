@@ -1,0 +1,150 @@
+/* Move dialog and folder-tree guides. Tree rows are indented by depth (inline padding in folder-tree.tsx);
+   the guide line makes the hierarchy readable. Works in both themes. */
+
+.mv-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(30, 20, 14, .32);
+  font-family: var(--font-body, 'Vazirmatn'), 'Vazirmatn', Tahoma, sans-serif;
+}
+.mv-dialog {
+  width: min(480px, 100%);
+  max-height: min(680px, 86vh);
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #fffdf9;
+  color: #2b1c14;
+  border: 1px solid #eadfd2;
+  box-shadow: 0 24px 60px rgba(43, 28, 20, .22);
+}
+.mv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mv-head h2 { margin: 0; font-family: var(--font-display, 'Lalezar'), 'Vazirmatn', sans-serif; font-size: 20px; font-weight: 400; }
+.mv-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #eadfd2;
+  border-radius: 10px;
+  background: #fff;
+  color: #6b5a4e;
+  cursor: pointer;
+}
+.mv-list {
+  overflow: auto;
+  min-height: 200px;
+  padding: 6px;
+  border: 1px solid #eadfd2;
+  border-radius: 14px;
+  background: #fff;
+}
+.mv-row { display: flex; align-items: center; gap: 4px; }
+.mv-toggle, .mv-toggle-spacer {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7a6a5e;
+  cursor: pointer;
+}
+.mv-toggle-spacer { cursor: default; }
+.mv-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #2b1c14;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+.mv-item:hover:not(:disabled) { background: #faf6f0; }
+.mv-item.is-on { background: #a8371f; color: #fff; border-color: transparent; }
+.mv-item:disabled { opacity: .45; cursor: not-allowed; }
+.mv-current { margin-inline-start: auto; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f2e8dc; color: #7a6a5e; }
+.mv-item.is-on .mv-current { background: rgba(255, 255, 255, .22); color: #fff; }
+.mv-loading { padding: 14px; color: #7a6a5e; font-size: 14px; }
+.mv-actions { display: flex; gap: 10px; justify-content: flex-start; flex-wrap: wrap; }
+
+/* ---------- Folder tree guides ---------- */
+.tree-panel .tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 10px;
+}
+.tree-panel .tree-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 13px;
+  width: 1px;
+  background: #e6d9ca;
+  pointer-events: none;
+}
+.tree-panel .tree-row:first-child::before { top: 50%; }
+.tree-panel .tree-row:not(:has(.tree-toggle)) { margin-inline-start: 0; }
+.tree-panel .tree-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+.tree-panel .tree-name:hover { background: rgba(168, 55, 31, .06); }
+.tree-panel .tree-name.active { background: #e4ecfb; color: #1f2f5e; font-weight: 600; }
+.tree-panel .tree-toggle {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7a6a5e;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tree-panel .tree-toggle:hover { background: rgba(168, 55, 31, .08); }
+.tree-panel .tree-row[draggable="true"] { cursor: grab; }
+
+@media (max-width: 480px) {
+  .mv-dialog { padding: 16px; }
+  .mv-actions .btn { flex: 1 1 auto; }
+}
+
+:root[data-theme="dark"] .mv-dialog { background: #1d1613; color: #f3e9e1; border-color: #3a2c24; }
+:root[data-theme="dark"] .mv-list { background: #15100d; border-color: #3a2c24; }
+:root[data-theme="dark"] .mv-item { color: #f3e9e1; }
+:root[data-theme="dark"] .mv-item:hover:not(:disabled) { background: #241b17; }
+:root[data-theme="dark"] .mv-close { background: #241b17; border-color: #3a2c24; color: #cdb9aa; }
