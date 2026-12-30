@@ -1479,3 +1479,40 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .app-nav-link { transition: none!important; }
   .app-shell .app-nav-link:hover { transform: none; }
 }
+
+
+/* User administration dialogs: consistent form rhythm, quota presets and permission clarity. */
+.app-shell .users-admin .modal-body { display:grid; gap:15px; min-width:0; }
+.app-shell .users-admin .modal-body form { display:grid; gap:13px; min-width:0; }
+.app-shell .users-admin .modal-body h4 { margin:3px 0 2px; color:var(--ink); font-size:14px; font-weight:800; }
+.app-shell .users-admin .modal-body h5 { margin:8px 0 0; color:var(--muted); font-size:11px; font-weight:800; }
+.app-shell .users-admin .modal-body .field { display:grid; gap:7px; min-width:0; color:var(--ink); font-size:12px; font-weight:700; }
+.app-shell .users-admin .modal-body .input { width:100%; min-width:0; min-height:42px; border:1px solid var(--line); border-radius:11px; background:var(--surface); color:var(--ink); transition:border-color .16s,box-shadow .16s; }
+.app-shell .users-admin .modal-body .input:focus-visible { outline:0; border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 13%,transparent); }
+.app-shell .users-admin .modal-body .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.app-shell .users-admin .modal-body .modal-actions { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:9px; padding-top:5px; }
+.app-shell .users-admin .modal-body .modal-actions .btn { min-height:39px; padding-inline:15px; }
+.app-shell .users-admin .modal-body .notice { padding:11px 13px; border-radius:11px; line-height:1.8; }
+.app-shell .users-admin .org-group-members { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-height:260px; overflow:auto; padding:9px; border:1px solid var(--line); border-radius:13px; background:var(--surface-subtle); }
+.app-shell .users-admin .org-group-member { display:flex; align-items:center; gap:9px; min-width:0; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); font-size:11px; line-height:1.7; overflow-wrap:anywhere; transition:border-color .16s,background .16s; }
+.app-shell .users-admin .org-group-member:has(input:checked) { border-color:color-mix(in srgb,var(--primary) 45%,var(--line)); background:color-mix(in srgb,var(--primary) 7%,var(--surface)); }
+.app-shell .users-admin .org-group-member input,.app-shell .users-admin .permission-options input { accent-color:var(--primary); flex:0 0 auto; }
+.app-shell .users-admin .permission-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; padding:10px; border:1px solid var(--line); border-radius:13px; background:var(--surface-subtle); }
+.app-shell .users-admin .permission-options label { display:flex; align-items:center; gap:7px; min-width:0; padding:8px 9px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); font-size:10px; font-weight:700; overflow-wrap:anywhere; }
+.app-shell .users-admin .permission-options label:has(input:checked) { border-color:color-mix(in srgb,var(--primary) 45%,var(--line)); background:color-mix(in srgb,var(--primary) 7%,var(--surface)); }
+.app-shell .users-admin .modal-body .table-wrap { max-width:100%; overflow:auto; border:1px solid var(--line); border-radius:12px; }
+.app-shell .users-admin .modal-body table { width:100%; border-collapse:separate; border-spacing:0; font-size:11px; }
+.app-shell .users-admin .modal-body th { position:sticky; top:0; z-index:1; background:var(--surface-subtle); color:var(--muted); font-weight:800; }
+.app-shell .users-admin .modal-body th,.app-shell .users-admin .modal-body td { padding:10px 12px; border-bottom:1px solid var(--line); text-align:start; white-space:nowrap; }
+.app-shell .users-admin .modal-body tr:last-child td { border-bottom:0; }
+.app-shell .users-admin .modal-body p.muted { margin:0; line-height:1.9; }
+@media(max-width:680px) {
+ .app-shell .users-admin .modal-body .form-grid { grid-template-columns:minmax(0,1fr); }
+ .app-shell .users-admin .org-group-members { grid-template-columns:minmax(0,1fr); max-height:220px; }
+ .app-shell .users-admin .permission-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .app-shell .users-admin .modal-body .modal-actions { display:grid; grid-template-columns:1fr 1fr; }
+ .app-shell .users-admin .modal-body .modal-actions .btn { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .app-shell .users-admin .modal-body .input,.app-shell .users-admin .org-group-member { transition:none; }
+}
