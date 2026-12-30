@@ -148,7 +148,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
 
       <div className="app-main">
         <header className="app-topbar">
-          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="جمع یا باز کردن نوار کناری" aria-controls="primary-navigation" aria-expanded={drawer || !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 820px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="جمع یا باز کردن نوار کناری" aria-controls="primary-navigation" aria-expanded={drawer || !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 1080px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
