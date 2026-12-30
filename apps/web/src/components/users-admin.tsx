@@ -138,12 +138,12 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
             <option value="active">{t("فعال")}</option>
             <option value="disabled">{t("غیرفعال")}</option>
           </select>
-          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>{t("قالب‌های سهمیه")}</button>}
-          {isSuper && <button className="btn" onClick={() => setDialog('org')}>{t("واحد سازمانی جدید")}</button>}
-          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}>{t("گروه‌های سازمانی")}</button>}
-          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}>{t("نقش‌ها و مجوزهای سفارشی")}</button>}
-          {canCreate && <button className="btn" onClick={() => setDialog('import')}>{t("ورود از CSV")}</button>}
-          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>{t("＋ کاربر جدید")}</button>}
+          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}><Icon name="reports" size={16} />{t("قالب‌های سهمیه")}</button>}
+          {isSuper && <button className="btn" onClick={() => setDialog('org')}><Icon name="categories" size={16} />{t("واحد سازمانی جدید")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}><Icon name="users" size={16} />{t("گروه‌های سازمانی")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}><Icon name="key" size={16} />{t("نقش‌ها و مجوزهای سفارشی")}</button>}
+          {canCreate && <button className="btn" onClick={() => setDialog('import')}><Icon name="upload" size={16} />{t("ورود از CSV")}</button>}
+          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}><Icon name="plus" size={16} />{t("کاربر جدید")}</button>}
         </div>
       </div>
 
