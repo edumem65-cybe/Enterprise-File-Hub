@@ -76,3 +76,45 @@
 :root[data-theme="dark"] .scs-pill.tone-wait { background: #4a3b1d; color: #f3c76e; }
 :root[data-theme="dark"] .scs-reason { color: #ffb4a8; }
 :root[data-theme="dark"] .scs-empty-icon { background: #22403a; color: #bfe9e4; }
+
+/* Security scan monitor: clearer status hierarchy, progress feedback and refresh affordance. */
+.scs-section { display:grid;gap:13px;min-width:0;color:var(--ink); }
+.scs-summary { gap:11px;margin:0; }
+.scs-stat { min-width:0;padding:17px 18px;border-color:var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-xs);transition:transform .18s,border-color .18s,box-shadow .18s; }
+.scs-stat:hover { transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow-sm); }
+.scs-stat span { color:var(--muted);font-size:12px;font-weight:650; }
+.scs-stat strong { color:var(--ink);font-family:inherit;font-size:25px;font-weight:800;font-variant-numeric:tabular-nums; }
+.scs-stat.is-ok { border-inline-start-color:var(--green); }
+.scs-stat.is-bad { border-inline-start-color:var(--red); }
+.scs-stat.is-wait { border-inline-start-color:var(--amber); }
+.scs-note-row { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--surface-subtle); }
+.scs-note { margin:0;color:var(--muted);font-size:11px;line-height:1.8; }
+.scs-note-row .btn { min-height:34px;border-radius:9px; }
+.scs-card { border-color:var(--line);border-radius:17px;background:var(--surface);box-shadow:var(--shadow-xs); }
+.scs-item { gap:13px;padding:16px 18px;border-color:var(--line);transition:background .16s; }
+.scs-item:hover { background:var(--surface-subtle); }
+.scs-body strong { color:var(--ink);font-size:13px;font-weight:750;line-height:1.7; }
+.scs-body small { color:var(--muted);font-size:11px; }
+.scs-bar { height:8px;margin-top:5px;background:var(--surface-muted);box-shadow:inset 0 1px 2px rgba(15,27,45,.05); }
+.scs-bar span { background:var(--primary);box-shadow:0 1px 3px color-mix(in srgb,var(--primary) 24%,transparent); }
+.scs-item.tone-bad .scs-bar span { background:var(--red); }
+.scs-item.tone-ok .scs-bar span { background:var(--green); }
+.scs-reason { color:var(--red);font-size:11px;line-height:1.8; }
+.scs-verdict { gap:5px; }
+.scs-pill { padding:5px 10px;border:1px solid transparent;font-size:11px;font-weight:750; }
+.scs-pill.tone-ok { background:var(--green-soft);color:var(--green); }
+.scs-pill.tone-bad { background:var(--red-soft);color:var(--red); }
+.scs-pill.tone-wait { background:var(--amber-soft);color:var(--amber); }
+.scs-empty { padding:48px 18px; }
+.scs-empty-icon { background:var(--primary-soft);color:var(--primary); }
+.scs-section :is(button):focus-visible { outline:2px solid var(--focus);outline-offset:3px; }
+:root[data-theme="dark"] .scs-stat,:root[data-theme="dark"] .scs-card { background:var(--surface);border-color:var(--line); }
+:root[data-theme="dark"] .scs-note-row { background:var(--surface-subtle);border-color:var(--line); }
+:root[data-theme="dark"] .scs-item:hover { background:var(--surface-subtle); }
+:root[data-theme="dark"] .scs-stat strong,:root[data-theme="dark"] .scs-body strong,:root[data-theme="dark"] .scs-empty strong { color:var(--ink); }
+:root[data-theme="dark"] .scs-pill.tone-ok { background:#1b4333;color:#8fe0b4; }
+:root[data-theme="dark"] .scs-pill.tone-bad { background:#4a2730;color:#ffb4a8; }
+:root[data-theme="dark"] .scs-pill.tone-wait { background:#4a3b1d;color:#f3c76e; }
+@media(max-width:680px) { .scs-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }.scs-summary>:last-child { grid-column:1/-1; }.scs-item { gap:10px;padding:14px; }.scs-note-row { align-items:flex-start; }.scs-note-row .btn { margin-inline-start:auto; } }
+@media(max-width:420px) { .scs-summary { grid-template-columns:1fr; }.scs-summary>:last-child { grid-column:auto; }.scs-stat { padding:13px; }.scs-stat strong { font-size:22px; } }
+@media(prefers-reduced-motion:reduce) { .scs-stat,.scs-item,.scs-bar span { transition:none!important; }.scs-stat:hover { transform:none; } }
