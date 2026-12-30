@@ -1,18 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, json, uploadTus, type UploadProgress } from '@/lib/api';
+import { api, ApiError, json, type UploadProgress } from '@/lib/api';
 import { UploadZone } from '@/components/upload-manager';
 import { ShareDialog, type ShareTarget } from '@/components/share-dialog';
 import { LibraryPublishDialog, type PublishTarget } from '@/components/library-publish';
 import { FolderTree } from '@/components/folder-tree';
 import { VersionsDialog } from '@/components/sections/versions-dialog';
+import { ActionMenu, type MenuItem } from '@/components/action-menu';
+import { Icon } from '@/components/icons';
 import '@/app/files/files-page.css';
+import '@/app/files-pages.css';
 import '@/components/tree.css';
 
-// "My files" section of the unified dashboard: folder tree, upload, folders, rename, copy, move (drag and drop),
-// sharing, public publishing, versions, preview, download (single and ZIP), move to trash, search, sort, grid and
-// list views, and favorites. Renders only the section body; the dashboard shell provides the frame.
+// "My files" section. One toolbar, one primary action per item, everything else in the item's menu.
+// Same behaviour as before: upload, folders, rename, copy, move (drag and drop), sharing, publishing,
+// versions, preview, download (single and ZIP), move to trash, favourites, search, sort and two views.
 
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = {
@@ -28,8 +31,15 @@ type FileItem = {
 type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
-const when = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
-const SCAN_TEXT: Record<string, string> = { clean: 'سالم', queued: 'در صف بررسی', scanning: 'در حال بررسی', rejected: 'ردشده', failed: 'ناموفق', quarantined: 'قرنطینه' };
+const dateText = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
+const SCAN: Record<string, { text: string; tone: 'ok' | 'wait' | 'bad' }> = {
+  clean: { text: 'سالم', tone: 'ok' },
+  queued: { text: 'در صف بررسی', tone: 'wait' },
+  scanning: { text: 'در حال بررسی', tone: 'wait' },
+  rejected: { text: 'ردشده', tone: 'bad' },
+  failed: { text: 'ناموفق', tone: 'bad' },
+  quarantined: { text: 'قرنطینه', tone: 'bad' },
+};
 const canPreview = (name: string) => /\.(pdf|png|jpe?g|gif|webp|txt|docx|xlsx|pptx|odt|ods|odp)$/i.test(name);
 
 function bytesText(raw: string | number): string {
@@ -40,6 +50,11 @@ function bytesText(raw: string | number): string {
   let v = n / 1024, i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
   return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(v)} ${units[i]}`;
+}
+
+function StatusPill({ scanState }: { scanState: string }) {
+  const s = SCAN[scanState] ?? { text: scanState, tone: 'wait' as const };
+  return <span className={`ui-pill tone-${s.tone}`}>{s.text}</span>;
 }
 
 export function FilesSection() {
@@ -55,7 +70,7 @@ export function FilesSection() {
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
   const [versionsOf, setVersionsOf] = useState<FileItem | null>(null);
-  const [uploads, setUploads] = useState<UploadProgress[]>([]);
+  const [, setUploads] = useState<UploadProgress[]>([]);
 
   const open = useCallback(async (id: string | null) => {
     const path = id ? `/api/v1/folders/${encodeURIComponent(id)}` : '/api/v1/folders';
@@ -83,12 +98,6 @@ export function FilesSection() {
       setBusy(false);
     }
   };
-
-  const trackUpload = useCallback((p: UploadProgress) => setUploads((old) => {
-    const next = [...old]; const index = next.findIndex((x) => x.name === p.name);
-    if (index >= 0) next[index] = p; else next.push(p);
-    return next.slice(-8);
-  }), []);
 
   const q = query.trim().toLowerCase();
   const folders = useMemo(() => (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
@@ -128,15 +137,8 @@ export function FilesSection() {
     }
   };
 
-  const copyFile = (f: FileItem) => void act(
-    () => api(`/api/v1/files/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }),
-    'یک کپی مستقل از فایل ساخته شد',
-  );
-
-  const copyFolder = (f: Folder) => void act(
-    () => api(`/api/v1/folders/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }),
-    'کپی پوشه و محتویات آن ساخته شد',
-  );
+  const copyFile = (f: FileItem) => void act(() => api(`/api/v1/files/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'یک کپی مستقل از فایل ساخته شد');
+  const copyFolder = (f: Folder) => void act(() => api(`/api/v1/folders/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'کپی پوشه و محتویات آن ساخته شد');
 
   const newFolder = () => {
     const name = window.prompt('نام پوشه‌ی جدید:');
@@ -178,13 +180,11 @@ export function FilesSection() {
     }
   };
 
-  const toggleSelected = (id: string) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const toggleSelected = (id: string) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   const bulkTrash = () => {
     if (!selectedIds.length || !window.confirm(`${fa(selectedIds.length)} فایل به سطل زباله منتقل شوند؟`)) return;
-    void act(async () => {
-      for (const id of selectedIds) await api(`/api/v1/files/${id}`, { method: 'DELETE' });
-    }, 'فایل‌های انتخاب‌شده به سطل زباله رفتند');
+    void act(async () => { for (const id of selectedIds) await api(`/api/v1/files/${id}`, { method: 'DELETE' }); }, 'فایل‌های انتخاب‌شده به سطل زباله رفتند');
   };
 
   const bulkDownload = () => {
@@ -193,15 +193,27 @@ export function FilesSection() {
     window.location.assign(`/files-zip?ids=${encodeURIComponent(selectedIds.join(','))}`);
   };
 
-  const moveFile = (fileId: string, target: string) => void act(
-    () => api(`/api/v1/files/${fileId}`, { method: 'PATCH', body: json({ folderId: target }) }),
-    'فایل به پوشه‌ی مقصد منتقل شد',
-  );
+  const moveFile = (fileId: string, target: string) => void act(() => api(`/api/v1/files/${fileId}`, { method: 'PATCH', body: json({ folderId: target }) }), 'فایل به پوشه‌ی مقصد منتقل شد');
+  const moveFolder = (movingId: string, parentId: string | null) => void act(() => api(`/api/v1/folders/${movingId}`, { method: 'PATCH', body: json({ parentId }) }), 'پوشه به مقصد منتقل شد');
 
-  const moveFolder = (movingId: string, parentId: string | null) => void act(
-    () => api(`/api/v1/folders/${movingId}`, { method: 'PATCH', body: json({ parentId }) }),
-    'پوشه به مقصد منتقل شد',
-  );
+  const fileMenu = (f: FileItem): MenuItem[] => [
+    { label: 'پیش‌نمایش', onSelect: () => void preview(f), disabled: !canPreview(f.name) || f.scanState !== 'clean' || !f.currentVersionId },
+    { label: 'نسخه‌ها', onSelect: () => setVersionsOf(f) },
+    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'file', id: f.id, name: f.name }) },
+    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'file', id: f.id, name: f.name }), disabled: f.scanState !== 'clean' },
+    { label: 'افزودن به علاقه‌مندی‌ها', onSelect: () => void favorite(f) },
+    { label: 'کپی', onSelect: () => copyFile(f) },
+    { label: 'تغییر نام', onSelect: () => renameFile(f) },
+    { label: 'انتقال به سطل زباله', onSelect: () => trashFile(f), danger: true },
+  ];
+
+  const folderMenu = (f: Folder): MenuItem[] => [
+    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'کپی پوشه', onSelect: () => copyFolder(f) },
+    { label: 'تغییر نام', onSelect: () => renameFolder(f) },
+    { label: 'حذف پوشه', onSelect: () => deleteFolder(f), danger: true },
+  ];
 
   if (error) return <div className="notice error">{error}</div>;
   if (!browse) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری فایل‌ها…</div>;
@@ -210,164 +222,173 @@ export function FilesSection() {
 
   return (
     <section className="fs-section" aria-label="فایل‌های من">
-      <div className="fs-toolbar">
-        <button className="btn small" disabled={busy} onClick={newFolder}>پوشه‌ی جدید</button>
-      </div>
-
       <UploadZone folderId={folderId} onUploaded={(destination) => { if (!folderId && destination) void open(null); else void refresh(); }} />
 
-      {uploads.length > 0 && (
-        <div className="panel" style={{ marginBottom: 12 }}>
-          <div className="panel-head"><h3>وضعیت آپلودها</h3><button className="btn small" onClick={() => setUploads([])}>پاک کردن فهرست</button></div>
+      <nav className="fp-crumbs" aria-label="مسیر پوشه">
+        <button className="fp-crumb" onClick={() => void open(null)}>فضای اصلی</button>
+        {(browse.breadcrumb ?? []).map((c) => (
+          <span key={c.id} className="fp-crumb-wrap">
+            <span className="fp-sep" aria-hidden="true">/</span>
+            <button className="fp-crumb" onClick={() => void open(c.id)}>{c.name}</button>
+          </span>
+        ))}
+        {browse.folder && <span className="fp-crumb-wrap"><span className="fp-sep" aria-hidden="true">/</span><span className="fp-crumb is-current">{browse.folder.name}</span></span>}
+      </nav>
+
+      <div className="ui-toolbar" role="toolbar" aria-label="ابزار فهرست">
+        <label className="ui-search">
+          <Icon name="search" size={17} />
+          <input type="search" placeholder="جست‌وجو در این پوشه" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در پوشه" />
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">مرتب‌سازی</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+            <option value="date">جدیدترین</option>
+            <option value="name">نام</option>
+            <option value="size">حجم</option>
+          </select>
+        </label>
+        <div className="ui-segment" role="group" aria-label="نوع نمایش">
+          <button type="button" className={mode === 'grid' ? 'is-on' : ''} aria-pressed={mode === 'grid'} onClick={() => setMode('grid')} aria-label="نمای شبکه‌ای">
+            <Icon name="grid" size={17} />
+          </button>
+          <button type="button" className={mode === 'list' ? 'is-on' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')} aria-label="نمای فهرستی">
+            <Icon name="list" size={17} />
+          </button>
+        </div>
+        <button className="btn primary ui-toolbar-action" disabled={busy} onClick={newFolder}>
+          <Icon name="plus" size={16} /> پوشه‌ی جدید
+        </button>
+      </div>
+
+      {selectedIds.length > 0 && (
+        <div className="ui-bulk" role="status">
+          <span><strong>{fa(selectedIds.length)}</strong> مورد انتخاب شده</span>
+          <div className="ui-bulk-actions">
+            <button className="btn small" onClick={bulkDownload}><Icon name="download" size={15} /> دریافت ZIP</button>
+            <button className="btn small danger" disabled={busy} onClick={bulkTrash}><Icon name="trash" size={15} /> سطل زباله</button>
+            <button className="btn small ghost" onClick={() => setSelectedIds([])}>لغو انتخاب</button>
+          </div>
         </div>
       )}
 
+      {notice && <div className={notice.kind === 'error' ? 'notice error' : 'notice success'}>{notice.text}</div>}
+
       <div className="files-layout">
-        <FolderTree
-          selected={folderId}
-          onSelect={(id) => void open(id).catch((e) => setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'باز کردن پوشه انجام نشد.' }))}
-          onChanged={() => void refresh()}
-          onProgress={trackUpload}
-          onError={(e) => setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'عملیات انجام نشد.' })}
-          onMoveFile={moveFile}
-          onMoveFolder={moveFolder}
-        />
+        <aside className="files-tree" aria-label="درخت پوشه‌ها">
+          <FolderTree
+            selected={folderId}
+            onSelect={(id) => void open(id).catch((e) => setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'باز کردن پوشه انجام نشد.' }))}
+            onChanged={() => void refresh()}
+            onProgress={(p) => setUploads((old) => [...old.filter((x) => x.name !== p.name), p].slice(-8))}
+            onError={(e) => setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'عملیات انجام نشد.' })}
+            onMoveFile={moveFile}
+            onMoveFolder={moveFolder}
+          />
+        </aside>
 
-        <div className="fs-main">
-          <nav className="fp-crumbs" aria-label="مسیر پوشه">
-            <button className="fp-crumb" onClick={() => void open(null)}>فضای اصلی</button>
-            {(browse.breadcrumb ?? []).map((c) => (
-              <span key={c.id} className="fp-crumb-wrap">
-                <span className="fp-sep" aria-hidden="true">/</span>
-                <button className="fp-crumb" onClick={() => void open(c.id)}>{c.name}</button>
-              </span>
-            ))}
-            {browse.folder && <span className="fp-crumb-wrap"><span className="fp-sep" aria-hidden="true">/</span><span className="fp-crumb is-current">{browse.folder.name}</span></span>}
-          </nav>
-
-          {notice && <div className={notice.kind === 'error' ? 'notice error' : 'notice success'}>{notice.text}</div>}
-
-          <div className="fp-card">
-            <div className="fp-tools">
-              <input className="fp-search" type="search" placeholder="جست‌وجو در این پوشه" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در پوشه" />
-              <select className="fp-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="مرتب‌سازی">
-                <option value="date">جدیدترین</option>
-                <option value="name">نام</option>
-                <option value="size">حجم</option>
-              </select>
-              <div className="fp-view" role="group" aria-label="نوع نمایش">
-                <button className={mode === 'grid' ? 'is-on' : ''} aria-pressed={mode === 'grid'} onClick={() => setMode('grid')}>شبکه‌ای</button>
-                <button className={mode === 'list' ? 'is-on' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')}>فهرستی</button>
-              </div>
-            </div>
-
-            {selectedIds.length > 0 && (
-              <div className="file-selection-bar">
-                <span>{fa(selectedIds.length)} فایل انتخاب شده</span>
-                <button className="btn small" onClick={bulkDownload}>دریافت ZIP</button>
-                <button className="btn small danger" disabled={busy} onClick={bulkTrash}>انتقال به سطل زباله</button>
-                <button className="btn small" onClick={() => setSelectedIds([])}>لغو انتخاب</button>
-              </div>
-            )}
-
-            {mode === 'grid' && (
-              <div className="fp-grid">
-                {folders.map((f) => (
-                  <div key={f.id} className="fp-folder-wrap">
-                    <button className="fp-folder" onClick={() => void open(f.id)} disabled={busy}>
-                      <span className="fp-folder-icon" aria-hidden="true">▰</span>
-                      <strong>{f.name}</strong>
-                      <small>پوشه</small>
-                    </button>
-                    <div className="fp-mini-actions">
-                      <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })}>اشتراک</button>
-                      <button className="btn small" disabled={busy} onClick={() => setPublishTarget({ kind: 'folder', id: f.id, name: f.name })}>انتشار عمومی</button>
-                      <button className="btn small" disabled={busy} onClick={() => copyFolder(f)}>کپی پوشه</button>
-                      <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
-                      <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
-                    </div>
+        <div className="files-main">
+          {mode === 'grid' && (
+            <div className="ui-grid">
+              {folders.map((f) => (
+                <article key={f.id} className="ui-card is-folder">
+                  <button className="ui-card-open" onClick={() => void open(f.id)} disabled={busy}>
+                    <span className="ui-card-icon is-folder"><Icon name="folder" size={22} /></span>
+                    <strong>{f.name}</strong>
+                    <small>پوشه</small>
+                  </button>
+                  <div className="ui-card-foot">
+                    <span />
+                    <ActionMenu items={folderMenu(f)} label={`عملیات پوشه ${f.name}`} />
                   </div>
-                ))}
-                {files.map((f) => (
-                  <article key={f.id} className="fp-file" draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-filehub-file', f.id); e.dataTransfer.effectAllowed = 'move'; }}>
-                    <label className="file-card-select"><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={`انتخاب ${f.name}`} /></label>
-                    <span className="fp-file-icon" aria-hidden="true">▤</span>
-                    <strong title={f.name}>{f.name}</strong>
-                    <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
-                    <div className="fp-file-foot">
-                      <span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span>
-                    </div>
-                    <div className="fp-file-actions">
-                      <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
-                      {canPreview(f.name) && <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void preview(f)}>پیش‌نمایش</button>}
-                      <button className="btn small" disabled={busy} onClick={() => setVersionsOf(f)}>نسخه‌ها</button>
-                      <button className="btn small" disabled={busy} onClick={() => copyFile(f)}>کپی</button>
-                      <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })}>اشتراک</button>
-                      <button className="btn small" disabled={busy || f.scanState !== 'clean'} onClick={() => setPublishTarget({ kind: 'file', id: f.id, name: f.name })}>انتشار عمومی</button>
-                      <button className="btn small" disabled={busy} onClick={() => void favorite(f)} aria-label={`افزودن ${f.name} به علاقه‌مندی‌ها`}>★</button>
-                      <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
-                      <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+                </article>
+              ))}
+              {files.map((f) => (
+                <article key={f.id} className={selectedIds.includes(f.id) ? 'ui-card is-selected' : 'ui-card'} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-filehub-file', f.id); e.dataTransfer.effectAllowed = 'move'; }}>
+                  <label className="ui-check"><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={`انتخاب ${f.name}`} /></label>
+                  <div className="ui-card-head">
+                    <span className="ui-card-icon"><Icon name="files" size={22} /></span>
+                    <StatusPill scanState={f.scanState} />
+                  </div>
+                  <strong className="ui-card-title" title={f.name}>{f.name}</strong>
+                  <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
+                  <div className="ui-card-foot">
+                    <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
+                      <Icon name="download" size={15} /> دریافت
+                    </button>
+                    <ActionMenu items={fileMenu(f)} label={`عملیات ${f.name}`} />
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
 
-            {mode === 'list' && (
-              <div className="fp-table-wrap">
-                <table className="fp-table">
-                  <thead>
-                    <tr><th scope="col"><span className="sr-only">انتخاب</span></th><th scope="col">نام</th><th scope="col">حجم</th><th scope="col">نسخه‌ها</th><th scope="col">آخرین تغییر</th><th scope="col">وضعیت</th><th scope="col"><span className="sr-only">عملیات</span></th></tr>
-                  </thead>
-                  <tbody>
-                    {folders.map((f) => (
-                      <tr key={f.id}>
-                        <td></td>
-                        <td><button className="fp-row-name" onClick={() => void open(f.id)} disabled={busy}><span className="fp-folder-icon is-small" aria-hidden="true">▰</span>{f.name}</button></td>
-                        <td>—</td><td>—</td><td>—</td><td>—</td>
-                        <td className="fp-row-actions">
-                          <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })}>اشتراک</button>
-                          <button className="btn small" disabled={busy} onClick={() => setPublishTarget({ kind: 'folder', id: f.id, name: f.name })}>انتشار عمومی</button>
-                          <button className="btn small" disabled={busy} onClick={() => copyFolder(f)}>کپی پوشه</button>
-                          <button className="btn small" disabled={busy} onClick={() => renameFolder(f)}>تغییر نام</button>
-                          <button className="btn small danger" disabled={busy} onClick={() => deleteFolder(f)}>حذف</button>
-                        </td>
-                      </tr>
-                    ))}
-                    {files.map((f) => (
-                      <tr key={f.id} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-filehub-file', f.id); e.dataTransfer.effectAllowed = 'move'; }}>
-                        <td><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={`انتخاب ${f.name}`} /></td>
-                        <td><span className="fp-row-name"><span className="fp-file-icon is-small" aria-hidden="true">▤</span>{f.name}</span></td>
-                        <td>{bytesText(f.sizeBytes)}</td>
-                        <td>{fa(f.versionCount)}</td>
-                        <td>{when(f.updatedAt)}</td>
-                        <td><span className={`fp-scan scan-${f.scanState}`}>{SCAN_TEXT[f.scanState] ?? f.scanState}</span></td>
-                        <td className="fp-row-actions">
-                          <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>دریافت</button>
-                          {canPreview(f.name) && <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void preview(f)}>پیش‌نمایش</button>}
-                          <button className="btn small" disabled={busy} onClick={() => setVersionsOf(f)}>نسخه‌ها</button>
-                          <button className="btn small" disabled={busy} onClick={() => copyFile(f)}>کپی</button>
-                          <button className="btn small" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })}>اشتراک</button>
-                          <button className="btn small" disabled={busy || f.scanState !== 'clean'} onClick={() => setPublishTarget({ kind: 'file', id: f.id, name: f.name })}>انتشار عمومی</button>
-                          <button className="btn small" disabled={busy} onClick={() => void favorite(f)}>★</button>
-                          <button className="btn small" disabled={busy} onClick={() => renameFile(f)}>نام</button>
-                          <button className="btn small danger" disabled={busy} onClick={() => trashFile(f)}>حذف</button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          {mode === 'list' && (
+            <div className="ui-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="c-check"><span className="sr-only">انتخاب</span></th>
+                    <th scope="col">نام</th>
+                    <th scope="col" className="c-num">حجم</th>
+                    <th scope="col" className="c-num">نسخه‌ها</th>
+                    <th scope="col">آخرین تغییر</th>
+                    <th scope="col">وضعیت</th>
+                    <th scope="col" className="c-actions"><span className="sr-only">عملیات</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {folders.map((f) => (
+                    <tr key={f.id}>
+                      <td className="c-check" />
+                      <td>
+                        <button className="ui-row-name" onClick={() => void open(f.id)} disabled={busy}>
+                          <span className="ui-row-icon is-folder"><Icon name="folder" size={18} /></span>
+                          {f.name}
+                        </button>
+                      </td>
+                      <td className="c-num muted">پوشه</td>
+                      <td className="c-num" />
+                      <td />
+                      <td />
+                      <td className="c-actions"><ActionMenu items={folderMenu(f)} label={`عملیات پوشه ${f.name}`} /></td>
+                    </tr>
+                  ))}
+                  {files.map((f) => (
+                    <tr key={f.id} className={selectedIds.includes(f.id) ? 'is-selected' : undefined} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-filehub-file', f.id); e.dataTransfer.effectAllowed = 'move'; }}>
+                      <td className="c-check"><input type="checkbox" checked={selectedIds.includes(f.id)} onChange={() => toggleSelected(f.id)} aria-label={`انتخاب ${f.name}`} /></td>
+                      <td>
+                        <span className="ui-row-name is-static">
+                          <span className="ui-row-icon"><Icon name="files" size={18} /></span>
+                          {f.name}
+                        </span>
+                      </td>
+                      <td className="c-num">{bytesText(f.sizeBytes)}</td>
+                      <td className="c-num">{fa(f.versionCount)}</td>
+                      <td>{dateText(f.updatedAt)}</td>
+                      <td><StatusPill scanState={f.scanState} /></td>
+                      <td className="c-actions">
+                        <div className="ui-row-actions">
+                          <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
+                            <Icon name="download" size={15} /> دریافت
+                          </button>
+                          <ActionMenu items={fileMenu(f)} label={`عملیات ${f.name}`} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-            {empty && (
-              <div className="fp-empty">
-                <span className="fp-empty-icon" aria-hidden="true">▰</span>
-                <strong>{q ? 'موردی با این جست‌وجو پیدا نشد' : 'این پوشه خالی است'}</strong>
-                <p>{q ? 'جست‌وجو را تغییر دهید.' : 'فایل‌ها را بارگذاری کنید یا یک پوشه بسازید.'}</p>
-              </div>
-            )}
-          </div>
+          {empty && (
+            <div className="ui-empty">
+              <span className="ui-empty-icon"><Icon name="folder" size={26} /></span>
+              <strong>{q ? 'موردی با این جست‌وجو پیدا نشد' : 'این پوشه خالی است'}</strong>
+              <p>{q ? 'جست‌وجو را تغییر دهید یا عبارت دیگری امتحان کنید.' : 'فایل‌ها را بارگذاری کنید یا یک پوشه بسازید.'}</p>
+            </div>
+          )}
         </div>
       </div>
 

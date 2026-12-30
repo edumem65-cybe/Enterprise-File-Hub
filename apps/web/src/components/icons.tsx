@@ -6,7 +6,8 @@ import type { SVGProps } from 'react';
 export type IconName =
   | 'files' | 'publish' | 'favorites' | 'trash' | 'shared' | 'requests' | 'documents'
   | 'users' | 'categories' | 'reports' | 'quarantine' | 'scan' | 'audit' | 'profile'
-  | 'sun' | 'moon' | 'logout' | 'key' | 'menu' | 'search' | 'upload' | 'folder' | 'plus';
+  | 'sun' | 'moon' | 'logout' | 'key' | 'menu' | 'search' | 'upload' | 'folder' | 'plus'
+  | 'more' | 'download' | 'share' | 'copy' | 'edit' | 'grid' | 'list' | 'chevron-down';
 
 const PATHS: Record<IconName, string[]> = {
   files: ['M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.6 0 1.2.25 1.6.7l1.2 1.3c.2.2.5.3.8.3h4.7A2.5 2.5 0 0 1 20 9.8v7.7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z'],
@@ -32,6 +33,14 @@ const PATHS: Record<IconName, string[]> = {
   upload: ['M12 15V4', 'M7.5 8.5 12 4l4.5 4.5', 'M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3'],
   folder: ['M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6c.5 0 1 .2 1.4.6l1.1 1.1c.4.4.9.6 1.4.6h5.5a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z'],
   plus: ['M12 5v14', 'M5 12h14'],
+  more: ['M5.5 12h.01', 'M12 12h.01', 'M18.5 12h.01'],
+  download: ['M12 4v11', 'M7.5 10.5 12 15l4.5-4.5', 'M4.5 19.5h15'],
+  share: ['M8.5 12a3 3 0 1 0 0-.01', 'M17.5 7.5a2.5 2.5 0 1 0 0-.01', 'M17.5 16.5a2.5 2.5 0 1 0 0-.01', 'M10.9 10.6l4.3-2.1', 'M10.9 13.4l4.3 2.1'],
+  copy: ['M9 9h9.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-8.5A1.5 1.5 0 0 1 9 9z', 'M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15'],
+  edit: ['M4.5 19.5l1-4.2L15.8 5a2.1 2.1 0 0 1 3 3L8.5 18.3z', 'M14 6.8l3 3'],
+  grid: ['M4 4.5h6.5v6.5H4z', 'M13.5 4.5H20v6.5h-6.5z', 'M4 13.5h6.5V20H4z', 'M13.5 13.5H20V20h-6.5z'],
+  list: ['M9 6.5h11', 'M9 12h11', 'M9 17.5h11', 'M4.5 6.5h.01', 'M4.5 12h.01', 'M4.5 17.5h.01'],
+  'chevron-down': ['M6.5 9.5 12 15l5.5-5.5'],
 };
 
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {

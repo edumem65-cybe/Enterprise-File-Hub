@@ -1,0 +1,59 @@
+/* Typography and contrast fixes applied to every dashboard page.
+   - a complete Persian-first font stack (no fallback to Latin-only faces for Persian text)
+   - muted and placeholder text meet WCAG AA contrast on the paper background
+   - lighter, softer control borders; hierarchy through weight and space instead of heavy outlines
+   - numerals stay tabular so columns line up */
+
+:root {
+  --font-body-stack: var(--font-body, 'Vazirmatn'), 'Vazirmatn', Tahoma, 'Segoe UI', 'Noto Sans Arabic', system-ui, sans-serif;
+  --font-display-stack: var(--font-display, 'Lalezar'), 'Lalezar', 'Vazirmatn', Tahoma, sans-serif;
+  --ink-muted: #56635f;
+  --ink-placeholder: #5f6e6a;
+  --control-line: #d7e1de;
+}
+
+html, body, .app-shell, .app-standalone, .lib-page {
+  font-family: var(--font-body-stack);
+}
+h1, h2, h3, .app-topbar-title h1 { font-family: var(--font-display-stack); }
+
+/* Numerals and columns */
+.app-shell td, .app-shell th, .app-shell .ui-pill, .app-shell .ld-stat strong, .app-shell .dash-total strong {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Contrast: muted text and placeholders */
+.app-shell .muted,
+.app-shell small,
+.app-shell .ld-body small,
+.app-shell .fp-file small,
+.app-shell .fp-folder small,
+.app-shell .ui-card small,
+.app-shell .fs-section small { color: var(--ink-muted); }
+.app-shell ::placeholder,
+.app-shell input::placeholder,
+.app-shell textarea::placeholder { color: var(--ink-placeholder); opacity: 1; }
+
+/* Softer control outlines: separation comes from surfaces and spacing */
+.app-shell .btn { border-color: var(--control-line); }
+.app-shell .btn:not(.primary):not(.danger):hover:not(:disabled) { border-color: #bccbc6; }
+.app-shell .input,
+.app-shell select,
+.app-shell .fp-search,
+.app-shell .fp-sort,
+.app-shell .ui-search,
+.app-shell .ui-select select { border-color: var(--control-line); }
+.app-shell .ui-search, .app-shell .ui-select select { box-shadow: none; }
+
+/* Headings: clear hierarchy, tight leading for Persian */
+.app-shell h2 { font-weight: 500; line-height: 1.5; }
+.app-shell h3 { font-weight: 500; line-height: 1.55; }
+.app-shell .app-topbar-title h1 { font-weight: 500; line-height: 1.4; }
+
+/* Sidebar group labels: readable, not faint */
+.app-sidebar .app-nav-title { color: #a9bdb8; font-size: 12.5px; }
+
+/* Smaller screens: keep labels legible without shrinking below the minimum */
+@media (max-width: 480px) {
+  .app-shell small { font-size: 13px; }
+}

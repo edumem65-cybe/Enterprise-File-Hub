@@ -7,6 +7,7 @@ import './app-extras.css';
 import './ui-polish.css';
 import './ui-modern.css';
 import './experience-system.css';
+import './type-fixes.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
 // Fonts are shipped with the code, so rendering never depends on a third-party font CDN.
