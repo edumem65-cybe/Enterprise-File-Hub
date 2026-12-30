@@ -1,0 +1,160 @@
+/* Warm theme for the light mode: cream canvas, terracotta action, soft rounded surfaces.
+   Applies to the light theme only; the dark theme keeps its own tokens. Loaded last. */
+
+:root:not([data-theme="dark"]) {
+  --warm-canvas: #f3e9de;
+  --warm-surface: #fffaf4;
+  --warm-surface-2: #f8efe4;
+  --warm-line: #e7d8c6;
+  --warm-line-strong: #d6bfa8;
+  --warm-ink: #2a1a12;
+  --warm-muted: #7a6353;
+  --warm-terra: #a8371f;
+  --warm-terra-2: #c24a2e;
+  --warm-terra-soft: #f6dccf;
+  --warm-amber: #f2b75a;
+  --warm-ok: #2f7a4f;
+  --warm-bad: #a8371f;
+  --warm-radius: 18px;
+}
+
+:root:not([data-theme="dark"]) .app-shell {
+  background: var(--warm-canvas);
+  color: var(--warm-ink);
+}
+
+/* Top bar: no rule, sits on the canvas */
+:root:not([data-theme="dark"]) .app-topbar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 0;
+}
+:root:not([data-theme="dark"]) .app-topbar-title h1 {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--warm-ink);
+  font-weight: 700;
+}
+:root:not([data-theme="dark"]) .app-topbar-title p { color: var(--warm-muted); }
+:root:not([data-theme="dark"]) .app-icon-btn,
+:root:not([data-theme="dark"]) .app-usermenu-btn {
+  background: var(--warm-surface);
+  border-color: var(--warm-line);
+  color: var(--warm-ink);
+  box-shadow: 0 1px 2px rgba(42, 26, 18, .05);
+}
+:root:not([data-theme="dark"]) .app-avatar { background: var(--warm-amber); color: #3a2410; }
+:root:not([data-theme="dark"]) .app-avatar.small { background: var(--warm-amber); }
+
+/* Sidebar: a light floating card instead of a dark column */
+:root:not([data-theme="dark"]) .app-sidebar {
+  margin: 12px;
+  border-radius: 22px;
+  background: var(--warm-surface);
+  box-shadow: 0 1px 2px rgba(42, 26, 18, .05), 0 12px 30px rgba(42, 26, 18, .06);
+  color: var(--warm-ink);
+  border: 1px solid var(--warm-line);
+}
+:root:not([data-theme="dark"]) .app-brand strong { color: var(--warm-ink); }
+:root:not([data-theme="dark"]) .app-brand small { color: var(--warm-muted); }
+:root:not([data-theme="dark"]) .app-brand-mark { background: var(--warm-terra); color: #fff; box-shadow: 0 6px 16px rgba(168, 55, 31, .25); }
+:root:not([data-theme="dark"]) .app-nav-title { color: var(--warm-muted); }
+:root:not([data-theme="dark"]) .app-nav-link { color: var(--warm-ink); border-radius: 14px; }
+:root:not([data-theme="dark"]) .app-nav-link:hover { background: var(--warm-surface-2); color: var(--warm-ink); }
+:root:not([data-theme="dark"]) .app-nav-icon { color: var(--warm-muted); }
+:root:not([data-theme="dark"]) .app-nav-link.is-active {
+  background: var(--warm-terra);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(168, 55, 31, .25);
+}
+:root:not([data-theme="dark"]) .app-nav-link.is-active .app-nav-icon { color: #fff; }
+:root:not([data-theme="dark"]) .app-nav-link.is-active::before { display: none; }
+:root:not([data-theme="dark"]) .app-sidebar-foot { border-top-color: var(--warm-line); }
+:root:not([data-theme="dark"]) .app-sidebar-who strong { color: var(--warm-ink); }
+:root:not([data-theme="dark"]) .app-sidebar-who span { color: var(--warm-muted); }
+
+/* Actions and controls */
+:root:not([data-theme="dark"]) .app-shell .btn.primary,
+:root:not([data-theme="dark"]) .app-shell .login-submit {
+  background: var(--warm-terra);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(168, 55, 31, .24);
+}
+:root:not([data-theme="dark"]) .app-shell .btn.primary:hover:not(:disabled) { background: var(--warm-terra-2); }
+:root:not([data-theme="dark"]) .app-shell .btn:not(.primary):not(.danger) {
+  background: var(--warm-surface);
+  color: var(--warm-ink);
+  border-color: var(--warm-line-strong);
+}
+:root:not([data-theme="dark"]) .app-shell .btn.danger { background: var(--warm-surface); color: var(--warm-bad); border-color: #ecc9bd; }
+:root:not([data-theme="dark"]) .app-shell .btn.small { border-radius: 12px; }
+:root:not([data-theme="dark"]) .app-shell .ui-toolbar {
+  background: var(--warm-surface);
+  border-color: var(--warm-line);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(42, 26, 18, .04);
+}
+:root:not([data-theme="dark"]) .app-shell .ui-search,
+:root:not([data-theme="dark"]) .app-shell .ui-select select {
+  background: var(--warm-surface);
+  border-color: var(--warm-line);
+  color: var(--warm-ink);
+}
+:root:not([data-theme="dark"]) .app-shell .ui-segment { background: var(--warm-surface-2); }
+:root:not([data-theme="dark"]) .app-shell .ui-segment button.is-on { background: var(--warm-terra); color: #fff; }
+
+/* Surfaces */
+:root:not([data-theme="dark"]) .app-shell .ui-card,
+:root:not([data-theme="dark"]) .app-shell .ui-table-wrap,
+:root:not([data-theme="dark"]) .app-shell .ui-empty,
+:root:not([data-theme="dark"]) .app-shell .files-tree,
+:root:not([data-theme="dark"]) .app-shell .fp-card,
+:root:not([data-theme="dark"]) .app-shell .ld-card,
+:root:not([data-theme="dark"]) .app-shell .trash-card,
+:root:not([data-theme="dark"]) .app-shell .quar-card,
+:root:not([data-theme="dark"]) .app-shell .shared-card,
+:root:not([data-theme="dark"]) .app-shell .scs-card,
+:root:not([data-theme="dark"]) .app-shell .users-card,
+:root:not([data-theme="dark"]) .app-shell .profile-card,
+:root:not([data-theme="dark"]) .app-shell .doc-card {
+  background: var(--warm-surface);
+  border-color: var(--warm-line);
+  border-radius: var(--warm-radius);
+  box-shadow: 0 1px 2px rgba(42, 26, 18, .04), 0 10px 26px rgba(42, 26, 18, .05);
+}
+:root:not([data-theme="dark"]) .app-shell .ui-card:hover { box-shadow: 0 14px 30px rgba(42, 26, 18, .09); border-color: var(--warm-line-strong); }
+:root:not([data-theme="dark"]) .app-shell .ui-card-icon { background: var(--warm-terra-soft); color: var(--warm-terra); }
+:root:not([data-theme="dark"]) .app-shell .ui-card-icon.is-folder { background: #f8e2a8; color: #7d5a10; }
+:root:not([data-theme="dark"]) .app-shell .ui-card-foot { border-top-color: var(--warm-line); }
+:root:not([data-theme="dark"]) .app-shell .ui-row-icon { background: var(--warm-terra-soft); color: var(--warm-terra); }
+:root:not([data-theme="dark"]) .app-shell .ui-table thead th { background: var(--warm-surface-2); color: var(--warm-muted); border-bottom-color: var(--warm-line); }
+:root:not([data-theme="dark"]) .app-shell .ui-table tbody td { border-bottom-color: var(--warm-line); }
+:root:not([data-theme="dark"]) .app-shell .ui-table tbody tr:hover td { background: #fbf3ea; }
+:root:not([data-theme="dark"]) .app-shell .ui-table tbody tr.is-selected td { background: #f9e8d7; }
+:root:not([data-theme="dark"]) .app-shell .ui-empty { background: var(--warm-surface); border-color: var(--warm-line-strong); }
+:root:not([data-theme="dark"]) .app-shell .ui-empty-icon { background: var(--warm-terra-soft); color: var(--warm-terra); }
+:root:not([data-theme="dark"]) .app-shell .ui-bulk { background: var(--warm-terra-soft); box-shadow: inset 0 0 0 1px #e5b9a6; }
+
+/* Status: soft tints that suit the palette */
+:root:not([data-theme="dark"]) .app-shell .ui-pill { background: var(--warm-surface-2); color: var(--warm-muted); }
+:root:not([data-theme="dark"]) .app-shell .ui-pill.tone-ok { background: #dcefe2; color: var(--warm-ok); }
+:root:not([data-theme="dark"]) .app-shell .ui-pill.tone-wait { background: #f8e8c4; color: #8a5a10; }
+:root:not([data-theme="dark"]) .app-shell .ui-pill.tone-bad { background: var(--warm-terra-soft); color: var(--warm-bad); }
+
+/* Progress: terracotta gradient */
+:root:not([data-theme="dark"]) .app-shell .profile-bar span,
+:root:not([data-theme="dark"]) .app-shell .scs-bar span,
+:root:not([data-theme="dark"]) .app-shell .up-bar span,
+:root:not([data-theme="dark"]) .app-shell .dash-bar-track span {
+  background: linear-gradient(90deg, var(--warm-terra-2), var(--warm-terra));
+  box-shadow: none;
+}
+
+/* Focus ring in the palette */
+:root:not([data-theme="dark"]) .app-shell :focus-visible { outline-color: var(--warm-terra-2); }
+:root:not([data-theme="dark"]) .app-shell .ui-search:focus-within,
+:root:not([data-theme="dark"]) .app-shell .input:focus,
+:root:not([data-theme="dark"]) .app-shell .ui-select select:focus { border-color: var(--warm-terra-2); box-shadow: 0 0 0 4px rgba(194, 74, 46, .14); }
