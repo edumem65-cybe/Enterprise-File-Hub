@@ -1171,3 +1171,47 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media(prefers-reduced-motion:reduce){
  .app-shell .fl-item,.app-shell .shared-item,.app-shell .ar-item,.app-shell .trash-table tbody tr,.app-shell .fl-search,.app-shell .shared-search,.app-shell .trash-search{transition:none}
 }
+
+
+/* Organization administration: hierarchy, dialogs, quotas and permission controls */
+.app-shell .users-admin{min-width:0}
+.app-shell .users-admin .users-hierarchy-section{padding:18px!important;border-bottom:1px solid var(--border)!important;background:var(--surface-2)}
+.app-shell .users-admin .users-hierarchy-section>div{gap:14px!important}
+.app-shell .users-admin .users-hierarchy-section>div>div{min-width:0;padding:15px!important;border:1px solid var(--border)!important;border-radius:15px!important;background:var(--surface)!important;box-shadow:0 5px 18px rgba(15,23,42,.04)}
+.app-shell .users-admin .users-hierarchy-section>div>div>div:first-child{color:var(--text);font-size:13px}
+.app-shell .users-admin .users-hierarchy-section>div>div>div[style*="border-inline-start"]{border-inline-start:2px solid var(--accent)!important}
+.app-shell .users-admin .modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(8,15,28,.58);backdrop-filter:blur(7px);animation:workspace-fade-in .18s ease both}
+.app-shell .users-admin .modal-backdrop>div{width:min(760px,100%);max-height:min(88vh,900px);overflow:auto;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,.24);animation:workspace-modal-in .2s ease both}
+.app-shell .users-admin .modal-body{padding:22px}
+.app-shell .users-admin .modal-body form{display:grid;gap:15px;min-width:0}
+.app-shell .users-admin .modal-body h4{margin:4px 0;color:var(--text);font-size:14px}
+.app-shell .users-admin .modal-body h5{margin:8px 0 0;color:var(--muted);font-size:12px}
+.app-shell .users-admin .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.app-shell .users-admin .field{display:grid;gap:7px;min-width:0;color:var(--muted);font-size:12px;font-weight:650}
+.app-shell .users-admin .modal-body .input{width:100%;min-width:0;min-height:42px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);outline:none;transition:border-color .16s,box-shadow .16s}
+.app-shell .users-admin .modal-body .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.app-shell .users-admin .modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;padding-top:8px}
+.app-shell .users-admin .permission-options{display:flex;gap:8px;flex-wrap:wrap;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+.app-shell .users-admin .permission-options label{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font-size:11px;cursor:pointer;transition:border-color .16s,background .16s}
+.app-shell .users-admin .permission-options label:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.app-shell .users-admin .permission-options input[type=checkbox],.app-shell .users-admin .org-group-member input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+.app-shell .users-admin .org-group-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:300px;overflow:auto;padding:10px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+.app-shell .users-admin .org-group-member{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:11px;overflow-wrap:anywhere;cursor:pointer;transition:border-color .16s,background .16s}
+.app-shell .users-admin .org-group-member:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+.app-shell .users-admin .table-wrap{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:12px}
+.app-shell .users-admin .table-wrap table{width:100%;min-width:760px;border-collapse:collapse}
+.app-shell .users-admin .table-wrap th{background:var(--surface-2);color:var(--muted);font-size:11px}
+.app-shell .users-admin .table-wrap th,.app-shell .users-admin .table-wrap td{padding:11px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+.app-shell .users-admin .modal-body .notice{border-radius:11px;padding:11px 13px;font-size:12px}
+@keyframes workspace-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes workspace-modal-in{from{opacity:0;transform:translateY(9px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:640px){
+ .app-shell .users-admin .modal-backdrop{padding:8px;align-items:end}
+ .app-shell .users-admin .modal-backdrop>div{max-height:92vh;border-radius:18px 18px 10px 10px}
+ .app-shell .users-admin .modal-body{padding:15px}
+ .app-shell .users-admin .form-grid,.app-shell .users-admin .org-group-members{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .users-admin .modal-backdrop,.app-shell .users-admin .modal-backdrop>div{animation:none}
+ .app-shell .users-admin .modal-body .input,.app-shell .users-admin .permission-options label,.app-shell .users-admin .org-group-member{transition:none}
+}
