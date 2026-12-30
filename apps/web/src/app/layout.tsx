@@ -38,17 +38,17 @@ const metadataBase = configuredSiteUrl ? new URL(configuredSiteUrl) : undefined;
 export const metadata: Metadata = {
   metadataBase,
   title: {
-    default: 'هاب فایل سازمانی',
-    template: '%s | هاب فایل سازمانی',
+    default: 'آپلودر سازمانی | Uploader',
+    template: '%s | آپلودر سازمانی',
   },
-  applicationName: 'هاب فایل سازمانی',
+  applicationName: 'Uploader',
   robots: { index: false, follow: false },
   description: 'سامانه امن مدیریت، نگهداری، جست‌وجو و اشتراک‌گذاری اسناد و فایل‌های سازمانی با کنترل دسترسی و ثبت رویدادها.',
   openGraph: {
     type: 'website',
     locale: 'fa_IR',
-    siteName: 'هاب فایل سازمانی',
-    title: 'هاب فایل سازمانی',
+    siteName: 'Uploader',
+    title: 'آپلودر سازمانی',
     description: 'مدیریت امن اسناد و فایل‌های سازمانی',
   },
 };
@@ -58,7 +58,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f3ebe1' },
+    { media: '(prefers-color-scheme: light)', color: '#f4f7f6' },
     { media: '(prefers-color-scheme: dark)', color: '#0c1714' },
   ],
 };
