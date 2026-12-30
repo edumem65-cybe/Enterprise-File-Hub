@@ -293,3 +293,31 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 :root[data-theme="dark"] .login-brand { background:radial-gradient(ellipse at 20% 0%,rgba(81,181,133,.18),transparent 48%),linear-gradient(150deg,#091a13,#07120e)!important; }
 :root[data-theme="dark"] .login-input { background:var(--surface-subtle)!important; border-color:var(--line-strong)!important; color:var(--ink)!important; }
 :root[data-theme="dark"] .login-submit { color:#07160f!important; }
+
+/* Mobile user management: convert the dense data grid into readable, labelled member cards. */
+@media (max-width:760px) {
+  .users-admin .users-table-wrap { overflow:visible; margin:0 10px 14px; border:0; background:transparent; }
+  .users-admin .users-table { display:block; min-width:0; border:0; background:transparent; }
+  .users-admin .users-table thead { display:none; }
+  .users-admin .users-table tbody { display:grid; gap:11px; }
+  .users-admin .users-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 12px; padding:12px; border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:var(--shadow-xs); }
+  .users-admin .users-table tbody tr:hover td { background:transparent!important; }
+  .users-admin .users-table tbody td { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0!important; padding:9px 2px!important; border:0!important; border-bottom:1px solid var(--line)!important; white-space:normal; text-align:end; font-size:12px; }
+  .users-admin .users-table tbody td::before { content:attr(data-label); flex:0 0 auto; color:var(--muted); font-size:11px; text-align:start; }
+  .users-admin .users-table tbody td[data-label="کاربر"],.users-admin .users-table tbody td[data-label="عملیات"] { grid-column:1/-1; }
+  .users-admin .users-table tbody td[data-label="کاربر"] { justify-content:flex-start; padding:5px 0 12px!important; }
+  .users-admin .users-table tbody td[data-label="کاربر"]::before { display:none; }
+  .users-admin .users-table tbody td[data-label="عملیات"] { display:block; padding:12px 0 2px!important; border:0!important; }
+  .users-admin .users-table tbody td[data-label="عملیات"]::before { display:block; margin-bottom:9px; }
+  .users-admin .users-table .actions { min-width:0; display:flex; flex-wrap:wrap; gap:6px!important; }
+  .users-admin .users-table .user-action { flex:1 1 auto; min-width:calc(50% - 6px); white-space:normal; }
+  .users-admin .users-person { min-width:0; }
+  .users-admin .users-name strong { white-space:normal; }
+  .users-admin .users-summary { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+}
+@media (max-width:420px) {
+  .users-admin .users-table tbody tr { grid-template-columns:minmax(0,1fr); }
+  .users-admin .users-table tbody td[data-label="کاربر"],.users-admin .users-table tbody td[data-label="عملیات"] { grid-column:1; }
+  .users-admin .users-summary { grid-template-columns:minmax(0,1fr)!important; }
+  .users-admin .users-table tbody td { font-size:12px; }
+}
