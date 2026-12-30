@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Icon } from '@/components/icons';
 import { api, json, uploadTus, type UploadProgress } from '@/lib/api';
 import { useLocale } from '@/components/locale-provider';
 import { translate } from '@/lib/i18n';
@@ -65,8 +66,8 @@ export function FolderTree({
   const renderNodes = (list: Folder[], depth: number): React.ReactNode => list.map((f) => (
     <div key={f.id}>
       <div className="tree-row" draggable onDragStart={(event) => { event.dataTransfer.setData('application/x-filehub-folder', f.id); event.dataTransfer.effectAllowed = 'move'; }} style={{ paddingInlineStart: 8 + depth * 16 }} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-file') || event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const fileId = event.dataTransfer.getData('application/x-filehub-file'); const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (fileId) { event.preventDefault(); event.stopPropagation(); onMoveFile(fileId, f.id); } else if (folderId && folderId !== f.id) { event.preventDefault(); event.stopPropagation(); onMoveFolder(folderId, f.id); } }}>
-        <button className="tree-toggle" aria-label={t(open[f.id] ? 'بستن' : 'باز کردن')} onClick={() => void toggle(f.id)}>{open[f.id] ? '▾' : '▸'}</button>
-        <button className={`tree-name ${selected === f.id ? 'active' : ''}`} onClick={() => onSelect(f.id)}>▰ {f.name}</button>
+        <button className="tree-toggle" aria-label={t(open[f.id] ? 'بستن' : 'باز کردن')} onClick={() => void toggle(f.id)}>{open[f.id] ? '⌄' : '›'}</button>
+        <button className={`tree-name ${selected === f.id ? 'active' : ''}`} onClick={() => onSelect(f.id)}><Icon name="folder" size={15} /> {f.name}</button>
       </div>
       {open[f.id] && children[f.id] && renderNodes(children[f.id] ?? [], depth + 1)}
     </div>
@@ -100,7 +101,7 @@ export function FolderTree({
     <aside className="tree-panel" aria-label={t('درخت پوشه‌ها')}>
       <div className="tree-head">
         <strong>{t("پوشه‌ها")}</strong>
-        <button className={`tree-name ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (folderId) { event.preventDefault(); onMoveFolder(folderId, null); } }}>{t("فضای اصلی")}</button>
+        <button className={`tree-name ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} onDragOver={(event) => { if (event.dataTransfer.types.includes('application/x-filehub-folder')) event.preventDefault(); }} onDrop={(event) => { const folderId = event.dataTransfer.getData('application/x-filehub-folder'); if (folderId) { event.preventDefault(); onMoveFolder(folderId, null); } }} ><Icon name="files" size={15} /> {t("فضای اصلی")}</button>
       </div>
       <div className="tree-body">
         {roots.length ? renderNodes(roots, 0) : <div className="muted" style={{ padding: 8 }}>{t("هنوز پوشه‌ای ندارید.")}</div>}
