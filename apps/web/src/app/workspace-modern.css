@@ -460,3 +460,14 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .users-manager-head { flex-wrap:wrap; }
   .app-shell .users-manager-count { margin-inline-start:48px; }
 }
+
+
+/* Existing hierarchy markup: prevent sibling cards from stretching to the tallest manager. */
+.app-shell .users-hierarchy-section > div:last-child { display:grid!important; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important; align-items:start!important; gap:12px!important; }
+.app-shell .users-hierarchy-section > div:last-child > div { align-self:start!important; min-width:0; padding:14px!important; border-radius:14px!important; background:var(--surface-subtle)!important; }
+.app-shell .users-hierarchy-section > div:last-child > div > div:first-child { display:flex; align-items:center; gap:8px; font-size:13px; }
+.app-shell .users-hierarchy-section > div:last-child > div > div:nth-child(2) { margin-top:3px; font-size:11px; }
+.app-shell .users-hierarchy-section > div:last-child > div > div:last-child { margin-top:10px!important; padding-inline-start:10px!important; }
+.app-shell .users-hierarchy-section > div:last-child > div > div:last-child > div { padding:7px 0!important; overflow-wrap:anywhere; }
+.app-shell .users-hierarchy-section > div:last-child > div > div:last-child > div:last-child { border-bottom:0!important; }
+:root[data-theme="dark"] .app-shell .users-hierarchy-section > div:last-child > div { background:var(--surface-subtle)!important; border-color:var(--line)!important; }
