@@ -61,3 +61,16 @@ A page should have one visually dominant primary action per decision area. Destr
 - Use visible keyboard focus and preserve semantic button/link behavior.
 - Keep mobile targets comfortably tappable and allow wide tables to scroll horizontally.
 - Theme changes must update the document theme attribute and persist through the existing theme preference mechanism.
+
+
+## Product-wide visual refinement
+
+- The desktop sidebar now supports a compact icon rail and expanded navigation using the existing hamburger control; mobile retains the slide-in navigation drawer.
+- Sidebar active states, grouped labels, brand area, user identity and collapsed tooltips have a unified visual hierarchy.
+- Dashboard cards and existing activity/breakdown charts receive layered surfaces, modern gradients, animated bars, hover feedback and improved legends.
+- Contextual/three-dot menus, profile menu surfaces and destructive menu actions receive consistent interaction states.
+- Date inputs and supported calendar widgets receive Persian RTL-friendly visual styling, selected/today states and emerald focus/hover treatment.
+- Responsive typography and spacing are tuned for compact workspaces across desktop, tablet and mobile.
+- These changes are visual/layout refinements only; no business workflow or API behavior is intentionally changed.
+
+**Calendar limitation:** styling alone cannot convert a browser-native Gregorian date input into a true Jalali calendar. This pass styles native date controls and any existing calendar widget; introducing a real Jalali date picker requires a dedicated calendar component and date conversion behavior, which is intentionally outside this visual-only pass.
