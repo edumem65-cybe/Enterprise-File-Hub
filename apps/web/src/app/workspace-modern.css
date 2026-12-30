@@ -117,3 +117,47 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media (prefers-reduced-motion:reduce) {
   .app-shell,.app-shell * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; }
 }
+
+/* Upload area: a generous, animated drop surface with a clear hierarchy. */
+.app-shell .up-zone { min-height:116px; padding:22px 24px!important; border:1.5px dashed #9dcab5!important; border-radius:22px!important; background:linear-gradient(115deg,#f8fcf9,#edf7f1)!important; box-shadow:inset 0 1px 0 #fff,0 5px 20px rgba(23,107,88,.045); transition:transform .22s,background .22s,border-color .22s,box-shadow .22s!important; }
+.app-shell .up-zone:hover,.app-shell .up-zone.is-drag { transform:translateY(-2px); border-color:var(--primary)!important; background:linear-gradient(115deg,#eff9f3,#e1f3e9)!important; box-shadow:0 12px 28px rgba(23,107,88,.1)!important; }
+.app-shell .up-zone-icon { width:54px!important; height:54px!important; border-radius:17px!important; background:#dff2e7!important; color:var(--primary)!important; font-size:23px!important; }
+.app-shell .up-zone-text strong { font-size:16px!important; font-weight:700!important; color:var(--ink)!important; }
+.app-shell .up-zone-text small { color:var(--muted)!important; font-size:13px!important; }
+.app-shell .up-pick { min-height:44px; border-radius:13px!important; background:var(--primary)!important; color:#fff!important; padding:10px 18px!important; box-shadow:0 6px 16px rgba(23,107,88,.16); }
+.app-shell .up-item { border-radius:14px!important; background:var(--surface)!important; border-color:var(--line)!important; }
+/* Context actions: visually distinct, compact, icon-led menu rows. */
+.app-shell .ui-menu { position:relative; }
+.app-shell .ui-menu-list { min-width:218px; padding:7px!important; display:grid; gap:3px; border-radius:16px!important; }
+.app-shell .ui-menu-item { display:flex!important; align-items:center; gap:10px; width:100%; padding:9px 11px!important; min-height:42px; border:0!important; background:transparent!important; color:var(--ink)!important; text-align:start; font:inherit; font-size:13px; border-radius:10px!important; }
+.app-shell .ui-menu-item:hover:not(:disabled) { background:var(--primary-soft)!important; color:var(--primary)!important; }
+.app-shell .ui-menu-icon { display:grid; place-items:center; width:28px; height:28px; flex:0 0 28px; border-radius:9px; background:#e7f3ec; color:#176b58; }
+.app-shell .ui-menu-item:nth-child(2) .ui-menu-icon { background:#e8f0ff; color:#4166a5; }
+.app-shell .ui-menu-item:nth-child(3) .ui-menu-icon { background:#eef0ff; color:#655bb2; }
+.app-shell .ui-menu-item:nth-child(4) .ui-menu-icon { background:#fff4dc; color:#95651d; }
+.app-shell .ui-menu-item.is-danger { color:var(--red)!important; }
+.app-shell .ui-menu-item.is-danger .ui-menu-icon { background:var(--red-soft); color:var(--red); }
+/* User analytics: compact executive overview and role distribution. */
+.users-stat-ring { position:absolute; inset-inline-end:18px; top:18px; width:43px; height:43px; border-radius:50%; z-index:1; }
+.users-stat-ring::after { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--surface); }
+.users-insights { margin:0 16px 18px; padding:20px; border:1px solid var(--line); border-radius:20px; background:linear-gradient(135deg,var(--surface),#f6fbf8); box-shadow:var(--shadow-xs); }
+.users-insights-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:17px; }
+.users-insights-head h4 { font-size:16px; color:var(--ink); }
+.users-insights-head p { color:var(--muted); font-size:12px; margin-top:3px; }
+.users-insights-total { color:var(--primary); background:var(--primary-soft); border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; }
+.users-role-bars { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.users-role-bar > div:first-child { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; color:var(--muted); font-size:13px; }
+.users-role-bar strong { color:var(--ink); font-variant-numeric:tabular-nums; }
+.users-role-track { height:9px; overflow:hidden; border-radius:999px; background:var(--surface-muted); }
+.users-role-track span { display:block; height:100%; min-width:0; border-radius:inherit; background:linear-gradient(90deg,#72bd98,#176b58); transition:width .35s cubic-bezier(.2,.75,.25,1); }
+.users-role-bar.role-region_manager .users-role-track span { background:linear-gradient(90deg,#8daee9,#496eae); }
+.users-role-bar.role-user .users-role-track span { background:linear-gradient(90deg,#a8c8b5,#548c6b); }
+.users-hierarchy-section { border-bottom:1px solid var(--line)!important; padding:20px!important; }
+.users-hierarchy-section > h4 { font-size:16px!important; margin-bottom:14px!important; }
+.users-hierarchy-section > div > div { border:1px solid var(--line)!important; border-radius:16px!important; padding:15px!important; background:var(--surface-subtle)!important; box-shadow:var(--shadow-xs); }
+.users-hierarchy-section > div > div > div:first-child { color:var(--ink); font-weight:700; }
+@media (max-width:820px) { .users-role-bars { grid-template-columns:1fr; } .users-insights { margin-inline:12px; padding:15px; } }
+@media (max-width:560px) { .app-shell .up-zone { align-items:flex-start; } .app-shell .up-pick { width:100%; } .users-stat-ring { width:34px; height:34px; } }
+:root[data-theme="dark"] .app-shell .up-zone { background:linear-gradient(115deg,#172c24,#1b382d)!important; border-color:#3d8063!important; }
+:root[data-theme="dark"] .users-insights { background:linear-gradient(135deg,var(--up-surface),#172b23); border-color:var(--up-line); }
+:root[data-theme="dark"] .users-stat-ring::after { background:var(--up-surface); }
