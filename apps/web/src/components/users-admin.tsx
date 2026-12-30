@@ -114,6 +114,10 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   };
 
   const canManage = (u: AdminUser) => u.id !== actor.id && (isSuper ? true : u.role === 'user' && u.managedBy === actor.id);
+  const activeUsers = users.filter((u) => u.status === 'active').length;
+  const managerUsers = users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager').length;
+  const totalFiles = users.reduce((sum, u) => sum + Number(u.usage.fileCount || 0), 0);
+  const activePercent = users.length ? Math.round((activeUsers / users.length) * 100) : 0;
 
   return (
     <section className="panel">
@@ -144,7 +148,25 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
 
       {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : 'success'}`} style={{ margin: 16 }}>{t(notice.text)}</div>}
 
-      <section style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
+      <div className="users-summary" aria-label="خلاصه کاربران">
+        <article className="users-stat"><span>کل اعضای سازمان</span><strong>{fa(users.length, locale)}</strong><small>اعضای قابل مشاهده</small></article>
+        <article className="users-stat"><span>حساب‌های فعال</span><strong>{fa(activeUsers, locale)}</strong><small>{fa(activePercent, locale)}٪ از کل اعضا</small><i className="users-stat-ring" style={{ background: `conic-gradient(var(--up-primary) ${activePercent}%, var(--up-surface-muted) 0)` }} /></article>
+        <article className="users-stat"><span>مدیران و سرپرستان</span><strong>{fa(managerUsers, locale)}</strong><small>مدیر ارشد و مدیر منطقه</small></article>
+        <article className="users-stat"><span>فایل‌های ثبت‌شده</span><strong>{fa(totalFiles, locale)}</strong><small>مجموع فایل‌های اعضا</small></article>
+      </div>
+
+      <section className="users-insights" aria-label="نمای تحلیلی کاربران">
+        <div className="users-insights-head"><div><h4>ترکیب اعضای سازمان</h4><p>نمای سریع نقش‌ها و وضعیت حساب‌ها</p></div><span className="users-insights-total">{fa(users.length, locale)} عضو</span></div>
+        <div className="users-role-bars">
+          {Object.entries(roleNames).map(([role, label]) => {
+            const count = users.filter((u) => u.role === role).length;
+            const pct = users.length ? Math.round((count / users.length) * 100) : 0;
+            return <div className={`users-role-bar role-${role}`} key={role}><div><span>{t(label)}</span><strong>{fa(count, locale)}</strong></div><div className="users-role-track"><span style={{ width: `${pct}%` }} /></div></div>;
+          })}
+        </div>
+      </section>
+
+      <section className="users-hierarchy-section" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
         <h4 style={{ margin: '0 0 12px', fontSize: 13 }}>{t("نمودار سلسله‌مراتب سازمانی")}</h4>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
           {users.filter((u) => u.role !== 'user' && (isSuper || u.id === actor.id)).map((manager) => (
