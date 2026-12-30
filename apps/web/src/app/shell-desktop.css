@@ -1,0 +1,41 @@
+/* Desktop layout: the navigation is a fixed sidebar column beside the content on wide screens.
+   Below that width the same sidebar behaves as a drawer (see theme-light-v2.css and shell-frame.css). Loaded last. */
+
+@media (min-width: 1081px) {
+  :root:not([data-theme="dark"]) .app-shell,
+  .app-shell {
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr);
+    min-height: 100vh;
+    align-items: start;
+  }
+  :root:not([data-theme="dark"]) .app-shell .app-main,
+  .app-shell .app-main { min-width: 0; }
+
+  :root:not([data-theme="dark"]) .app-shell .app-drawer,
+  .app-shell .app-drawer {
+    position: sticky;
+    top: 0;
+    inset: auto;
+    height: 100vh;
+    width: auto;
+    transform: none;
+    visibility: visible;
+    box-shadow: none;
+    border-inline-end: 1px solid var(--lt-line, #eadfd2);
+    border-inline-start: 0;
+    border-radius: 0;
+    margin: 0;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  :root:not([data-theme="dark"]) .app-shell .app-menu-btn,
+  .app-shell .app-menu-btn { display: none; }
+  .app-shell .app-scrim { display: none; }
+  :root:not([data-theme="dark"]) .app-shell .app-topbar,
+  .app-shell .app-topbar { position: sticky; top: 0; }
+}
+
+@media (max-width: 1080px) {
+  .app-shell .app-menu-btn { display: inline-grid; place-items: center; }
+}

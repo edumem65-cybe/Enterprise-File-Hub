@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/icons';
 import { sectionGroups, type Role, type SectionId } from '@/lib/sections';
 
-// Application frame, in the light design: a quiet top bar (brand, menu, user, theme) and centred content.
-// Navigation between sections lives in a drawer opened by the menu button, on every screen size.
+// Application frame. On wide screens the navigation is a fixed sidebar beside the content.
+// On narrow screens the same sidebar becomes a drawer opened by the menu button.
 // The interface is Persian and right-to-left only.
 
 const ICONS: Record<SectionId, IconName> = {
@@ -45,7 +45,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const drawerWasOpen = useRef(false);
 
   useEffect(() => {
@@ -66,6 +66,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, []);
 
+  // Focus management only matters for the drawer (narrow screens); on wide screens the sidebar is always visible.
   useEffect(() => {
     if (!drawer) {
       if (drawerWasOpen.current) menuButtonRef.current?.focus();
@@ -75,9 +76,9 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
     drawerWasOpen.current = true;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusable = () => Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
+    const focusable = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-    ) ?? []);
+    ) ?? []).filter((element) => element.getClientRects().length > 0);
     const frame = window.requestAnimationFrame(() => focusable()[0]?.focus());
     const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
@@ -108,58 +109,12 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
     <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
       <a className="app-skip-link" href="#main-content">پرش به محتوای اصلی</a>
 
-      <header className="app-topbar">
-        <div className="app-topbar-start">
-          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="app-drawer" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
-            <Icon name="menu" size={20} />
-          </button>
-          <span className="app-brand-title">{title}</span>
+      <aside ref={sidebarRef} id="app-drawer" className="app-sidebar app-drawer" aria-label="ناوبری اصلی" aria-hidden={false}>
+        <div className="app-brand">
+          <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
+          <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
         </div>
-        <div className="app-topbar-actions">
-          <button type="button" className="app-icon-btn" aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'} onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
-          </button>
-          <div className="app-usermenu" ref={menuRef}>
-            <button className="app-usermenu-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-              <span className="app-avatar small" aria-hidden="true">{initials}</span>
-              <span className="app-usermenu-name">{ROLE_LABEL[role]}</span>
-            </button>
-            {menu && (
-              <div className="app-menu" role="menu">
-                <div className="app-menu-head">
-                  <strong>{userName}</strong>
-                  <span className="muted" dir="ltr">{userEmail}</span>
-                </div>
-                <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>
-                  <Icon name="profile" size={17} /> پروفایل و سهمیه
-                </a>
-                {onChangePassword && (
-                  <button role="menuitem" className="app-menu-item" onClick={() => { setMenu(false); onChangePassword(); }}>
-                    <Icon name="key" size={17} /> تغییر گذرواژه
-                  </button>
-                )}
-                {onSignOut && (
-                  <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut?.(); }}>
-                    <Icon name="logout" size={17} /> خروج از حساب
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {drawer && <button className="app-scrim" aria-label="بستن منو" onClick={() => setDrawer(false)} />}
-
-      <aside ref={drawerRef} id="app-drawer" className="app-drawer" aria-label="بخش‌های سامانه" aria-hidden={!drawer}>
-        <div className="app-drawer-head">
-          <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={18} /></span>
-          <div>
-            <strong>هاب فایل سازمانی</strong>
-            <small>آرشیو امن آموزشی</small>
-          </div>
-        </div>
-        <nav className="app-nav" aria-label="بخش‌های سامانه">
+        <nav className="app-nav" id="primary-navigation" aria-label="بخش‌های سامانه">
           {sectionGroups(role).map((g) => (
             <div className="app-nav-group" key={g.group}>
               <p className="app-nav-title">{g.group}</p>
@@ -171,16 +126,67 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
                   aria-current={item.id === active ? 'page' : undefined}
                   onClick={() => setDrawer(false)}
                 >
-                  <span className="app-nav-icon" aria-hidden="true"><Icon name={ICONS[item.id]} size={18} /></span>
+                  <span className="app-nav-icon" aria-hidden="true"><Icon name={ICONS[item.id]} size={19} /></span>
                   <span>{item.label}</span>
                 </a>
               ))}
             </div>
           ))}
         </nav>
+        <div className="app-sidebar-foot">
+          <div className="app-avatar" aria-hidden="true">{initials}</div>
+          <div className="app-sidebar-who">
+            <strong>{userName}</strong>
+            <span dir="ltr">{userEmail}</span>
+          </div>
+        </div>
       </aside>
 
-      <main id="main-content" className="app-content" data-entered="true" tabIndex={-1}>{children}</main>
+      {drawer && <button className="app-scrim" aria-label="بستن منو" onClick={() => setDrawer(false)} />}
+
+      <div className="app-main">
+        <header className="app-topbar">
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+            <Icon name="menu" size={20} />
+          </button>
+          <div className="app-topbar-title">
+            <h1>{title}</h1>
+          </div>
+          <div className="app-topbar-actions">
+            <button type="button" className="app-icon-btn" aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'} onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+            </button>
+            <div className="app-usermenu" ref={menuRef}>
+              <button className="app-usermenu-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+                <span className="app-avatar small" aria-hidden="true">{initials}</span>
+                <span className="app-usermenu-name">{ROLE_LABEL[role]}</span>
+              </button>
+              {menu && (
+                <div className="app-menu" role="menu">
+                  <div className="app-menu-head">
+                    <strong>{userName}</strong>
+                    <span className="muted" dir="ltr">{userEmail}</span>
+                  </div>
+                  <a role="menuitem" className="app-menu-item" href="/?section=profile" onClick={() => setMenu(false)}>
+                    <Icon name="profile" size={17} /> پروفایل و سهمیه
+                  </a>
+                  {onChangePassword && (
+                    <button role="menuitem" className="app-menu-item" onClick={() => { setMenu(false); onChangePassword(); }}>
+                      <Icon name="key" size={17} /> تغییر گذرواژه
+                    </button>
+                  )}
+                  {onSignOut && (
+                    <button type="button" role="menuitem" className="app-menu-item danger" onClick={() => { setMenu(false); onSignOut?.(); }}>
+                      <Icon name="logout" size={17} /> خروج از حساب
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        <main id="main-content" className="app-content" data-entered="true" tabIndex={-1}>{children}</main>
+      </div>
     </div>
   );
 }
