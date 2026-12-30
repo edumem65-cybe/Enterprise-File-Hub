@@ -38,7 +38,7 @@ const SUPER: Role[] = ['super_admin'];
 export const SECTIONS: Section[] = [
   { id: 'files', label: 'فایل‌های من', group: 'کار من', roles: ALL },
   { id: 'publications', label: 'انتشار عمومی', group: 'کار من', roles: ALL },
-  { id: 'favorites', label: 'علاقه‌مندی‌ها و اخیر', group: 'کار من', roles: ALL },
+  { id: 'favorites', label: 'علاقه‌مندی‌ها', group: 'کار من', roles: ALL },
   { id: 'trash', label: 'سطل زباله', group: 'کار من', roles: ALL },
   { id: 'shared', label: 'اشتراک‌گذاری‌شده با من', group: 'همکاری', roles: ALL },
   { id: 'access-requests', label: 'درخواست‌های دسترسی', group: 'همکاری', roles: ALL },
