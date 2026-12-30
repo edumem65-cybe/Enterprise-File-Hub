@@ -220,11 +220,11 @@ export function FilesSection() {
   ];
 
   const folderMenu = (f: Folder): MenuItem[] => [
-    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'کپی پوشه', onSelect: () => copyFolder(f) },
-    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
-    { label: 'حذف پوشه', onSelect: () => deleteFolder(f), danger: true },
+    { label: 'اشتراک‌گذاری', icon: <Icon name="share" size={16} />, onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'انتشار عمومی', icon: <Icon name="publish" size={16} />, onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'کپی پوشه', icon: <Icon name="copy" size={16} />, onSelect: () => copyFolder(f) },
+    { label: 'تغییر نام', icon: <Icon name="edit" size={16} />, onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
+    { label: 'حذف پوشه', icon: <Icon name="trash" size={16} />, onSelect: () => deleteFolder(f), danger: true },
   ];
 
   if (error) return <div className="notice error">{error}</div>;
