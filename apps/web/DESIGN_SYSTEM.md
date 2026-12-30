@@ -74,3 +74,8 @@ A page should have one visually dominant primary action per decision area. Destr
 - These changes are visual/layout refinements only; no business workflow or API behavior is intentionally changed.
 
 **Calendar limitation:** styling alone cannot convert a browser-native Gregorian date input into a true Jalali calendar. This pass styles native date controls and any existing calendar widget; introducing a real Jalali date picker requires a dedicated calendar component and date conversion behavior, which is intentionally outside this visual-only pass.
+
+
+## Jalali date picker
+
+The shared `JalaliDatePicker` renders a real Persian-calendar month grid using the browser's `Intl` Persian calendar implementation. Users navigate Jalali months and select Persian day numbers; the component emits a stable `YYYY-MM-DD` Gregorian ISO date so existing API contracts, filtering, and timestamp persistence remain unchanged. Date-only fields and the date portion of review deadlines use this component; time remains a separate time control. No new runtime dependency is required.
