@@ -199,6 +199,6 @@ test('real @real: PostgreSQL, filesystem storage and background scanner work thr
   await page.getByRole('button', { name: 'بارگذاری‌ها', exact: true }).click();
   await expect(page.getByText('real-e2e.txt', { exact: true })).toBeVisible();
   await expect(page.getByText('eicar-test.txt', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await openFileVersions(page, 'real-e2e.txt');
   await expect(page.getByText('نسخه 1', { exact: true })).toBeVisible();
 });
