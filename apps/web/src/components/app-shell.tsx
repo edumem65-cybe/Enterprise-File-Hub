@@ -112,7 +112,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
       <aside ref={sidebarRef} id="app-drawer" className="app-sidebar app-drawer" aria-label="ناوبری اصلی" aria-hidden={false}>
         <div className="app-brand">
           <span className="app-brand-mark" aria-hidden="true"><Icon name="categories" size={20} /></span>
-          <span><strong>هاب فایل سازمانی</strong><small>آرشیو امن آموزشی</small></span>
+          <span><strong>آپلودر سازمانی</strong><small>مدیریت امن فایل و اسناد</small></span>
         </div>
         <nav className="app-nav" id="primary-navigation" aria-label="بخش‌های سامانه">
           {sectionGroups(role).map((g) => (
