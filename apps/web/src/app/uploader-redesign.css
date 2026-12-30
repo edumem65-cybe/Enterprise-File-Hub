@@ -476,3 +476,172 @@ a { transition: color var(--up-ease); }
   :root { --up-line: #9aaea4; --up-line-strong: #6e897b; --up-muted: #43584e; }
   :root[data-theme="dark"] { --up-line: #61796d; --up-line-strong: #8ba99a; --up-muted: #c1d1c8; }
 }
+
+
+/* --------------------------------------------------------------------------
+   Uploader Design System v2 — approved product direction
+   Emerald / deep forest / rounded / compact / expressive motion.
+   Keep this section last: it is the authoritative token and interaction layer.
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --up-bg: #f5f8f6;
+  --up-surface: #ffffff;
+  --up-surface-raised: #fbfdfc;
+  --up-surface-muted: #edf4f0;
+  --up-ink: #172923;
+  --up-muted: #63766d;
+  --up-line: #dce8e1;
+  --up-line-strong: #c4d7cc;
+  --up-primary: #087f5b;
+  --up-primary-hover: #066849;
+  --up-primary-soft: #e4f4ec;
+  --up-accent: #b88932;
+  --up-danger: #c13f48;
+  --up-danger-soft: #fff0f0;
+  --up-success: #168451;
+  --up-success-soft: #e7f6ed;
+  --up-warning: #a66a12;
+  --up-warning-soft: #fff5df;
+  --up-info: #2563a8;
+  --up-info-soft: #eaf3ff;
+  --up-radius-sm: 9px;
+  --up-radius: 14px;
+  --up-radius-lg: 20px;
+  --up-radius-xl: 26px;
+  --up-shadow-sm: 0 1px 3px rgba(19,49,36,.055), 0 5px 14px rgba(19,49,36,.035);
+  --up-shadow-md: 0 12px 30px rgba(19,49,36,.10);
+  --up-shadow-lg: 0 26px 70px rgba(10,34,24,.19);
+  --up-motion-fast: 150ms;
+  --up-motion: 240ms;
+  --up-motion-slow: 380ms;
+  --up-ease: cubic-bezier(.2,.75,.25,1);
+  --up-ease-emphasized: cubic-bezier(.2,1,.25,1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --up-bg: #0e1916;
+  --up-surface: #15231e;
+  --up-surface-raised: #1a2b24;
+  --up-surface-muted: #20372d;
+  --up-ink: #edf6f0;
+  --up-muted: #a5b9ae;
+  --up-line: #2a4035;
+  --up-line-strong: #3c5b4a;
+  --up-primary: #28a879;
+  --up-primary-hover: #3cbd8e;
+  --up-primary-soft: #1b3b2e;
+  --up-accent: #e2bd72;
+  --up-danger: #ff8585;
+  --up-danger-soft: #402326;
+  --up-success: #73d6a0;
+  --up-success-soft: #193c2a;
+  --up-warning: #f0c36f;
+  --up-warning-soft: #40331d;
+  --up-info: #8bbcff;
+  --up-info-soft: #1d344c;
+  --up-shadow-sm: 0 2px 8px rgba(0,0,0,.20);
+  --up-shadow-md: 0 14px 34px rgba(0,0,0,.30);
+  --up-shadow-lg: 0 28px 76px rgba(0,0,0,.48);
+}
+html { background: var(--up-bg); }
+body { background: var(--up-bg); color: var(--up-ink); }
+
+/* Compact work mode: higher information density without shrinking readable type. */
+.app-content { padding-block: clamp(16px,2vw,28px) 56px !important; }
+.app-shell .page-intro { margin-bottom: 20px !important; gap: 12px !important; }
+.app-shell .section-header { margin-bottom: 13px !important; }
+.app-shell :is(.stat,.dash-total) { padding: 14px 16px !important; }
+.app-shell :is(.fp-card,.doc-card,.users-card,.profile-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card) { padding: 15px !important; }
+.app-shell :is(.fp-grid,.report-grid,.reports-grid,.users-summary,.doc-layout) { gap: 11px !important; }
+.app-shell .app-nav { gap: 12px !important; }
+.app-shell .app-nav-link { min-height: 40px !important; padding-block: 7px !important; }
+.app-shell .app-topbar { min-height: 68px !important; }
+.app-shell :is(input:not([type="checkbox"]):not([type="radio"]),select,.input,.search,.fp-search,textarea) { min-height: 40px; }
+.app-shell :is(.btn,button.btn,.chip,.pagination button) { min-height: 38px; }
+
+/* One semantic action vocabulary across all pages and dialogs. */
+.app-shell :is(.btn.danger,button.danger,.btn.destructive,button.destructive) {
+  background: var(--up-danger) !important; color: #fff !important; border-color: var(--up-danger) !important;
+}
+.app-shell :is(.btn.warning,button.warning) {
+  background: var(--up-warning-soft) !important; color: var(--up-warning) !important; border-color: color-mix(in srgb,var(--up-warning) 30%,var(--up-line)) !important;
+}
+.app-shell :is(.btn.success,button.success) {
+  background: var(--up-success) !important; color: #fff !important; border-color: var(--up-success) !important;
+}
+.app-shell :is(.btn.info,button.info) {
+  background: var(--up-info-soft) !important; color: var(--up-info) !important; border-color: color-mix(in srgb,var(--up-info) 28%,var(--up-line)) !important;
+}
+.app-shell :is(.btn.ghost,button.ghost) {
+  background: transparent !important; color: var(--up-ink) !important; border-color: transparent !important; box-shadow: none !important;
+}
+.app-shell :is(.btn.danger,button.danger,.btn.destructive,button.destructive,.btn.success,button.success):hover:not(:disabled) {
+  filter: brightness(.96); transform: translateY(-1px);
+}
+.app-shell :is(.btn,button.btn,button.app-icon-btn,button.app-menu-btn):active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.app-shell :is(button,a,[role="button"],input,select,textarea):focus-visible {
+  outline: 3px solid color-mix(in srgb,var(--up-primary) 68%,transparent) !important;
+  outline-offset: 3px !important;
+}
+
+/* Modal, drawer, popover and confirmation hierarchy. */
+.app-shell :is(.modal,[role="dialog"],.dialog,.drawer-panel) {
+  border-radius: var(--up-radius-xl) !important;
+  animation: up-modal-enter var(--up-motion-slow) var(--up-ease-emphasized) both;
+}
+.app-shell :is(.modal-head,.dialog-head) { padding-bottom: 12px; }
+.app-shell :is(.modal-foot,.dialog-foot,.modal-actions,.dialog-actions) {
+  border-color: var(--up-line) !important;
+  background: color-mix(in srgb,var(--up-surface) 94%,var(--up-bg)) !important;
+}
+.app-shell .app-scrim { animation: up-scrim-enter var(--up-motion) ease-out both; }
+.app-shell :is(.app-menu,.action-menu,.action-menu-content,.dropdown-menu,[data-radix-popper-content-wrapper] > *) {
+  transform-origin: top right;
+  animation: up-popover-enter var(--up-motion) var(--up-ease-emphasized) both;
+}
+
+/* Expressive but purposeful motion: entrance, hover lift, progress and feedback. */
+@keyframes up-modal-enter {
+  from { opacity: 0; transform: translateY(14px) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes up-popover-enter {
+  from { opacity: 0; transform: translateY(-7px) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes up-scrim-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes up-page-enter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes up-soft-pulse {
+  0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--up-primary) 0%,transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb,var(--up-primary) 13%,transparent); }
+}
+.app-shell .app-content[data-entered="true"] { animation: up-page-enter 420ms var(--up-ease-emphasized) both; }
+.app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card,.profile-card) {
+  transition: transform var(--up-motion) var(--up-ease), box-shadow var(--up-motion) var(--up-ease), border-color var(--up-motion) var(--up-ease), background var(--up-motion) var(--up-ease);
+}
+.app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card):hover {
+  transform: translateY(-2px);
+}
+.app-shell :is(.fp-upload-zone,.dropzone,.upload-dropzone):focus-within {
+  animation: up-soft-pulse 1.8s ease-in-out infinite;
+}
+.app-shell :is(.loading-spinner,.spinner) { will-change: transform; }
+.app-shell .app-nav-link,.app-shell .app-icon-btn,.app-shell .app-menu-btn,.app-shell .app-usermenu-btn {
+  transition: color var(--up-motion), background var(--up-motion), border-color var(--up-motion), transform var(--up-motion), box-shadow var(--up-motion);
+}
+
+/* Make sure rich motion never overrides the operating-system accessibility preference. */
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0ms !important;
+  }
+  .app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card):hover { transform: none !important; }
+}
