@@ -42,6 +42,7 @@ type ShellProps = {
 export function AppShell({ active, title, role, userName, userEmail, onSignOut, onChangePassword, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -50,6 +51,10 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
   const drawerWasOpen = useRef(false);
 
   useEffect(() => {
+    const media = window.matchMedia('(max-width: 1080px)');
+    const syncViewport = () => setIsNarrow(media.matches);
+    syncViewport();
+    media.addEventListener('change', syncViewport);
     document.documentElement.dir = 'rtl';
     document.documentElement.lang = 'fa';
     try {
@@ -64,7 +69,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); media.removeEventListener('change', syncViewport); };
   }, []);
 
   // Focus management only matters for the drawer (narrow screens); on wide screens the sidebar is always visible.
@@ -148,7 +153,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
 
       <div className="app-main">
         <header className="app-topbar">
-          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="جمع یا باز کردن نوار کناری" aria-controls="primary-navigation" aria-expanded={drawer || !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 1080px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="جمع یا باز کردن نوار کناری" aria-controls="primary-navigation" aria-expanded={isNarrow ? drawer : !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 1080px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
