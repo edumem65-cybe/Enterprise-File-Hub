@@ -261,3 +261,35 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 :root[data-theme="dark"] .app-shell .ui-menu-item.is-danger .ui-menu-icon { background:#482725!important; color:#f08b81!important; }
 :root[data-theme="dark"] .app-shell .tree-row:hover,.app-shell :is(.tree-name:hover,.tree-toggle:hover) { background:var(--surface-muted)!important; }
 :root[data-theme="dark"] .app-shell .ui-table tbody tr:hover td { background:#1c3026!important; }
+
+/* Apply the emerald identity to the standalone authentication screen and legacy shared tokens too. */
+:root {
+  --v4-bg:var(--bg); --v4-ink:var(--ink); --v4-muted:var(--muted); --v4-line:var(--line);
+  --v4-accent:var(--primary); --v4-accent-soft:var(--primary-soft);
+  --v4-ok:var(--green); --v4-ok-soft:var(--green-soft);
+  --v4-warn:var(--amber); --v4-warn-soft:var(--amber-soft);
+  --v4-bad:var(--red); --v4-bad-soft:var(--red-soft);
+  --p-line:var(--line); --p-line-soft:var(--line); --p-card:var(--surface);
+  --p-text:var(--ink); --p-muted:var(--muted); --p-green:var(--primary); --p-green-2:var(--focus);
+  --p-ok:var(--green); --p-bad:var(--red); --p-warn:var(--amber);
+}
+:root[data-theme="dark"] { color-scheme:dark; }
+.login-shell { background:var(--bg)!important; color:var(--ink)!important; }
+.login-brand { background:radial-gradient(ellipse at 20% 0%,rgba(81,181,133,.24),transparent 48%),linear-gradient(150deg,#102b23,#0b1b15)!important; }
+.login-mark { background:linear-gradient(145deg,#d9f4e4,#7fc9a8)!important; color:#12372b!important; }
+.login-brand-copy h2 { color:#f3fbf6!important; }
+.login-brand-copy p,.login-points { color:#c1d7ca!important; }
+.login-points li::before { background:#77cda0!important; }
+.login-form { background:var(--surface)!important; border-color:var(--line)!important; border-radius:22px!important; box-shadow:var(--shadow-md)!important; }
+.login-form h1 { color:var(--ink)!important; }
+.login-sub,.login-field { color:var(--muted)!important; }
+.login-input { background:var(--surface-subtle)!important; border-color:var(--line-strong)!important; color:var(--ink)!important; border-radius:12px!important; }
+.login-input:focus { border-color:var(--primary)!important; box-shadow:0 0 0 4px rgba(23,107,88,.12)!important; }
+.login-link { color:var(--primary)!important; }
+.login-submit { background:var(--primary)!important; color:#fff!important; border-radius:13px!important; box-shadow:0 8px 18px rgba(23,107,88,.18); }
+.login-submit:hover:not(:disabled) { background:var(--primary-hover)!important; transform:translateY(-1px); }
+.login-error { background:var(--red-soft)!important; color:var(--red)!important; }
+:root[data-theme="dark"] .login-form { background:var(--surface)!important; border-color:var(--line)!important; }
+:root[data-theme="dark"] .login-brand { background:radial-gradient(ellipse at 20% 0%,rgba(81,181,133,.18),transparent 48%),linear-gradient(150deg,#091a13,#07120e)!important; }
+:root[data-theme="dark"] .login-input { background:var(--surface-subtle)!important; border-color:var(--line-strong)!important; color:var(--ink)!important; }
+:root[data-theme="dark"] .login-submit { color:#07160f!important; }
