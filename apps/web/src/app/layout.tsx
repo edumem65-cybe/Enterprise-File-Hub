@@ -9,6 +9,8 @@ import './ui-modern.css';
 import './experience-system.css';
 import './type-fixes.css';
 import './theme-warm.css';
+import './shell-frame.css';
+import './theme-light-v2.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
 // Fonts are shipped with the code, so rendering never depends on a third-party font CDN.
@@ -53,7 +55,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f3e9de' },
+    { media: '(prefers-color-scheme: light)', color: '#f3ebe1' },
     { media: '(prefers-color-scheme: dark)', color: '#0c1714' },
   ],
 };
