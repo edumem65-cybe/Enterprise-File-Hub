@@ -77,3 +77,39 @@
 :root[data-theme="dark"] .quar-state.state-scanning { background: #1d3a34; color: #bfe9e4; }
 :root[data-theme="dark"] .quar-state { background: #22302c; color: #b5c5c0; }
 :root[data-theme="dark"] .quar-empty-icon { background: #1b4333; color: #8fe0b4; }
+
+/* Quarantine severity and filter-control refinement. */
+.quar-section { display:grid;gap:14px;min-width:0;color:var(--ink,#172f27); }
+.quar-summary { gap:11px;margin:0; }
+.quar-stat { min-width:0;padding:17px 18px;border-color:var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-xs,0 2px 8px rgba(20,48,39,.04));transition:transform .18s,border-color .18s,box-shadow .18s; }
+.quar-stat:hover { transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow-sm,0 7px 18px rgba(20,48,39,.07)); }
+.quar-stat span { color:var(--muted);font-size:12px;font-weight:650; }
+.quar-stat strong { color:var(--ink);font-family:inherit;font-size:25px;font-weight:800;font-variant-numeric:tabular-nums; }
+.quar-stat.is-alert { border-inline-start:3px solid var(--red); }
+.quar-card { border-color:var(--line);border-radius:17px;background:var(--surface);box-shadow:var(--shadow-xs,0 2px 8px rgba(20,48,39,.04)); }
+.quar-tools { align-items:center;padding:14px 16px;border-color:var(--line);background:var(--surface-subtle); }
+.quar-search,.quar-select { min-height:42px;height:auto;border-color:var(--line-strong);border-radius:11px;background:var(--surface);color:var(--ink);font-size:12px;transition:border-color .16s,box-shadow .16s; }
+.quar-search:focus,.quar-select:focus { border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--focus) 16%,transparent); }
+.quar-item { grid-template-columns:40px minmax(0,1fr) auto;gap:13px;padding:15px 18px;border-color:var(--line);transition:background .16s; }
+.quar-item:hover { background:var(--surface-subtle); }
+.quar-icon { width:40px;height:40px;border-radius:12px;background:var(--surface-muted);color:var(--muted); }
+.quar-icon.is-danger { background:var(--red-soft);color:var(--red); }
+.quar-body strong { color:var(--ink);font-weight:750;line-height:1.7; }
+.quar-reason { color:var(--ink-soft);font-size:12px;line-height:1.8;overflow-wrap:anywhere; }
+.quar-body small { color:var(--muted);font-size:11px; }
+.quar-state { padding:5px 10px;border:1px solid transparent;font-size:11px;font-weight:750; }
+.quar-state.state-rejected,.quar-state.state-failed { background:var(--red-soft);color:var(--red); }
+.quar-state.state-quarantined { background:var(--amber-soft);color:var(--amber); }
+.quar-state.state-scanning { background:var(--blue-soft);color:var(--blue); }
+.quar-empty { padding:48px 18px; }
+.quar-empty-icon { background:var(--green-soft);color:var(--green); }
+.quar-section :is(input,select,button):focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
+:root[data-theme="dark"] .quar-stat,:root[data-theme="dark"] .quar-card { background:var(--surface);border-color:var(--line); }
+:root[data-theme="dark"] .quar-tools { background:var(--surface-subtle); }
+:root[data-theme="dark"] .quar-search,:root[data-theme="dark"] .quar-select { background:var(--surface);border-color:var(--line-strong);color:var(--ink); }
+:root[data-theme="dark"] .quar-item:hover { background:var(--surface-subtle); }
+:root[data-theme="dark"] .quar-stat strong,:root[data-theme="dark"] .quar-body strong,:root[data-theme="dark"] .quar-empty strong { color:var(--ink); }
+:root[data-theme="dark"] .quar-state.state-rejected,:root[data-theme="dark"] .quar-state.state-failed { background:#4a2730;color:#ffb4a8; }
+:root[data-theme="dark"] .quar-state.state-quarantined { background:#4a3b1d;color:#f3c76e; }
+@media(max-width:560px) { .quar-tools { padding:12px; }.quar-search,.quar-select { flex:1 1 100%;min-width:0; }.quar-item { grid-template-columns:36px minmax(0,1fr);gap:10px;padding:13px; }.quar-icon { width:36px;height:36px; }.quar-state { grid-column:2;justify-self:start; } }
+@media(prefers-reduced-motion:reduce) { .quar-stat,.quar-item { transition:none!important; }.quar-stat:hover { transform:none; } }
