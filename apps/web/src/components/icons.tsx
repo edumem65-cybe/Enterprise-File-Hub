@@ -8,7 +8,7 @@ export type IconName =
   | 'users' | 'categories' | 'reports' | 'quarantine' | 'scan' | 'audit' | 'profile'
   | 'sun' | 'moon' | 'logout' | 'key' | 'menu' | 'search' | 'upload' | 'folder' | 'plus'
   | 'download' | 'share' | 'copy' | 'edit' | 'grid' | 'list' | 'chevron-down'
-  | 'eye' | 'history' | 'move' | 'restore' | 'x';
+  | 'eye' | 'history' | 'move' | 'restore' | 'x' | 'more';
 
 const PATHS: Record<IconName, string[]> = {
   files: ['M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.6 0 1.2.25 1.6.7l1.2 1.3c.2.2.5.3.8.3h4.7A2.5 2.5 0 0 1 20 9.8v7.7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z'],
@@ -46,6 +46,7 @@ const PATHS: Record<IconName, string[]> = {
   move: ['M4 12h11', 'M11 7.5 15.5 12 11 16.5', 'M20 5v14'],
   restore: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4.5v4h4'],
   x: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'],
+  more: ['M5.5 12h.01', 'M12 12h.01', 'M18.5 12h.01'],
 };
 
 export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
