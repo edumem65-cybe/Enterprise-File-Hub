@@ -1,0 +1,257 @@
+/* Light design for every other section (publications, shared, access requests, documents, users, trash,
+   favourites, quarantine, security scan, reports, audit, profile). Same surfaces, rules and spacing as the files page.
+   Light theme only; the dark theme keeps its own tokens. */
+
+:root:not([data-theme="dark"]) {
+  --sx-card: #fffdf9;
+  --sx-soft: #faf6f0;
+  --sx-line: #eadfd2;
+  --sx-line-2: #f0e7dc;
+  --sx-ink: #2b1c14;
+  --sx-muted: #7a6a5e;
+  --sx-accent: #a8371f;
+  --sx-accent-soft: #f6e0d4;
+  --sx-ok-soft: #e4f1e9;
+  --sx-ok: #2f7a4f;
+  --sx-warn-soft: #f8e8c4;
+  --sx-warn: #8a5a10;
+  --sx-bad-soft: #f6dcd2;
+  --sx-bad: #a8371f;
+}
+
+/* ---------- Shared surfaces ---------- */
+:root:not([data-theme="dark"]) .app-shell .ld-card,
+:root:not([data-theme="dark"]) .app-shell .ld-stat,
+:root:not([data-theme="dark"]) .app-shell .shared-card,
+:root:not([data-theme="dark"]) .app-shell .shared-stat,
+:root:not([data-theme="dark"]) .app-shell .trash-card,
+:root:not([data-theme="dark"]) .app-shell .trash-stat,
+:root:not([data-theme="dark"]) .app-shell .quar-card,
+:root:not([data-theme="dark"]) .app-shell .quar-stat,
+:root:not([data-theme="dark"]) .app-shell .scs-card,
+:root:not([data-theme="dark"]) .app-shell .scs-stat,
+:root:not([data-theme="dark"]) .app-shell .users-card,
+:root:not([data-theme="dark"]) .app-shell .users-stat,
+:root:not([data-theme="dark"]) .app-shell .profile-card,
+:root:not([data-theme="dark"]) .app-shell .dash-card,
+:root:not([data-theme="dark"]) .app-shell .dash-total,
+:root:not([data-theme="dark"]) .app-shell .doc-card,
+:root:not([data-theme="dark"]) .app-shell .ar-card,
+:root:not([data-theme="dark"]) .app-shell .ar-stat,
+:root:not([data-theme="dark"]) .app-shell .fl-card {
+  background: var(--sx-card);
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(43, 28, 20, .04);
+}
+:root:not([data-theme="dark"]) .app-shell .ld-stat::before,
+:root:not([data-theme="dark"]) .app-shell .shared-stat::before,
+:root:not([data-theme="dark"]) .app-shell .trash-stat::before,
+:root:not([data-theme="dark"]) .app-shell .quar-stat::before,
+:root:not([data-theme="dark"]) .app-shell .scs-stat::before,
+:root:not([data-theme="dark"]) .app-shell .users-stat::before,
+:root:not([data-theme="dark"]) .app-shell .dash-total::before { display: none; }
+:root:not([data-theme="dark"]) .app-shell .ld-stat strong,
+:root:not([data-theme="dark"]) .app-shell .shared-stat strong,
+:root:not([data-theme="dark"]) .app-shell .trash-stat strong,
+:root:not([data-theme="dark"]) .app-shell .quar-stat strong,
+:root:not([data-theme="dark"]) .app-shell .scs-stat strong,
+:root:not([data-theme="dark"]) .app-shell .users-stat strong,
+:root:not([data-theme="dark"]) .app-shell .dash-total strong {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--sx-ink);
+  font-weight: 600;
+}
+:root:not([data-theme="dark"]) .app-shell .ld-stat span,
+:root:not([data-theme="dark"]) .app-shell .shared-stat span,
+:root:not([data-theme="dark"]) .app-shell .trash-stat span,
+:root:not([data-theme="dark"]) .app-shell .quar-stat span,
+:root:not([data-theme="dark"]) .app-shell .scs-stat span,
+:root:not([data-theme="dark"]) .app-shell .users-stat span,
+:root:not([data-theme="dark"]) .app-shell .dash-total span { color: var(--sx-muted); }
+
+/* Toolbars and filters: same single-row look as the files page */
+:root:not([data-theme="dark"]) .app-shell .shared-tools,
+:root:not([data-theme="dark"]) .app-shell .trash-tools,
+:root:not([data-theme="dark"]) .app-shell .fl-tools,
+:root:not([data-theme="dark"]) .app-shell .ld-scope,
+:root:not([data-theme="dark"]) .app-shell .quar-tools,
+:root:not([data-theme="dark"]) .app-shell .users-tools,
+:root:not([data-theme="dark"]) .app-shell .doc-filters,
+:root:not([data-theme="dark"]) .app-shell .doc-search-bar {
+  background: var(--sx-card);
+  border-color: var(--sx-line);
+}
+:root:not([data-theme="dark"]) .app-shell .shared-search,
+:root:not([data-theme="dark"]) .app-shell .trash-search,
+:root:not([data-theme="dark"]) .app-shell .fl-search,
+:root:not([data-theme="dark"]) .app-shell .quar-search,
+:root:not([data-theme="dark"]) .app-shell .quar-select,
+:root:not([data-theme="dark"]) .app-shell .users-search,
+:root:not([data-theme="dark"]) .app-shell .users-select,
+:root:not([data-theme="dark"]) .app-shell .doc-input,
+:root:not([data-theme="dark"]) .app-shell .ld-input {
+  background: #fff;
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  color: var(--sx-ink);
+  min-height: 42px;
+}
+:root:not([data-theme="dark"]) .app-shell .ld-scope { border-radius: 14px; padding: 4px; background: var(--sx-soft); }
+:root:not([data-theme="dark"]) .app-shell .ld-scope button { border-radius: 10px; color: var(--sx-muted); }
+:root:not([data-theme="dark"]) .app-shell .ld-scope button.is-on { background: var(--sx-card); color: var(--sx-ink); box-shadow: 0 1px 2px rgba(43, 28, 20, .1); }
+:root:not([data-theme="dark"]) .app-shell .shared-tabs .chip,
+:root:not([data-theme="dark"]) .app-shell .fl-tabs .chip,
+:root:not([data-theme="dark"]) .app-shell .ar-tabs .chip {
+  background: var(--sx-card);
+  border: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  border-radius: 999px;
+}
+:root:not([data-theme="dark"]) .app-shell .shared-tabs .chip.active,
+:root:not([data-theme="dark"]) .app-shell .fl-tabs .chip.active,
+:root:not([data-theme="dark"]) .app-shell .ar-tabs .chip.active {
+  background: var(--sx-accent);
+  border-color: transparent;
+  color: #fff;
+}
+:root:not([data-theme="dark"]) .app-shell .chip-count { background: var(--sx-soft); color: var(--sx-muted); }
+
+/* Lists and tables: flat rows, soft header, subtle separators */
+:root:not([data-theme="dark"]) .app-shell .ld-row,
+:root:not([data-theme="dark"]) .app-shell .shared-item,
+:root:not([data-theme="dark"]) .app-shell .fl-item,
+:root:not([data-theme="dark"]) .app-shell .quar-item,
+:root:not([data-theme="dark"]) .app-shell .scs-item,
+:root:not([data-theme="dark"]) .app-shell .ar-item,
+:root:not([data-theme="dark"]) .app-shell .doc-row,
+:root:not([data-theme="dark"]) .app-shell .users-person-row {
+  border-bottom: 1px solid var(--sx-line-2);
+  background: transparent;
+}
+:root:not([data-theme="dark"]) .app-shell .ld-row:hover,
+:root:not([data-theme="dark"]) .app-shell .shared-item:hover,
+:root:not([data-theme="dark"]) .app-shell .fl-item:hover,
+:root:not([data-theme="dark"]) .app-shell .quar-item:hover,
+:root:not([data-theme="dark"]) .app-shell .ar-item:hover { background: #fbf6ef; }
+:root:not([data-theme="dark"]) .app-shell .shared-icon,
+:root:not([data-theme="dark"]) .app-shell .fl-icon,
+:root:not([data-theme="dark"]) .app-shell .quar-icon,
+:root:not([data-theme="dark"]) .app-shell .ar-avatar,
+:root:not([data-theme="dark"]) .app-shell .trash-file-icon,
+:root:not([data-theme="dark"]) .app-shell .users-avatar {
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  border-radius: 10px;
+}
+:root:not([data-theme="dark"]) .app-shell .shared-icon.is-folder,
+:root:not([data-theme="dark"]) .app-shell .fl-icon.is-folder { background: #f8e2a8; color: #7d5a10; }
+:root:not([data-theme="dark"]) .app-shell .users-table th,
+:root:not([data-theme="dark"]) .app-shell .trash-table th,
+:root:not([data-theme="dark"]) .app-shell .fp-table th {
+  background: var(--sx-soft);
+  color: var(--sx-muted);
+  border-bottom: 1px solid var(--sx-line);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root:not([data-theme="dark"]) .app-shell .users-table td,
+:root:not([data-theme="dark"]) .app-shell .trash-table td,
+:root:not([data-theme="dark"]) .app-shell .fp-table td { border-bottom: 1px solid var(--sx-line-2); color: var(--sx-ink); }
+:root:not([data-theme="dark"]) .app-shell .users-table tbody tr:hover,
+:root:not([data-theme="dark"]) .app-shell .trash-table tbody tr:hover { background: #fbf6ef; }
+
+/* Status pills in the palette */
+:root:not([data-theme="dark"]) .app-shell .shared-scan,
+:root:not([data-theme="dark"]) .app-shell .fl-scan,
+:root:not([data-theme="dark"]) .app-shell .quar-state,
+:root:not([data-theme="dark"]) .app-shell .trash-left,
+:root:not([data-theme="dark"]) .app-shell .ld-pill,
+:root:not([data-theme="dark"]) .app-shell .scs-pill,
+:root:not([data-theme="dark"]) .app-shell .doc-pill,
+:root:not([data-theme="dark"]) .app-shell .ar-status,
+:root:not([data-theme="dark"]) .app-shell .users-role,
+:root:not([data-theme="dark"]) .app-shell .users-state {
+  background: var(--sx-soft);
+  color: var(--sx-muted);
+  border-radius: 999px;
+}
+:root:not([data-theme="dark"]) .app-shell .shared-scan.scan-clean,
+:root:not([data-theme="dark"]) .app-shell .fl-scan.scan-clean,
+:root:not([data-theme="dark"]) .app-shell .ld-pill.tone-approved,
+:root:not([data-theme="dark"]) .app-shell .scs-pill.tone-ok,
+:root:not([data-theme="dark"]) .app-shell .users-state.is-on,
+:root:not([data-theme="dark"]) .app-shell .doc-pill.tone-ok { background: var(--sx-ok-soft); color: var(--sx-ok); }
+:root:not([data-theme="dark"]) .app-shell .shared-scan.scan-queued,
+:root:not([data-theme="dark"]) .app-shell .shared-scan.scan-scanning,
+:root:not([data-theme="dark"]) .app-shell .ld-pill.tone-pending,
+:root:not([data-theme="dark"]) .app-shell .scs-pill.tone-wait,
+:root:not([data-theme="dark"]) .app-shell .doc-pill.tone-wait,
+:root:not([data-theme="dark"]) .app-shell .quar-state.state-quarantined { background: var(--sx-warn-soft); color: var(--sx-warn); }
+:root:not([data-theme="dark"]) .app-shell .shared-scan.scan-rejected,
+:root:not([data-theme="dark"]) .app-shell .shared-scan.scan-failed,
+:root:not([data-theme="dark"]) .app-shell .fl-scan.scan-rejected,
+:root:not([data-theme="dark"]) .app-shell .quar-state.state-rejected,
+:root:not([data-theme="dark"]) .app-shell .quar-state.state-failed,
+:root:not([data-theme="dark"]) .app-shell .ld-pill.tone-rejected,
+:root:not([data-theme="dark"]) .app-shell .scs-pill.tone-bad,
+:root:not([data-theme="dark"]) .app-shell .trash-left.is-ready,
+:root:not([data-theme="dark"]) .app-shell .doc-pill.tone-bad { background: var(--sx-bad-soft); color: var(--sx-bad); }
+
+/* Progress and profile bars */
+:root:not([data-theme="dark"]) .app-shell .profile-bar,
+:root:not([data-theme="dark"]) .app-shell .scs-bar,
+:root:not([data-theme="dark"]) .app-shell .dash-bar-track { background: #efe5d9; }
+:root:not([data-theme="dark"]) .app-shell .profile-facts > div,
+:root:not([data-theme="dark"]) .app-shell .profile-session { border-bottom-color: var(--sx-line-2); }
+:root:not([data-theme="dark"]) .app-shell .profile-quota-nums > div { background: var(--sx-soft); }
+:root:not([data-theme="dark"]) .app-shell .profile-avatar,
+:root:not([data-theme="dark"]) .app-shell .profile-device { background: var(--sx-accent-soft); color: var(--sx-accent); }
+:root:not([data-theme="dark"]) .app-shell .profile-here { background: var(--sx-ok-soft); color: var(--sx-ok); }
+
+/* Empty states: same dashed frame as the files page */
+:root:not([data-theme="dark"]) .app-shell .ld-empty,
+:root:not([data-theme="dark"]) .app-shell .shared-empty,
+:root:not([data-theme="dark"]) .app-shell .trash-empty,
+:root:not([data-theme="dark"]) .app-shell .quar-empty,
+:root:not([data-theme="dark"]) .app-shell .scs-empty,
+:root:not([data-theme="dark"]) .app-shell .fl-empty,
+:root:not([data-theme="dark"]) .app-shell .users-empty,
+:root:not([data-theme="dark"]) .app-shell .doc-empty,
+:root:not([data-theme="dark"]) .app-shell .ar-empty { color: var(--sx-muted); }
+:root:not([data-theme="dark"]) .app-shell .shared-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .trash-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .quar-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .scs-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .fl-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .doc-empty-icon,
+:root:not([data-theme="dark"]) .app-shell .ar-empty-icon { background: var(--sx-accent-soft); color: var(--sx-accent); }
+
+/* Documents: detail fields and review steps */
+:root:not([data-theme="dark"]) .app-shell .doc-section { border-top-color: var(--sx-line-2); }
+:root:not([data-theme="dark"]) .app-shell .doc-suggest { background: var(--sx-accent-soft); color: var(--sx-accent); }
+:root:not([data-theme="dark"]) .app-shell .doc-tag { background: #fff; border-color: var(--sx-line); color: var(--sx-muted); }
+:root:not([data-theme="dark"]) .app-shell .doc-tag.is-on { background: var(--sx-accent); border-color: var(--sx-accent); color: #fff; }
+:root:not([data-theme="dark"]) .app-shell .doc-steps li.step-approved { background: var(--sx-ok-soft); color: var(--sx-ok); }
+:root:not([data-theme="dark"]) .app-shell .doc-steps li.step-rejected { background: var(--sx-bad-soft); color: var(--sx-bad); }
+
+/* Reports: bars in the palette */
+:root:not([data-theme="dark"]) .app-shell .dash-bar-track span,
+:root:not([data-theme="dark"]) .app-shell .profile-bar span { background: linear-gradient(90deg, #c24a2e, #a8371f); box-shadow: none; }
+:root:not([data-theme="dark"]) .app-shell .dash-legend .dot-up { background: #a8371f; }
+:root:not([data-theme="dark"]) .app-shell .dash-legend .dot-down { background: #2f7a4f; }
+:root:not([data-theme="dark"]) .app-shell .dash-legend .dot-share { background: #c9a24a; }
+
+/* Buttons used across sections */
+:root:not([data-theme="dark"]) .app-shell .ld-actions .btn,
+:root:not([data-theme="dark"]) .app-shell .trash-actions .btn,
+:root:not([data-theme="dark"]) .app-shell .fl-actions .btn,
+:root:not([data-theme="dark"]) .app-shell .shared-item > .btn { border-radius: 10px; }
+
+@media (max-width: 820px) {
+  :root:not([data-theme="dark"]) .app-shell .shared-tools,
+  :root:not([data-theme="dark"]) .app-shell .trash-tools,
+  :root:not([data-theme="dark"]) .app-shell .fl-tools { padding: 10px; }
+}
