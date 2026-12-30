@@ -60,7 +60,7 @@ function startOfPersianMonth(anchor: Date): Date {
 
 function addPersianMonths(anchor: Date, amount: number): Date {
   const shifted = new Date(anchor);
-  shifted.setDate(shifted.getDate() + amount * 35);
+  shifted.setDate(shifted.getDate() + (amount > 0 ? 35 : -16));
   return shifted;
 }
 
@@ -140,12 +140,12 @@ export function JalaliDatePicker({
       {open && (
         <div className="jalali-calendar" role="dialog" aria-label="تقویم هجری شمسی" dir="rtl">
           <div className="jalali-calendar-header">
-            <button type="button" aria-label="ماه قبل" onClick={() => setView(current => addPersianMonths(current, -1))}>›</button>
+            <button type="button" aria-label="ماه قبل" onClick={() => setView(addPersianMonths(monthStart, -1))}>›</button>
             <div className="jalali-calendar-month">
               <strong>{new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(monthStart)}</strong>
               <span>{numberFormat.format(monthParts.year)}</span>
             </div>
-            <button type="button" aria-label="ماه بعد" onClick={() => setView(current => addPersianMonths(current, 1))}>‹</button>
+            <button type="button" aria-label="ماه بعد" onClick={() => setView(addPersianMonths(monthStart, 1))}>‹</button>
           </div>
           <div className="jalali-calendar-weekdays">
             {weekdays.map(day => <span key={day}>{day.slice(0, 1)}</span>)}
