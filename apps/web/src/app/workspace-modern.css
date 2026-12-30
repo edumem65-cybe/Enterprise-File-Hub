@@ -86,11 +86,11 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media (min-width:1081px) {
   .app-shell { display:grid!important; grid-template-columns:272px minmax(0,1fr)!important; min-height:100vh; align-items:start!important; }
   .app-shell .app-main { min-width:0; }
-  .app-shell .app-drawer { position:sticky!important; top:0!important; inset:auto!important; height:100vh!important; width:auto!important; min-width:0; transform:none!important; visibility:visible!important; overflow-y:auto!important; z-index:10; }
+  .app-shell .app-drawer { position:fixed!important; inset-block:0!important; inset-inline-start:0!important; inset-inline-end:auto!important; height:100vh!important; width:272px!important; min-width:272px!important; transform:none!important; visibility:visible!important; overflow-y:auto!important; overscroll-behavior:contain; z-index:40!important; }
   .app-shell .app-menu-btn { display:inline-grid!important; }
   .app-shell .app-scrim { display:none!important; }
   .app-shell.sidebar-collapsed { grid-template-columns:86px minmax(0,1fr)!important; }
-  .app-shell.sidebar-collapsed .app-drawer { padding:22px 10px!important; }
+  .app-shell.sidebar-collapsed .app-drawer { width:86px!important; min-width:86px!important; padding:22px 10px!important; }
   .app-shell.sidebar-collapsed .app-brand { justify-content:center; padding-inline:0!important; }
   .app-shell.sidebar-collapsed .app-brand > span:last-child,
   .app-shell.sidebar-collapsed .app-nav-title,
@@ -237,7 +237,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .app-scrim { display:block!important; position:fixed!important; inset:0!important; z-index:45!important; background:rgba(5,18,13,.48)!important; }
 }
 @media (min-width:1081px) {
-  .app-shell .app-sidebar.app-drawer { position:sticky!important; top:0!important; align-self:start!important; height:100vh!important; max-height:100vh!important; }
+  .app-shell .app-sidebar.app-drawer { position:fixed!important; inset-block:0!important; inset-inline-start:0!important; inset-inline-end:auto!important; width:272px!important; min-width:272px!important; height:100vh!important; max-height:100vh!important; overflow-y:auto!important; overscroll-behavior:contain; }
 }
 /* Keep both light and dark appearances within the same emerald palette. */
 :root[data-theme="dark"] {
