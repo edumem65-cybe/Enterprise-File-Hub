@@ -1257,3 +1257,56 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media(max-width:850px){.app-shell .fs-section .files-layout{grid-template-columns:1fr}.app-shell .fs-section .files-tree{max-height:260px;overflow:auto}}
 @media(max-width:560px){.app-shell .fs-section .ui-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.app-shell .fs-section .ui-card{padding:10px}.app-shell .fs-section .ui-toolbar{padding:9px}.app-shell .fs-section .ui-search{flex-basis:100%;width:100%}}
 @media(prefers-reduced-motion:reduce){.app-shell .fs-section .ui-card{transition:none}.app-shell .fs-section .ui-card:hover{transform:none}}
+
+
+/* Document management: structured work area, forms, review inbox and Jalali date controls */
+.app-shell .document-management-panel{display:grid;gap:0;min-width:0;overflow:visible}
+.app-shell .document-management-panel>.panel-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 20px;border-bottom:1px solid var(--border)}
+.app-shell .document-management-panel>.panel-head h3{margin:0 0 5px;color:var(--text);font-size:17px;font-weight:800}
+.app-shell .document-management-panel .muted{color:var(--muted);font-size:11px;line-height:1.8;overflow-wrap:anywhere}
+.app-shell .document-management-panel>.notice{margin:14px 16px 0}
+.app-shell .document-management-panel .field{display:grid;gap:7px;min-width:0;color:var(--muted);font-size:12px;font-weight:650}
+.app-shell .document-management-panel .input{width:100%;min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);outline:none;transition:border-color .16s,box-shadow .16s}
+.app-shell .document-management-panel .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.app-shell .document-management-panel .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app-shell .document-management-panel .form-grid>.panel{display:grid;align-content:start;gap:11px;min-width:0;border:1px solid var(--border);border-radius:14px;background:var(--surface-2);box-shadow:none}
+.app-shell .document-management-panel .toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.app-shell .document-management-panel .toolbar>.input{flex:1 1 180px}
+.app-shell .document-management-panel .upload-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:13px 15px;border-bottom:1px solid var(--border);background:var(--surface);transition:background .16s}
+.app-shell .document-management-panel .upload-row:last-child{border-bottom:0}
+.app-shell .document-management-panel .upload-row:hover{background:var(--surface-2)}
+.app-shell .document-management-panel .upload-row>div:first-child{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.app-shell .document-management-panel .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.app-shell .document-management-panel .divider{height:1px;margin:16px 0;background:var(--border)}
+.app-shell .document-management-panel .jalali-datetime{display:flex;align-items:center;gap:8px;min-width:0}
+.app-shell .document-management-panel .jalali-datetime>*{flex:1 1 0;min-width:0}
+.app-shell .document-management-panel .jalali-picker{position:relative;min-width:0}
+.app-shell .document-management-panel .jalali-picker-control{display:flex;align-items:center;gap:6px;min-width:0}
+.app-shell .document-management-panel .jalali-picker-trigger{width:100%;min-height:40px;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);text-align:start;cursor:pointer}
+.app-shell .document-management-panel .jalali-picker-clear{flex:0 0 30px;width:30px;height:30px;border:0;border-radius:8px;background:var(--surface-2);color:var(--muted);cursor:pointer}
+.app-shell .document-management-panel .jalali-calendar{position:absolute;top:calc(100% + 7px);inset-inline-start:0;z-index:1200;width:min(320px,calc(100vw - 36px));padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 16px 44px rgba(15,23,42,.18)}
+.app-shell .document-management-panel .jalali-calendar-header,.app-shell .document-management-panel .jalali-calendar-weekdays,.app-shell .document-management-panel .jalali-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.app-shell .document-management-panel .jalali-calendar-header{grid-template-columns:38px 1fr 38px;align-items:center;margin-bottom:10px;text-align:center}
+.app-shell .document-management-panel .jalali-calendar-header button,.app-shell .document-management-panel .jalali-calendar-day,.app-shell .document-management-panel .jalali-calendar-footer button{min-height:34px;border:1px solid transparent;border-radius:8px;background:var(--surface-2);color:var(--text);cursor:pointer}
+.app-shell .document-management-panel .jalali-calendar-weekdays{margin-bottom:5px;color:var(--muted);text-align:center;font-size:11px}
+.app-shell .document-management-panel .jalali-calendar-day{background:transparent}
+.app-shell .document-management-panel .jalali-calendar-day:hover,.app-shell .document-management-panel .jalali-calendar-day.is-today{border-color:var(--accent);color:var(--accent)}
+.app-shell .document-management-panel .jalali-calendar-day.is-selected{background:var(--accent);color:white}
+.app-shell .document-management-panel .jalali-calendar-day.is-outside{opacity:.4}
+.app-shell .document-management-panel .jalali-calendar-footer{display:flex;justify-content:flex-end;margin-top:9px}
+.app-shell .document-management-panel .jalali-calendar-footer button{padding:5px 12px}
+.app-shell .document-management-panel :is(button,.input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:760px){
+ .app-shell .document-management-panel .form-grid{grid-template-columns:1fr}
+ .app-shell .document-management-panel>.panel-head{align-items:flex-start;padding:15px}
+ .app-shell .document-management-panel .upload-row{align-items:flex-start;flex-wrap:wrap}
+ .app-shell .document-management-panel .upload-row>.btn{margin-inline-start:auto}
+}
+@media(max-width:520px){
+ .app-shell .document-management-panel .jalali-datetime{align-items:stretch;flex-direction:column}
+ .app-shell .document-management-panel .toolbar>.input{flex-basis:100%}
+ .app-shell .document-management-panel .actions>.btn{flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell .document-management-panel .input,.app-shell .document-management-panel .upload-row{transition:none}
+}
