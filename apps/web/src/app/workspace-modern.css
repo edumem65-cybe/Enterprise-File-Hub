@@ -913,3 +913,180 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .users-admin .modal-body .permission-options,
   .app-shell .users-admin .modal-body .org-group-members { grid-template-columns:1fr; }
 }
+
+
+/* ── Visual QA pass: publication categories, reports, quarantine, security scan, audit and profile ── */
+.app-shell :is(.ld-section,.dash-section,.quar-section,.scs-section,.audit,.profile-grid) {
+  min-width:0;
+  color:var(--ink,#18352c);
+}
+.app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card) {
+  border:1px solid var(--line,#dce7e1)!important;
+  border-radius:16px!important;
+  box-shadow:0 3px 14px rgba(20,65,48,.045);
+  transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease;
+}
+.app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card):hover {
+  border-color:color-mix(in srgb,var(--primary,#176b58) 24%,var(--line,#dce7e1))!important;
+  box-shadow:0 8px 22px rgba(20,65,48,.07);
+}
+.app-shell :is(.ld-actions,.quar-tools,.scs-note-row,.audit-tools,.audit-filters,.profile-sessions-head) {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn) {
+  min-height:36px;border-radius:10px!important;font-weight:650;
+  transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease!important;
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn):not(:disabled):hover {
+  transform:translateY(-2px);
+  box-shadow:0 6px 15px rgba(20,65,48,.12);
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn):not(:disabled):active {
+  transform:translateY(0) scale(.97);
+  box-shadow:none;
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn):focus-visible {
+  outline:3px solid color-mix(in srgb,var(--primary,#176b58) 36%,transparent);
+  outline-offset:2px;
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(input,select,textarea) {
+  min-width:0;max-width:100%;border-radius:10px;
+}
+.app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(input,select,textarea):focus-visible {
+  outline:0;border-color:var(--primary,#176b58)!important;
+  box-shadow:0 0 0 4px rgba(23,107,88,.11)!important;
+}
+
+/* Publication category tree */
+.app-shell .ld-section { display:grid;gap:14px; }
+.app-shell .ld-section .ld-card { overflow:hidden; }
+.app-shell .ld-section .ld-edit { display:flex;align-items:center;gap:10px;flex-wrap:wrap; }
+.app-shell .ld-section .ld-input { flex:1 1 240px;min-height:43px; }
+.app-shell .ld-section .ld-row { gap:14px;padding:13px 15px;transition:background .18s ease,transform .18s ease; }
+.app-shell .ld-section .ld-row:hover { transform:translateX(-2px); }
+.app-shell .ld-section .ld-body { min-width:0; }
+.app-shell .ld-section .ld-body strong { overflow-wrap:anywhere; }
+.app-shell .ld-section .ld-actions { justify-content:flex-start; }
+.app-shell .ld-section .ld-actions .btn { min-width:78px; }
+.app-shell .ld-section .ld-scope { gap:7px; }
+.app-shell .ld-section .ld-scope button { min-height:34px;padding:6px 11px;border-radius:999px; }
+
+/* Reports: hierarchy, KPI cards and chart readability */
+.app-shell .dash-section { display:grid;gap:16px; }
+.app-shell .dash-totals { gap:12px; }
+.app-shell .dash-total { position:relative;overflow:hidden;min-width:0;padding:17px;border-radius:15px; }
+.app-shell .dash-total::after {
+  content:"";position:absolute;inset-inline-end:-24px;bottom:-35px;width:92px;height:92px;
+  border-radius:50%;background:rgba(23,107,88,.065);pointer-events:none;
+}
+.app-shell .dash-total span { font-size:12px;font-weight:650; }
+.app-shell .dash-total strong { display:block;margin-top:7px;font-size:clamp(22px,2.2vw,30px);font-variant-numeric:tabular-nums; }
+.app-shell .dash-card { min-width:0;padding:17px; }
+.app-shell .dash-card-head { gap:12px;flex-wrap:wrap; }
+.app-shell .dash-chart { min-width:0;overflow-x:auto;overscroll-behavior-inline:contain; }
+.app-shell .dash-col { min-width:24px; }
+.app-shell .dash-col-bar { border-radius:8px 8px 3px 3px;overflow:hidden; }
+.app-shell .dash-col-bar .seg { transition:flex-grow .25s ease,opacity .2s ease; }
+.app-shell .dash-col:hover .dash-col-bar { filter:saturate(1.18); }
+.app-shell .dash-bars { gap:13px; }
+.app-shell .dash-bar-track { height:9px;border-radius:999px;overflow:hidden; }
+.app-shell .dash-bar-track span { border-radius:inherit;transition:width .55s cubic-bezier(.2,.75,.25,1); }
+.app-shell .dash-bar-head { gap:10px; }
+
+/* Quarantine: make dangerous states clear without visual alarm overload */
+.app-shell .quar-section { display:grid;gap:14px; }
+.app-shell .quar-summary { gap:11px; }
+.app-shell .quar-stat { min-width:0;padding:15px;border-radius:14px; }
+.app-shell .quar-stat strong { font-size:clamp(21px,2vw,27px);font-variant-numeric:tabular-nums; }
+.app-shell .quar-tools { padding:12px;border-bottom:1px solid var(--line,#dce7e1); }
+.app-shell .quar-search { flex:1 1 220px;min-height:42px; }
+.app-shell .quar-select { flex:0 1 190px;min-height:42px; }
+.app-shell .quar-item { gap:12px;padding:13px 15px; }
+.app-shell .quar-body { min-width:0; }
+.app-shell .quar-body strong { overflow-wrap:anywhere; }
+.app-shell .quar-state { flex:0 0 auto;white-space:nowrap; }
+.app-shell .quar-empty { padding:34px 18px; }
+
+/* Security scan: progress and verdict hierarchy */
+.app-shell .scs-section { display:grid;gap:14px; }
+.app-shell .scs-summary { gap:11px; }
+.app-shell .scs-stat { min-width:0;padding:15px;border-radius:14px; }
+.app-shell .scs-stat strong { font-size:clamp(21px,2vw,27px);font-variant-numeric:tabular-nums; }
+.app-shell .scs-note-row { justify-content:space-between;padding:10px 2px; }
+.app-shell .scs-note { margin:0;line-height:1.9; }
+.app-shell .scs-item { gap:13px;padding:14px 15px; }
+.app-shell .scs-body { min-width:0; }
+.app-shell .scs-body strong { overflow-wrap:anywhere; }
+.app-shell .scs-bar { height:8px;border-radius:999px;overflow:hidden; }
+.app-shell .scs-bar span { border-radius:inherit;transition:width .4s ease; }
+.app-shell .scs-verdict { min-width:110px; }
+.app-shell .scs-pill { min-height:27px;display:inline-flex;align-items:center;justify-content:center;padding:4px 10px;border-radius:999px;font-weight:750; }
+
+/* Audit log */
+.app-shell .audit { display:grid;gap:14px; }
+.app-shell .audit-tools { justify-content:space-between; }
+.app-shell .audit-filters { gap:8px; }
+.app-shell .audit-filters :is(input,select) { min-height:39px; }
+.app-shell .audit .chips { display:flex;gap:7px;flex-wrap:wrap; }
+.app-shell .audit .chips button { border-radius:999px!important;padding:7px 12px; }
+.app-shell .audit-day { padding:14px 16px; }
+.app-shell .audit-day-title { display:flex;align-items:center;gap:8px; }
+.app-shell .audit-item { gap:12px;padding:13px 0; }
+.app-shell .audit-body { min-width:0; }
+.app-shell .audit-body :is(p,strong,span) { overflow-wrap:anywhere; }
+.app-shell .audit-outcome { display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;font-weight:700; }
+.app-shell .audit-time { flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums; }
+
+/* Profile and quota */
+.app-shell .profile-grid { align-items:start;gap:14px; }
+.app-shell .profile-card { min-width:0;padding:clamp(15px,2vw,21px); }
+.app-shell .profile-identity { gap:14px; }
+.app-shell .profile-avatar { flex:0 0 auto;box-shadow:0 5px 15px rgba(23,107,88,.12); }
+.app-shell .profile-id-text { min-width:0; }
+.app-shell .profile-email { display:block;max-width:100%;overflow-wrap:anywhere; }
+.app-shell .profile-facts { gap:0; }
+.app-shell .profile-facts > div { min-width:0;padding:10px 0; }
+.app-shell .profile-facts dd { overflow-wrap:anywhere; }
+.app-shell .profile-quota-head { gap:12px;flex-wrap:wrap; }
+.app-shell .profile-pct { font-size:18px;font-weight:800;font-variant-numeric:tabular-nums; }
+.app-shell .profile-bar { height:11px;border-radius:999px;overflow:hidden; }
+.app-shell .profile-bar span { border-radius:inherit;transition:width .55s cubic-bezier(.2,.75,.25,1); }
+.app-shell .profile-quota-nums { gap:10px; }
+.app-shell .profile-files { gap:8px; }
+.app-shell .profile-sessions-head { justify-content:space-between; }
+.app-shell .profile-session { gap:11px;min-width:0; }
+.app-shell .profile-session-body { min-width:0; }
+.app-shell .profile-session-body strong { overflow-wrap:anywhere; }
+.app-shell .profile-session > .btn { flex:0 0 auto; }
+
+/* Consistent dark-mode surfaces and reduced-motion accessibility */
+:root[data-theme="dark"] .app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card) {
+  box-shadow:0 4px 16px rgba(0,0,0,.13);
+}
+:root[data-theme="dark"] .app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card):hover {
+  border-color:#39775b!important;box-shadow:0 8px 20px rgba(0,0,0,.2);
+}
+@media(max-width:760px) {
+  .app-shell .dash-totals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .app-shell .dash-grid { grid-template-columns:1fr; }
+  .app-shell .profile-grid { grid-template-columns:1fr; }
+  .app-shell .quar-item,.app-shell .scs-item { align-items:flex-start; }
+}
+@media(max-width:560px) {
+  .app-shell .dash-totals,.app-shell .quar-summary,.app-shell .scs-summary { grid-template-columns:1fr; }
+  .app-shell .ld-section .ld-edit { align-items:stretch; }
+  .app-shell .ld-section .ld-edit .btn { width:100%; }
+  .app-shell .quar-tools > *, .app-shell .scs-note-row > * { width:100%; }
+  .app-shell .quar-select { flex-basis:100%; }
+  .app-shell .audit-tools,.app-shell .audit-filters { align-items:stretch; }
+  .app-shell .audit-filters > * { flex:1 1 100%; }
+  .app-shell .audit-time { font-size:10px; }
+  .app-shell .profile-session { flex-wrap:wrap; }
+  .app-shell .profile-session > .btn { margin-inline-start:auto; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card,.ld-row,.ld-bar-track span,.dash-bar-track span,.scs-bar span,.profile-bar span) {
+    transition:none!important;animation:none!important;
+  }
+  .app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn):not(:disabled):hover { transform:none; }
+}
