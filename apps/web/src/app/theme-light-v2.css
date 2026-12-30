@@ -1,0 +1,180 @@
+/* Light design (reference screenshots): quiet cream canvas, thin top bar, one-line upload strip,
+   a single toolbar row, a folder tree card beside a flat table. Light theme only; dark keeps its own tokens. */
+
+:root:not([data-theme="dark"]) {
+  --lt-canvas: #f3ebe1;
+  --lt-card: #fffdf9;
+  --lt-soft: #faf6f0;
+  --lt-line: #eadfd2;
+  --lt-line-2: #f0e7dc;
+  --lt-ink: #2b1c14;
+  --lt-muted: #7a6a5e;
+  --lt-accent: #a8371f;
+  --lt-accent-2: #c24a2e;
+  --lt-accent-soft: #f6e0d4;
+  --lt-select: #e4ecfb;
+  --lt-select-ink: #1f2f5e;
+  --lt-ok-soft: #e4f1e9;
+  --lt-ok-ink: #2f7a4f;
+}
+
+/* ---------- Frame ---------- */
+:root:not([data-theme="dark"]) .app-shell { background: var(--lt-canvas); color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 64px;
+  padding: 14px 28px;
+  background: var(--lt-canvas);
+  border: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root:not([data-theme="dark"]) .app-topbar-start { display: flex; align-items: center; gap: 12px; }
+:root:not([data-theme="dark"]) .app-brand-title { font-family: var(--font-display, 'Lalezar'), sans-serif; font-size: 22px; font-weight: 400; color: var(--lt-ink); white-space: nowrap; }
+:root:not([data-theme="dark"]) .app-topbar-actions { display: flex; align-items: center; gap: 8px; }
+:root:not([data-theme="dark"]) .app-menu-btn,
+:root:not([data-theme="dark"]) .app-icon-btn,
+:root:not([data-theme="dark"]) .app-usermenu-btn {
+  background: var(--lt-card);
+  border: 1px solid var(--lt-line);
+  color: var(--lt-ink);
+  box-shadow: 0 1px 2px rgba(43, 28, 20, .04);
+}
+:root:not([data-theme="dark"]) .app-usermenu-btn { border-radius: 999px; padding: 4px 12px 4px 4px; }
+:root:not([data-theme="dark"]) .app-avatar.small { background: #f1c26a; color: #3a2410; }
+:root:not([data-theme="dark"]) .app-usermenu-name { color: var(--lt-muted); font-size: 13.5px; }
+
+/* Drawer: navigation for every size, opened from the menu button */
+:root:not([data-theme="dark"]) .app-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  width: min(320px, 86vw);
+  padding: 22px 16px;
+  overflow-y: auto;
+  background: var(--lt-card);
+  border-inline-end: 1px solid var(--lt-line);
+  box-shadow: 0 24px 60px rgba(43, 28, 20, .14);
+  transform: translateX(100%);
+  transition: transform .25s cubic-bezier(.2, .7, .2, 1);
+}
+:root:not([data-theme="dark"]) .app-shell.drawer-open .app-drawer { transform: none; }
+:root:not([data-theme="dark"]) .app-drawer-head { display: flex; align-items: center; gap: 12px; padding: 4px 6px 18px; border-bottom: 1px solid var(--lt-line-2); margin-bottom: 14px; }
+:root:not([data-theme="dark"]) .app-drawer-head strong { display: block; font-size: 15px; color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .app-drawer-head small { color: var(--lt-muted); font-size: 12.5px; }
+:root:not([data-theme="dark"]) .app-brand-mark { background: var(--lt-accent); color: #fff; border-radius: 12px; }
+:root:not([data-theme="dark"]) .app-nav-title { color: var(--lt-muted); font-size: 12.5px; }
+:root:not([data-theme="dark"]) .app-nav-link { color: var(--lt-ink); border-radius: 12px; }
+:root:not([data-theme="dark"]) .app-nav-link:hover { background: var(--lt-soft); color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .app-nav-link.is-active { background: var(--lt-accent); color: #fff; box-shadow: none; }
+:root:not([data-theme="dark"]) .app-nav-link.is-active::before { display: none; }
+:root:not([data-theme="dark"]) .app-nav-link.is-active .app-nav-icon { color: #fff; }
+:root:not([data-theme="dark"]) .app-nav-icon { color: var(--lt-muted); }
+
+/* Content: centred, without a sidebar column */
+:root:not([data-theme="dark"]) .app-content { max-width: 1240px; margin-inline: auto; padding: 8px 28px 56px; }
+
+/* ---------- Upload strip: one thin line ---------- */
+:root:not([data-theme="dark"]) .up-zone-wrap { margin-bottom: 18px; }
+:root:not([data-theme="dark"]) .up-zone {
+  padding: 14px 18px;
+  border-radius: 16px;
+  border: 1px dashed #d4c3b2;
+  background: var(--lt-soft);
+  gap: 14px;
+}
+:root:not([data-theme="dark"]) .up-zone.is-drag { background: #f3e6da; border-color: var(--lt-accent-2); }
+:root:not([data-theme="dark"]) .up-zone-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--lt-ok-soft); color: var(--lt-ok-ink); }
+:root:not([data-theme="dark"]) .up-zone-text strong { font-size: 15px; color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .up-zone-text small { color: var(--lt-muted); font-size: 13px; }
+:root:not([data-theme="dark"]) .up-pick { background: var(--lt-accent); border-color: transparent; color: #fff; box-shadow: none; padding: 9px 18px; border-radius: 12px; }
+
+/* ---------- Location label ---------- */
+:root:not([data-theme="dark"]) .fp-crumbs { margin: 6px 0 10px; font-size: 14px; color: var(--lt-muted); }
+:root:not([data-theme="dark"]) .fp-crumb { color: var(--lt-muted); }
+:root:not([data-theme="dark"]) .fp-crumb.is-current { color: var(--lt-ink); font-weight: 600; }
+
+/* ---------- Toolbar: one row, one card ---------- */
+:root:not([data-theme="dark"]) .ui-toolbar {
+  padding: 8px;
+  background: var(--lt-card);
+  border: 1px solid var(--lt-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(43, 28, 20, .04);
+}
+:root:not([data-theme="dark"]) .ui-search,
+:root:not([data-theme="dark"]) .ui-select select { background: var(--lt-card); border: 1px solid var(--lt-line-2); height: 40px; border-radius: 12px; }
+:root:not([data-theme="dark"]) .ui-segment { background: var(--lt-soft); border: 1px solid var(--lt-line-2); border-radius: 12px; }
+:root:not([data-theme="dark"]) .ui-segment button { width: 34px; height: 34px; }
+:root:not([data-theme="dark"]) .ui-segment button.is-on { background: var(--lt-card); color: var(--lt-ink); box-shadow: 0 1px 2px rgba(43, 28, 20, .1); }
+:root:not([data-theme="dark"]) .ui-toolbar-action,
+:root:not([data-theme="dark"]) .app-shell .ui-toolbar .btn.primary { background: var(--lt-accent); border-color: transparent; color: #fff; height: 40px; border-radius: 12px; box-shadow: none; padding: 0 16px; }
+
+/* ---------- Two columns: folder tree card and table ---------- */
+:root:not([data-theme="dark"]) .files-layout { grid-template-columns: 260px minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+:root:not([data-theme="dark"]) .files-tree {
+  background: var(--lt-card);
+  border: 1px solid var(--lt-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(43, 28, 20, .04);
+  padding: 16px 12px;
+  top: 16px;
+}
+:root:not([data-theme="dark"]) .files-main { gap: 14px; }
+:root:not([data-theme="dark"]) .ui-table-wrap {
+  background: var(--lt-card);
+  border: 1px solid var(--lt-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(43, 28, 20, .04);
+  overflow: hidden;
+}
+:root:not([data-theme="dark"]) .ui-table thead th {
+  background: var(--lt-soft);
+  color: var(--lt-muted);
+  border-bottom: 1px solid var(--lt-line);
+  font-size: 13px;
+  padding: 12px 18px;
+}
+:root:not([data-theme="dark"]) .ui-table tbody td { padding: 14px 18px; border-bottom: 1px solid var(--lt-line-2); color: var(--lt-ink); font-size: 14px; }
+:root:not([data-theme="dark"]) .ui-table tbody tr:hover td { background: #fbf6ef; }
+:root:not([data-theme="dark"]) .ui-table tbody tr.is-selected td { background: #f7ebdd; }
+:root:not([data-theme="dark"]) .ui-table .c-actions { text-align: start; }
+:root:not([data-theme="dark"]) .ui-row-icon,
+:root:not([data-theme="dark"]) .ui-row-icon.is-folder { background: var(--lt-accent-soft); color: var(--lt-accent); border-radius: 10px; width: 34px; height: 34px; }
+:root:not([data-theme="dark"]) .ui-row-name { font-weight: 500; color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .ui-menu-trigger { color: var(--lt-muted); }
+:root:not([data-theme="dark"]) .ui-pill { background: var(--lt-soft); color: var(--lt-muted); }
+:root:not([data-theme="dark"]) .ui-pill.tone-ok { background: var(--lt-ok-soft); color: var(--lt-ok-ink); }
+
+/* Tree: quiet rows, the active node in the reference's tint */
+:root:not([data-theme="dark"]) .files-tree .tree-row.is-selected,
+:root:not([data-theme="dark"]) .files-tree [aria-selected="true"],
+:root:not([data-theme="dark"]) .files-tree .is-selected {
+  background: var(--lt-select);
+  color: var(--lt-select-ink);
+  border-radius: 10px;
+}
+:root:not([data-theme="dark"]) .files-tree button { color: var(--lt-ink); }
+:root:not([data-theme="dark"]) .files-tree .tree-foot,
+:root:not([data-theme="dark"]) .files-tree .btn { background: var(--lt-card); border: 1px solid var(--lt-line); color: var(--lt-accent); border-radius: 12px; }
+
+/* ---------- Empty state ---------- */
+:root:not([data-theme="dark"]) .ui-empty { background: var(--lt-card); border: 1px dashed #d4c3b2; border-radius: 16px; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  :root:not([data-theme="dark"]) .files-layout { grid-template-columns: 1fr; }
+  :root:not([data-theme="dark"]) .files-tree { position: static; }
+}
+@media (max-width: 820px) {
+  :root:not([data-theme="dark"]) .app-topbar { padding: 12px 14px; }
+  :root:not([data-theme="dark"]) .app-content { padding: 6px 14px 44px; }
+  :root:not([data-theme="dark"]) .app-brand-title { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-theme="dark"]) .app-drawer { transition: none; }
+}
