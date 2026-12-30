@@ -1529,7 +1529,6 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .users-admin > .panel-head .toolbar .btn:focus-visible,
 .app-shell .users-admin .users-table .user-action:focus-visible,
 .app-shell .users-admin .modal-actions .btn:focus-visible { outline:3px solid color-mix(in srgb,var(--focus) 55%,transparent); outline-offset:2px; }
-.app-shell .users-admin .users-stat-ring { position:absolute; inset-inline-end:18px; bottom:18px; width:34px; height:34px; border-radius:50%; opacity:.9; box-shadow:inset 0 0 0 5px var(--surface); }
 .app-shell .users-admin .users-insights { margin:0 16px 16px; padding:17px; border:1px solid var(--line); border-radius:18px; background:linear-gradient(145deg,var(--surface),var(--surface-subtle)); }
 .app-shell .users-admin .users-insights-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:15px; }
 .app-shell .users-admin .users-insights-head h4 { margin:0; color:var(--ink); font-size:14px; }
