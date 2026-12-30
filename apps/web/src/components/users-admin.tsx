@@ -54,6 +54,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [orgUnitFilter, setOrgUnitFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
   const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups' | 'sessions' | 'custom-roles'>(null);
@@ -85,8 +86,11 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     if (roleFilter !== 'all' && u.role !== roleFilter) return false;
     if (statusFilter === 'active' && u.status !== 'active') return false;
     if (statusFilter === 'disabled' && u.status === 'active') return false;
+    if (statusFilter === 'locked' && !u.locked) return false;
+    if (statusFilter === 'password' && !u.mustChangePassword) return false;
+    if (orgUnitFilter !== 'all' && (u.orgUnit ?? '') !== orgUnitFilter) return false;
     return true;
-  }), [users, query, roleFilter, statusFilter]);
+  }), [users, query, roleFilter, statusFilter, orgUnitFilter]);
 
   const act = async (work: () => Promise<unknown>, success: string) => {
     setBusy(true); setNotice(null);
@@ -128,7 +132,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
           <div className="muted">{t(isSuper ? 'کاربران قابل مشاهده در سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
         </div>
         <div className="toolbar">
-          <input className="input search" placeholder={t("جست‌وجوی نام یا ایمیل…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input search" type="search" aria-label={t("جست‌وجوی نام یا ایمیل")} placeholder={t("جست‌وجوی نام یا ایمیل…")} value={query} onChange={(e) => setQuery(e.target.value)} />
           <select className="input" style={{ width: 'auto' }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label={t("فیلتر نقش")}>
             <option value="all">{t("همه‌ی نقش‌ها")}</option>
             {Object.entries(roleNames).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -137,6 +141,12 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
             <option value="all">{t("همه‌ی وضعیت‌ها")}</option>
             <option value="active">{t("فعال")}</option>
             <option value="disabled">{t("غیرفعال")}</option>
+            <option value="locked">{t("حساب‌های قفل‌شده")}</option>
+            <option value="password">{t("نیازمند تغییر گذرواژه")}</option>
+          </select>
+          <select className="input" style={{ width: 'auto' }} value={orgUnitFilter} onChange={(e) => setOrgUnitFilter(e.target.value)} aria-label={t("فیلتر واحد سازمانی")}>
+            <option value="all">{t("همه‌ی واحدها")}</option>
+            {orgUnits.map((unit) => <option key={unit.id} value={unit.name}>{unit.name}</option>)}
           </select>
           {isSuper && <button className="btn" onClick={() => setDialog('profiles')}><Icon name="reports" size={16} />{t("قالب‌های سهمیه")}</button>}
           {isSuper && <button className="btn" onClick={() => setDialog('org')}><Icon name="categories" size={16} />{t("واحد سازمانی جدید")}</button>}
