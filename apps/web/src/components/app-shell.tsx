@@ -41,6 +41,7 @@ type ShellProps = {
 
 export function AppShell({ active, title, role, userName, userEmail, onSignOut, onChangePassword, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -106,7 +107,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
   const initials = userName.trim().slice(0, 1) || '•';
 
   return (
-    <div className={drawer ? 'app-shell drawer-open' : 'app-shell'}>
+    <div className={`app-shell${drawer ? ' drawer-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <a className="app-skip-link" href="#main-content">پرش به محتوای اصلی</a>
 
       <aside ref={sidebarRef} id="app-drawer" className="app-sidebar app-drawer" aria-label="ناوبری اصلی" aria-hidden={false}>
@@ -146,7 +147,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
 
       <div className="app-main">
         <header className="app-topbar">
-          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="باز کردن منو" aria-controls="primary-navigation" aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label={typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches ? (drawer ? 'بستن منو' : 'باز کردن منو') : (sidebarCollapsed ? 'باز کردن نوار کناری' : 'جمع کردن نوار کناری')} aria-controls="primary-navigation" aria-expanded={typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches ? drawer : !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 820px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
