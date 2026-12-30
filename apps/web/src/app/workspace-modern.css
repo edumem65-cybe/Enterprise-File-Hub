@@ -471,3 +471,196 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .users-hierarchy-section > div:last-child > div > div:last-child > div { padding:7px 0!important; overflow-wrap:anywhere; }
 .app-shell .users-hierarchy-section > div:last-child > div > div:last-child > div:last-child { border-bottom:0!important; }
 :root[data-theme="dark"] .app-shell .users-hierarchy-section > div:last-child > div { background:var(--surface-subtle)!important; border-color:var(--line)!important; }
+
+
+/* Interaction system: semantic action colors, tactile hover states, and visible keyboard focus. */
+.app-shell button,.app-shell .btn,.app-shell [role="tab"] {
+  -webkit-tap-highlight-color:transparent;
+}
+.app-shell .btn,.app-shell button.btn,.app-shell .chip,.app-shell .app-nav-link,.app-shell .app-icon-btn {
+  transition:color .18s ease,background-color .18s ease,border-color .18s ease,
+    box-shadow .2s ease,transform .2s cubic-bezier(.2,.75,.25,1),filter .18s ease!important;
+}
+.app-shell .btn:not(:disabled):active,.app-shell button:not(:disabled).btn:active {
+  transform:translateY(0) scale(.97)!important;
+  box-shadow:inset 0 1px 2px rgba(15,45,35,.12)!important;
+}
+.app-shell :is(button,.btn,[role="tab"],a):focus-visible {
+  outline:3px solid color-mix(in srgb,var(--focus) 70%,white)!important;
+  outline-offset:2px!important;
+}
+.app-shell :is(button,.btn):disabled {
+  cursor:not-allowed!important;
+  opacity:.48!important;
+  filter:saturate(.55);
+  transform:none!important;
+  box-shadow:none!important;
+}
+.app-shell .users-table .actions .user-action {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:36px!important;
+  border:1px solid transparent!important;
+  font-weight:650!important;
+  letter-spacing:-.01em;
+  box-shadow:0 1px 2px rgba(16,45,35,.05);
+}
+.app-shell .users-table .actions .user-action::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  opacity:0;
+  background:linear-gradient(115deg,transparent 15%,rgba(255,255,255,.42) 48%,transparent 80%);
+  transform:translateX(-120%);
+  transition:transform .42s ease,opacity .2s ease;
+  pointer-events:none;
+}
+.app-shell .users-table .actions .user-action:hover:not(:disabled)::after {
+  opacity:1;
+  transform:translateX(120%);
+}
+.app-shell .users-table .actions .user-action:hover:not(:disabled) {
+  transform:translateY(-2px)!important;
+  box-shadow:0 7px 15px rgba(18,58,43,.12)!important;
+}
+.app-shell .users-table .user-action-limits {
+  color:#245f9b!important;background:#edf5ff!important;border-color:#cfe2fa!important;
+}
+.app-shell .users-table .user-action-limits:hover:not(:disabled) { background:#dcecff!important;border-color:#9dc4ef!important; }
+.app-shell .users-table .user-action-status {
+  color:#176b58!important;background:#e7f6ed!important;border-color:#c7e9d4!important;
+}
+.app-shell .users-table .user-action-status:hover:not(:disabled) { background:#d4f0df!important;border-color:#9ed8b7!important; }
+.app-shell .users-table .user-action-password {
+  color:#6946a1!important;background:#f2edfb!important;border-color:#ded2f4!important;
+}
+.app-shell .users-table .user-action-password:hover:not(:disabled) { background:#e8def8!important;border-color:#c8b4ea!important; }
+.app-shell .users-table .user-action-transfer {
+  color:#246b82!important;background:#e8f5f8!important;border-color:#c5e5eb!important;
+}
+.app-shell .users-table .user-action-transfer:hover:not(:disabled) { background:#d8eef3!important;border-color:#9fd4df!important; }
+.app-shell .users-table .user-action-revoke {
+  color:#a53e3e!important;background:#fff0ef!important;border-color:#f3d0cd!important;
+}
+.app-shell .users-table .user-action-revoke:hover:not(:disabled) { background:#ffe1de!important;border-color:#eab0aa!important; }
+.app-shell .users-table .user-action-sessions {
+  color:#526276!important;background:#eef2f7!important;border-color:#d8e0eb!important;
+}
+.app-shell .users-table .user-action-sessions:hover:not(:disabled) { background:#e2eaf3!important;border-color:#bdcbdc!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-limits { color:#a9d2ff!important;background:#1b3048!important;border-color:#294969!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-status { color:#9ce2b8!important;background:#183c2d!important;border-color:#285b43!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-password { color:#d0b9ff!important;background:#302447!important;border-color:#4d386b!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-transfer { color:#a7e0ed!important;background:#193842!important;border-color:#285663!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-revoke { color:#ffb8b2!important;background:#48262a!important;border-color:#69383d!important; }
+:root[data-theme="dark"] .app-shell .users-table .user-action-sessions { color:#c4d2e4!important;background:#283442!important;border-color:#3b4b60!important; }
+
+/* Quota templates, organization units, groups, and custom roles dialogs — presentation only. */
+.app-shell .users-admin .modal-backdrop { padding:clamp(12px,3vw,30px)!important; backdrop-filter:blur(7px) saturate(125%); }
+.app-shell .users-admin .modal-body { display:grid; gap:16px; min-width:0; }
+.app-shell .users-admin .modal-body form { display:grid; gap:16px; }
+.app-shell .users-admin .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px!important; }
+.app-shell .users-admin .field { display:grid; gap:7px; min-width:0; color:var(--ink-soft); font-size:12px; font-weight:650; }
+.app-shell .users-admin .field .input { width:100%; min-width:0; min-height:44px; border-radius:12px!important; padding:9px 12px!important; }
+.app-shell .users-admin .modal-body :is(input,select,textarea):focus {
+  outline:0!important;border-color:var(--primary)!important;box-shadow:0 0 0 4px rgba(23,107,88,.12)!important;
+}
+.app-shell .users-admin .modal-body .actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:9px!important; margin-top:8px; }
+.app-shell .users-admin .modal-body .btn { min-height:40px; border-radius:11px!important; padding:9px 14px!important; font-weight:650!important; }
+.app-shell .users-admin .modal-body .btn.primary { box-shadow:0 5px 13px rgba(23,107,88,.16); }
+.app-shell .users-admin .modal-body .btn.danger { color:#a53e3e!important;background:#fff0ef!important;border-color:#f3d0cd!important; }
+.app-shell .users-admin .modal-body hr,.app-shell .users-admin .modal-body .divider { border-color:var(--line)!important; }
+.app-shell .users-admin .modal-body table { width:100%; border-collapse:separate; border-spacing:0; }
+.app-shell .users-admin .modal-body th { background:var(--surface-muted); color:var(--muted); font-size:11px; text-align:start; padding:10px 12px; }
+.app-shell .users-admin .modal-body td { padding:10px 12px; border-top:1px solid var(--line); font-size:12px; }
+.app-shell .users-admin .modal-body :is(.permission-list,.permissions-grid,.role-permissions) {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;
+}
+.app-shell .users-admin .modal-body label:has(input[type="checkbox"]) {
+  display:flex;align-items:center;gap:9px;min-width:0;padding:9px 11px;
+  border:1px solid var(--line);border-radius:11px;background:var(--surface-subtle);
+}
+.app-shell .users-admin .modal-body input[type="checkbox"] { accent-color:var(--primary);width:16px;height:16px;flex:0 0 auto; }
+:root[data-theme="dark"] .app-shell .users-admin .modal-body .btn.danger { color:#ffb8b2!important;background:#48262a!important;border-color:#69383d!important; }
+@media(max-width:640px) {
+  .app-shell .users-admin .form-grid,
+  .app-shell .users-admin .modal-body :is(.permission-list,.permissions-grid,.role-permissions) { grid-template-columns:1fr; }
+  .app-shell .users-admin .modal-body .actions { justify-content:stretch; }
+  .app-shell .users-admin .modal-body .actions .btn { flex:1 1 100%; }
+}
+
+/* Shared interaction polish for publications, favorites/recent, trash, shared items, access requests and documents. */
+.app-shell :is(.ld-card,.fl-card,.trash-card,.shared-card,.ar-card,.doc-card) {
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  box-shadow:var(--shadow-xs)!important;
+  background:var(--surface)!important;
+  overflow:hidden;
+}
+.app-shell :is(.ld-summary,.trash-summary,.shared-summary,.ar-summary) > * {
+  border:1px solid var(--line)!important;
+  border-radius:16px!important;
+  background:linear-gradient(145deg,var(--surface),var(--surface-subtle))!important;
+  box-shadow:var(--shadow-xs);
+}
+.app-shell :is(.ld-stat strong,.trash-stat strong,.shared-stat strong,.ar-stat strong) {
+  color:var(--primary)!important;font-family:inherit!important;font-weight:750!important;font-size:26px!important;
+}
+.app-shell :is(.ld-row,.fl-item,.trash-table tbody tr,.shared-item,.ar-item) {
+  transition:background-color .18s ease,box-shadow .18s ease!important;
+}
+.app-shell :is(.ld-row,.fl-item,.shared-item,.ar-item):hover { background:var(--surface-muted)!important; }
+.app-shell :is(.ld-actions,.fl-actions,.trash-actions,.ar-actions,.doc-actions,.doc-row-actions) {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.app-shell :is(.ld-actions,.fl-actions,.trash-actions,.ar-actions,.doc-actions,.doc-row-actions) .btn {
+  min-height:36px;border-radius:10px!important;padding:7px 11px!important;font-size:12px!important;font-weight:650!important;
+}
+.app-shell .btn.small.primary,
+.app-shell .ar-actions .btn.primary,
+.app-shell .doc-actions .btn.primary { background:linear-gradient(135deg,#19765f,#125b49)!important;border-color:#176b58!important;color:#fff!important; }
+.app-shell .btn.small.danger,
+.app-shell .trash-actions .btn.danger,
+.app-shell .ar-actions .btn.danger,
+.app-shell .doc-actions .btn.danger { background:#fff0ef!important;border-color:#f1cfcb!important;color:#a53e3e!important; }
+.app-shell :is(.ld-actions,.fl-actions,.trash-actions,.ar-actions,.doc-actions,.doc-row-actions) .btn:not(:disabled):hover {
+  transform:translateY(-2px)!important;box-shadow:0 7px 16px rgba(20,60,44,.13)!important;
+}
+.app-shell :is(.ld-scope,.fl-tabs,.ar-tabs,.shared-tabs) { gap:7px!important;padding:4px!important;border-radius:13px!important;background:var(--surface-muted)!important; }
+.app-shell :is(.ld-scope,.fl-tabs,.ar-tabs,.shared-tabs) button {
+  min-height:38px;border-radius:10px!important;padding:8px 13px!important;font-weight:650!important;
+}
+.app-shell :is(.ld-scope,.fl-tabs,.ar-tabs,.shared-tabs) button.is-on,
+.app-shell :is(.fl-tabs,.ar-tabs,.shared-tabs) button.active,
+.app-shell :is(.fl-tabs,.ar-tabs,.shared-tabs) button[aria-selected="true"] {
+  color:var(--primary)!important;background:var(--surface)!important;box-shadow:0 2px 8px rgba(20,48,39,.09)!important;
+}
+.app-shell :is(.fl-search,.trash-search,.shared-search,.ld-input,.doc-input) {
+  min-height:42px;border-radius:11px!important;background:var(--surface-subtle)!important;color:var(--ink)!important;border-color:var(--line-strong)!important;
+}
+.app-shell :is(.fl-search,.trash-search,.shared-search,.ld-input,.doc-input):focus {
+  border-color:var(--primary)!important;box-shadow:0 0 0 4px rgba(23,107,88,.11)!important;outline:0!important;
+}
+.app-shell :is(.ld-pill,.fl-scan,.shared-scan,.ar-status,.doc-pill,.trash-left) { font-weight:700!important;letter-spacing:-.01em; }
+.app-shell :is(.doc-row,.doc-result,.doc-review) { border-color:var(--line)!important;border-radius:13px!important; }
+.app-shell .doc-result:hover { border-color:var(--focus)!important;box-shadow:0 5px 14px rgba(20,60,44,.08);transform:translateY(-1px); }
+.app-shell .doc-tag { transition:background .18s,border-color .18s,transform .18s,box-shadow .18s!important; }
+.app-shell .doc-tag:hover { transform:translateY(-1px);border-color:var(--focus)!important; }
+:root[data-theme="dark"] .app-shell .btn.small.danger,
+:root[data-theme="dark"] .app-shell .trash-actions .btn.danger,
+:root[data-theme="dark"] .app-shell .ar-actions .btn.danger,
+:root[data-theme="dark"] .app-shell .doc-actions .btn.danger { background:#48262a!important;border-color:#69383d!important;color:#ffb8b2!important; }
+:root[data-theme="dark"] .app-shell :is(.ld-row,.fl-item,.shared-item,.ar-item):hover { background:var(--surface-muted)!important; }
+@media(max-width:760px) {
+  .app-shell :is(.ld-summary,.trash-summary,.shared-summary,.ar-summary) { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  .app-shell :is(.ld-actions,.fl-actions,.trash-actions,.ar-actions,.doc-actions,.doc-row-actions) { justify-content:flex-start; }
+}
+@media(max-width:480px) {
+  .app-shell :is(.ld-summary,.trash-summary,.shared-summary,.ar-summary) { grid-template-columns:1fr!important; }
+  .app-shell :is(.ld-actions,.fl-actions,.trash-actions,.ar-actions,.doc-actions,.doc-row-actions) .btn { flex:1 1 auto; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-shell :is(.btn,.chip,.user-action,.ld-row,.fl-item,.shared-item,.ar-item,.doc-result,.doc-tag) { transition:none!important; }
+  .app-shell .users-table .actions .user-action::after { display:none!important; }
+}
