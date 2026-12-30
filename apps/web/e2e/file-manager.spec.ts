@@ -196,7 +196,7 @@ test('real @real: PostgreSQL, filesystem storage and background scanner work thr
   }), { timeout: 45_000, intervals: [500, 1000, 2000] }).toBe('clean:true');
 
   await page.reload();
-  await page.getByRole('button', { name: 'بارگذاری‌ها' }).click();
+  await page.getByRole('button', { name: 'بارگذاری‌ها', exact: true }).click();
   await expect(page.getByText('real-e2e.txt', { exact: true })).toBeVisible();
   await expect(page.getByText('eicar-test.txt', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'نسخه‌ها' }).click();
