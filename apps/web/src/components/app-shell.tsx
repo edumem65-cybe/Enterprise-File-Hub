@@ -125,6 +125,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
                   href={`/?section=${item.id}`}
                   className={item.id === active ? 'app-nav-link is-active' : 'app-nav-link'}
                   aria-current={item.id === active ? 'page' : undefined}
+                  title={sidebarCollapsed ? item.label : undefined}
                   onClick={() => setDrawer(false)}
                 >
                   <span className="app-nav-icon" aria-hidden="true"><Icon name={ICONS[item.id]} size={19} /></span>
@@ -147,7 +148,7 @@ export function AppShell({ active, title, role, userName, userEmail, onSignOut, 
 
       <div className="app-main">
         <header className="app-topbar">
-          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label={typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches ? (drawer ? 'بستن منو' : 'باز کردن منو') : (sidebarCollapsed ? 'باز کردن نوار کناری' : 'جمع کردن نوار کناری')} aria-controls="primary-navigation" aria-expanded={typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches ? drawer : !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 820px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
+          <button ref={menuButtonRef} type="button" className="app-menu-btn" aria-label="جمع یا باز کردن نوار کناری" aria-controls="primary-navigation" aria-expanded={drawer || !sidebarCollapsed} onClick={() => { if (window.matchMedia('(max-width: 820px)').matches) setDrawer((v) => !v); else setSidebarCollapsed((v) => !v); }}>
             <Icon name="menu" size={20} />
           </button>
           <div className="app-topbar-title">
