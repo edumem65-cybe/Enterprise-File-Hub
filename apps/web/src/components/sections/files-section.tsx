@@ -66,7 +66,9 @@ export function FilesSection() {
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [mode, setMode] = useState<'grid' | 'list'>('grid');
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<'date' | 'name' | 'size'>('date');
+  const [sort, setSort] = useState<'date' | 'oldest' | 'name' | 'size'>('date');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [scanFilter, setScanFilter] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -108,13 +110,20 @@ export function FilesSection() {
   const q = query.trim().toLowerCase();
   const folders = useMemo(() => (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
   const files = useMemo(() => {
-    const list = (browse?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q));
+    const list = (browse?.files ?? []).filter((f) => {
+      if (q && !f.name.toLowerCase().includes(q)) return false;
+      if (scanFilter !== 'all' && f.scanState !== scanFilter) return false;
+      const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
+      const kind = /^(png|jpe?g|gif|webp|svg|bmp)$/.test(ext) ? 'image' : /^(pdf|docx?|odt|txt|rtf)$/.test(ext) ? 'document' : /^(xlsx?|csv|ods)$/.test(ext) ? 'sheet' : /^(pptx?|odp)$/.test(ext) ? 'presentation' : 'other';
+      return typeFilter === 'all' || kind === typeFilter;
+    });
     return [...list].sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name, 'fa');
       if (sort === 'size') return Number(b.sizeBytes) - Number(a.sizeBytes);
+      if (sort === 'oldest') return a.updatedAt - b.updatedAt;
       return b.updatedAt - a.updatedAt;
     });
-  }, [browse, q, sort]);
+  }, [browse, q, sort, typeFilter, scanFilter]);
 
   const download = async (file: FileItem) => {
     if (!file.currentVersionId || file.scanState !== 'clean') return;
@@ -241,14 +250,27 @@ export function FilesSection() {
       <div className="ui-toolbar" role="toolbar" aria-label="ابزار فهرست">
         <label className="ui-search">
           <Icon name="search" size={17} />
-          <input type="search" placeholder="جست‌وجو در این پوشه" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در پوشه" />
+          <input type="search" placeholder="جست‌وجو در نام فایل و پوشه…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
         </label>
         <label className="ui-select">
           <span className="sr-only">مرتب‌سازی</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="date">جدیدترین</option>
+            <option value="oldest">قدیمی‌ترین</option>
             <option value="name">نام</option>
-            <option value="size">حجم</option>
+            <option value="size">بیشترین حجم</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">نوع فایل</span>
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="فیلتر نوع فایل">
+            <option value="all">همه نوع فایل</option><option value="document">اسناد</option><option value="image">تصاویر</option><option value="sheet">صفحه‌گسترده</option><option value="presentation">ارائه‌ها</option><option value="other">سایر فایل‌ها</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">وضعیت بررسی امنیتی</span>
+          <select value={scanFilter} onChange={(e) => setScanFilter(e.target.value)} aria-label="فیلتر وضعیت بررسی">
+            <option value="all">همه وضعیت‌ها</option><option value="clean">سالم</option><option value="queued">در صف بررسی</option><option value="scanning">در حال بررسی</option><option value="rejected">ردشده</option><option value="quarantined">قرنطینه</option><option value="failed">ناموفق</option>
           </select>
         </label>
         <div className="ui-segment" role="group" aria-label="نوع نمایش">
