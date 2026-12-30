@@ -645,3 +645,265 @@ body { background: var(--up-bg); color: var(--up-ink); }
   }
   .app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card):hover { transform: none !important; }
 }
+
+
+/* ==========================================================================
+   Uploader visual experience pass — sidebar, charts, calendar, action menus,
+   responsive typography and component-level motion. Presentation-only layer.
+   ========================================================================== */
+:root {
+  --up-primary: #087f5b;
+  --up-primary-hover: #066849;
+  --up-primary-soft: #e4f4ec;
+  --up-radius-xs: 8px;
+  --up-radius-sm: 11px;
+  --up-radius: 15px;
+  --up-radius-lg: 21px;
+  --up-radius-xl: 27px;
+  --up-motion-fast: 140ms;
+  --up-motion: 230ms;
+  --up-motion-slow: 420ms;
+  --up-ease: cubic-bezier(.2,.75,.25,1);
+  --up-ease-spring: cubic-bezier(.16,1,.3,1);
+  --up-font-ui: var(--font-body, 'Vazirmatn', Tahoma, sans-serif);
+}
+:root[data-theme="dark"] {
+  --up-primary: #28a879;
+  --up-primary-hover: #3cbd8e;
+  --up-primary-soft: #1b3b2e;
+}
+html, body, button, input, select, textarea { font-family: var(--up-font-ui); }
+.app-shell { grid-template-columns: 248px minmax(0,1fr); transition: grid-template-columns var(--up-motion-slow) var(--up-ease-spring); }
+.app-shell .app-sidebar {
+  width: auto; min-width: 0; gap: 18px; padding: 22px 13px 16px !important;
+  transition: padding var(--up-motion) var(--up-ease), background var(--up-motion), box-shadow var(--up-motion);
+}
+.app-shell .app-brand { min-height: 54px; padding: 4px 9px 8px !important; gap: 11px !important; }
+.app-shell .app-brand-mark { flex: 0 0 42px; width: 42px !important; height: 42px !important; border-radius: 15px !important; }
+.app-shell .app-nav { gap: 13px !important; }
+.app-shell .app-nav-group { display: grid; gap: 4px; }
+.app-shell .app-nav-title { padding: 0 12px; margin: 0 0 5px !important; letter-spacing: .02em; }
+.app-shell .app-nav-link {
+  min-height: 43px; gap: 12px !important; padding: 8px 11px !important;
+  border-radius: 13px !important; position: relative; overflow: hidden;
+  transition: background var(--up-motion), color var(--up-motion), transform var(--up-motion) var(--up-ease), box-shadow var(--up-motion);
+}
+.app-shell .app-nav-link::before {
+  content: ""; position: absolute; inset-block: 9px; inset-inline-start: 0;
+  width: 3px; border-radius: 99px; background: transparent; transform: scaleY(.35);
+  transition: transform var(--up-motion) var(--up-ease), background var(--up-motion);
+}
+.app-shell .app-nav-link.is-active::before { background: #75d5a8; transform: scaleY(1); }
+.app-shell .app-nav-link:hover { transform: translateX(-3px); box-shadow: inset 0 0 0 1px rgba(164,226,191,.09); }
+.app-shell .app-nav-link.is-active {
+  background: linear-gradient(105deg,rgba(39,168,121,.25),rgba(39,168,121,.08)) !important;
+  box-shadow: inset 0 0 0 1px rgba(117,213,168,.15), 0 7px 18px rgba(0,0,0,.08);
+}
+.app-shell .app-nav-icon { flex: 0 0 22px; width: 22px; display: grid; place-items: center; }
+.app-shell .app-sidebar-foot { min-height: 58px; border-radius: 15px; padding: 12px 9px 3px !important; }
+.app-shell .app-sidebar-foot .app-avatar { box-shadow: 0 0 0 3px rgba(126,213,170,.12); }
+.app-shell .app-menu-btn {
+  display: grid !important; place-items: center; flex: 0 0 42px;
+  transition: transform var(--up-motion) var(--up-ease), background var(--up-motion), box-shadow var(--up-motion);
+}
+.app-shell .app-menu-btn:hover { transform: translateY(-1px); box-shadow: var(--up-shadow-sm); }
+.app-shell .app-topbar { gap: 12px; }
+.app-shell .app-usermenu-btn {
+  border-radius: 15px !important; padding: 5px 11px 5px 5px !important;
+  gap: 9px !important; transition: background var(--up-motion), border-color var(--up-motion), box-shadow var(--up-motion);
+}
+.app-shell .app-usermenu-btn:hover { border-color: var(--up-primary) !important; box-shadow: 0 5px 16px color-mix(in srgb,var(--up-primary) 12%,transparent); }
+.app-shell .app-menu {
+  min-width: 254px; padding: 8px !important; border-radius: 19px !important;
+  transform-origin: top right; animation: up-popover-enter var(--up-motion) var(--up-ease-spring) both;
+}
+.app-shell .app-menu-head { padding: 12px 13px 13px !important; gap: 3px; }
+.app-shell .app-menu-head strong { font-size: 14px; font-weight: 750; }
+.app-shell .app-menu-head .muted { font-size: 11px; }
+.app-shell .app-menu-item {
+  display: flex !important; align-items: center; gap: 10px; min-height: 42px;
+  border-radius: 12px !important; padding: 9px 11px !important;
+  transition: background var(--up-motion), color var(--up-motion), transform var(--up-motion);
+}
+.app-shell .app-menu-item:hover { transform: translateX(-2px); }
+.app-shell .app-menu-item.danger { color: var(--up-danger) !important; }
+.app-shell .app-menu-item.danger:hover { background: var(--up-danger-soft) !important; }
+
+/* Desktop collapsed rail: same navigation, icon-first; no navigation behavior removed. */
+.app-shell.sidebar-collapsed { grid-template-columns: 82px minmax(0,1fr); }
+.app-shell.sidebar-collapsed .app-sidebar { padding-inline: 11px !important; }
+.app-shell.sidebar-collapsed .app-brand { justify-content: center; padding-inline: 0 !important; }
+.app-shell.sidebar-collapsed .app-brand > span:last-child,
+.app-shell.sidebar-collapsed .app-nav-title,
+.app-shell.sidebar-collapsed .app-nav-link > span:not(.app-nav-icon),
+.app-shell.sidebar-collapsed .app-sidebar-who { display: none !important; }
+.app-shell.sidebar-collapsed .app-nav-link { justify-content: center; padding-inline: 0 !important; }
+.app-shell.sidebar-collapsed .app-nav-icon { flex-basis: 24px; }
+.app-shell.sidebar-collapsed .app-sidebar-foot { justify-content: center; padding-inline: 0 !important; }
+.app-shell.sidebar-collapsed .app-menu-btn { background: var(--up-primary-soft) !important; color: var(--up-primary) !important; }
+
+/* Cards: layered depth, restrained gradient accents and consistent hover lift. */
+.app-shell :is(.stat,.dash-total,.dash-card,.report-card,.doc-card,.users-card,.profile-card,.fp-card,.shared-card,.quar-card,.trash-card,.scs-card) {
+  position: relative; overflow: hidden; border-radius: var(--up-radius-lg) !important;
+  box-shadow: var(--up-shadow-sm) !important;
+  transition: transform var(--up-motion) var(--up-ease), box-shadow var(--up-motion) var(--up-ease), border-color var(--up-motion), background var(--up-motion);
+}
+.app-shell :is(.stat,.dash-total)::after {
+  content: ""; position: absolute; inset-block: 15px; inset-inline-start: 0; width: 3px;
+  border-radius: 0 8px 8px 0; background: linear-gradient(180deg,var(--up-primary),color-mix(in srgb,var(--up-primary) 25%,transparent));
+  opacity: .8;
+}
+.app-shell :is(.stat,.dash-total):hover { transform: translateY(-3px); box-shadow: var(--up-shadow-md) !important; }
+.app-shell :is(.dash-card,.report-card,.doc-card,.users-card,.profile-card,.fp-card,.shared-card,.quar-card,.trash-card,.scs-card):hover {
+  transform: translateY(-2px); box-shadow: var(--up-shadow-md) !important;
+}
+.app-shell .dash-card-head { padding-bottom: 13px; border-bottom: 1px solid var(--up-line); }
+.app-shell .dash-card-head h3 { font-size: 16px; font-weight: 750; }
+.app-shell .dash-legend { display: flex; flex-wrap: wrap; gap: 13px; font-size: 11px; }
+.app-shell .dash-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 5px; }
+.app-shell .dash-legend .dot-up { background: #0b9b70; }
+.app-shell .dash-legend .dot-down { background: #4c8fe8; }
+.app-shell .dash-legend .dot-share { background: #d6a447; }
+.app-shell .dash-chart {
+  min-height: 210px; padding: 20px 8px 4px; gap: clamp(3px,.7vw,10px);
+  align-items: end; border: 0 !important;
+  background-image: linear-gradient(to bottom,var(--up-line) 1px,transparent 1px);
+  background-size: 100% 25%;
+}
+.app-shell .dash-col { min-width: 0; gap: 8px; }
+.app-shell .dash-col-bar {
+  min-height: 4px; max-width: 27px; margin-inline: auto; overflow: hidden;
+  border-radius: 9px 9px 4px 4px; background: var(--up-surface-muted);
+  box-shadow: 0 4px 12px color-mix(in srgb,var(--up-primary) 10%,transparent);
+  transition: filter var(--up-motion), transform var(--up-motion) var(--up-ease);
+}
+.app-shell .dash-col:hover .dash-col-bar { filter: saturate(1.2) brightness(1.04); transform: scaleX(1.13); }
+.app-shell .dash-col-bar .seg { min-height: 2px; transition: opacity var(--up-motion); }
+.app-shell .dash-col-bar .seg-up { background: linear-gradient(180deg,#36c995,#087f5b); }
+.app-shell .dash-col-bar .seg-down { background: linear-gradient(180deg,#79b7ff,#347acb); }
+.app-shell .dash-col-bar .seg-share { background: linear-gradient(180deg,#f2ce7e,#b88932); }
+.app-shell .dash-col-label { font-size: 10px; white-space: nowrap; }
+.app-shell .dash-bars { display: grid; gap: 15px; padding: 17px 2px 4px; list-style: none; }
+.app-shell .dash-bar-head { display: flex; justify-content: space-between; gap: 12px; color: var(--up-muted); font-size: 12px; margin-bottom: 7px; }
+.app-shell .dash-bar-head strong { color: var(--up-ink); font-variant-numeric: tabular-nums; }
+.app-shell .dash-bar-track { height: 9px !important; overflow: hidden; border-radius: 99px !important; background: var(--up-surface-muted) !important; }
+.app-shell .dash-bar-track span {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg,#35c18e,#087f5b) !important;
+  box-shadow: 0 2px 8px rgba(8,127,91,.18); transition: width 700ms var(--up-ease-spring);
+}
+
+/* Semantic action palette: distinct affordance by task, not arbitrary decoration. */
+.app-shell :is(.btn,button.btn,[role="button"]) { transform-origin: center; }
+.app-shell :is(.btn.primary,button.primary):active:not(:disabled) { transform: scale(.975); }
+.app-shell :is(.btn.danger,button.danger,.btn.destructive,button.destructive) {
+  color: #fff !important; background: #c13f48 !important; border-color: #c13f48 !important;
+}
+.app-shell :is(.btn.danger,button.danger,.btn.destructive,button.destructive):hover:not(:disabled) {
+  background: #a92f39 !important; box-shadow: 0 7px 18px rgba(193,63,72,.22); transform: translateY(-1px);
+}
+.app-shell :is(.btn.success,button.success) { color:#fff !important; background:#168451 !important; border-color:#168451 !important; }
+.app-shell :is(.btn.success,button.success):hover:not(:disabled) { background:#106d41 !important; box-shadow:0 7px 18px rgba(22,132,81,.2); transform:translateY(-1px); }
+.app-shell :is(.btn.warning,button.warning) { color:#8a5a12 !important; background:#fff5df !important; border-color:#ead4a6 !important; }
+.app-shell :is(.btn.warning,button.warning):hover:not(:disabled) { background:#ffedc3 !important; transform:translateY(-1px); }
+.app-shell :is(.btn.info,button.info) { color:#2563a8 !important; background:#eaf3ff !important; border-color:#c8ddf6 !important; }
+.app-shell :is(.btn.info,button.info):hover:not(:disabled) { background:#dcecff !important; transform:translateY(-1px); }
+:root[data-theme="dark"] .app-shell :is(.btn.warning,button.warning) { color:#f0c36f !important; background:#40331d !important; border-color:#67502a !important; }
+:root[data-theme="dark"] .app-shell :is(.btn.info,button.info) { color:#8bbcff !important; background:#1d344c !important; border-color:#345271 !important; }
+
+/* Three-dot / contextual menus and row-level action triggers. */
+.app-shell :is(.more-menu,.action-menu,.row-action-menu,.context-menu,[role="menu"]:not(.app-menu),.dropdown-menu) {
+  min-width: 190px; padding: 7px; border: 1px solid var(--up-line);
+  border-radius: 16px; background: var(--up-surface); color: var(--up-ink);
+  box-shadow: var(--up-shadow-lg); z-index: 45;
+  animation: up-popover-enter var(--up-motion) var(--up-ease-spring) both;
+}
+.app-shell :is(.more-menu button,.action-menu button,.row-action-menu button,.context-menu button,.dropdown-menu button,[role="menu"]:not(.app-menu) [role="menuitem"]) {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 39px;
+  border: 0; border-radius: 10px; padding: 8px 10px; text-align: start;
+  background: transparent; color: var(--up-ink);
+  transition: background var(--up-motion), color var(--up-motion), transform var(--up-motion);
+}
+.app-shell :is(.more-menu button,.action-menu button,.row-action-menu button,.context-menu button,.dropdown-menu button,[role="menu"]:not(.app-menu) [role="menuitem"]):hover {
+  background: var(--up-primary-soft); color: var(--up-primary); transform: translateX(-2px);
+}
+.app-shell :is(button[aria-label*="بیشتر"],button[aria-label*="عملیات"],button[aria-label*="گزینه"]) {
+  width: 36px; height: 36px; min-width: 36px; display: inline-grid; place-items: center;
+  border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--up-muted);
+  transition: color var(--up-motion), background var(--up-motion), border-color var(--up-motion), transform var(--up-motion);
+}
+.app-shell :is(button[aria-label*="بیشتر"],button[aria-label*="عملیات"],button[aria-label*="گزینه"]):hover {
+  color: var(--up-primary); background: var(--up-primary-soft); border-color: color-mix(in srgb,var(--up-primary) 18%,transparent); transform: rotate(8deg);
+}
+.app-shell :is(.more-menu .danger,.action-menu .danger,.row-action-menu .danger,.context-menu .danger,.dropdown-menu .danger) { color: var(--up-danger) !important; }
+.app-shell :is(.more-menu .danger,.action-menu .danger,.row-action-menu .danger,.context-menu .danger,.dropdown-menu .danger):hover { background: var(--up-danger-soft) !important; }
+
+/* Calendar/date controls: consistent Persian-facing frame and available calendar widgets. */
+.app-shell input[type="date"],.app-shell input[type="datetime-local"],.app-shell input[type="month"] {
+  min-height: 44px; border-radius: 13px !important; padding: 8px 12px !important;
+  border: 1px solid var(--up-line-strong) !important; background: var(--up-surface) !important;
+  color: var(--up-ink) !important; accent-color: var(--up-primary); font-variant-numeric: tabular-nums;
+}
+.app-shell input[type="date"]:focus,.app-shell input[type="datetime-local"]:focus {
+  border-color: var(--up-primary) !important; box-shadow: 0 0 0 4px color-mix(in srgb,var(--up-primary) 14%,transparent) !important;
+}
+.app-shell input[type="date"]::-webkit-calendar-picker-indicator,
+.app-shell input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  cursor: pointer; opacity: .78; filter: saturate(.8); padding: 5px; border-radius: 8px;
+  transition: background var(--up-motion), transform var(--up-motion);
+}
+.app-shell input[type="date"]::-webkit-calendar-picker-indicator:hover,
+.app-shell input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+  background: var(--up-primary-soft); transform: scale(1.08);
+}
+.app-shell :is(.rdp,.react-datepicker,.react-datepicker__month-container,.calendar-popover,[data-calendar-root]) {
+  color: var(--up-ink); background: var(--up-surface); border: 1px solid var(--up-line);
+  border-radius: 19px; box-shadow: var(--up-shadow-lg); font-family: var(--up-font-ui);
+}
+.app-shell :is(.rdp-day_button,.react-datepicker__day,.calendar-day) { border-radius: 10px; transition: background var(--up-motion),color var(--up-motion),transform var(--up-motion); }
+.app-shell :is(.rdp-day_button,.react-datepicker__day,.calendar-day):hover { background: var(--up-primary-soft); color: var(--up-primary); transform: scale(1.06); }
+.app-shell :is(.rdp-selected,.react-datepicker__day--selected,.calendar-day.is-selected) { background: var(--up-primary) !important; color: white !important; border-radius: 10px; }
+.app-shell :is(.rdp-today,.react-datepicker__day--today,.calendar-day.is-today) { box-shadow: inset 0 0 0 1px var(--up-primary); }
+.app-shell :is(.rdp-nav_button,.react-datepicker__navigation,.calendar-nav button) { border-radius: 10px; color: var(--up-primary); }
+.app-shell :is(.rdp-caption_label,.react-datepicker__current-month,.calendar-title) { font-weight: 750; color: var(--up-ink); }
+
+/* Typography: modern hierarchy, compact density with comfortable reading. */
+.app-shell { font-size: 13.5px; line-height: 1.75; }
+.app-shell .app-topbar-title h1 { font-size: clamp(17px,1.25vw,21px) !important; font-weight: 750 !important; letter-spacing: -.25px; }
+.app-shell .page-intro h2 { font-size: clamp(22px,1.8vw,28px) !important; font-weight: 800 !important; letter-spacing: -.45px; }
+.app-shell :is(.section-header h2,.dash-card-head h3,.panel-head h3) { font-weight: 750; letter-spacing: -.2px; }
+.app-shell :is(.muted,.page-intro p,.section-header p) { line-height: 1.85; }
+.app-shell :is(th,.table-head,.app-nav-title) { letter-spacing: -.1px; }
+.app-shell :is(.stat strong,.dash-total strong) { font-size: clamp(20px,2vw,27px); font-weight: 800; letter-spacing: -.4px; }
+.app-shell :is(.btn,button.btn) { font-weight: 650; letter-spacing: -.1px; }
+.app-shell .app-content { padding: clamp(16px,2vw,27px) clamp(14px,2.2vw,32px) 54px !important; }
+
+/* Small screens: drawer keeps the full navigation, content and charts reflow safely. */
+@media (max-width: 820px) {
+  .app-shell,.app-shell.sidebar-collapsed { display: block; }
+  .app-shell .app-sidebar { width: 280px; }
+  .app-shell.sidebar-collapsed .app-sidebar { padding-inline: 13px !important; }
+  .app-shell.sidebar-collapsed .app-brand > span:last-child,
+  .app-shell.sidebar-collapsed .app-nav-title,
+  .app-shell.sidebar-collapsed .app-nav-link > span:not(.app-nav-icon),
+  .app-shell.sidebar-collapsed .app-sidebar-who { display: revert !important; }
+  .app-shell.sidebar-collapsed .app-nav-link { justify-content: flex-start; padding-inline: 11px !important; }
+  .app-shell.sidebar-collapsed .app-brand { justify-content: flex-start; }
+  .app-shell .app-menu-btn { display: grid !important; }
+  .app-shell .app-content { padding: 16px 14px 42px !important; }
+  .app-shell .dash-chart { overflow-x: auto; justify-content: flex-start; min-width: 0; }
+  .app-shell .dash-col { flex: 0 0 23px; }
+}
+@media (max-width: 560px) {
+  .app-shell .app-topbar { min-height: 60px !important; padding: 9px 12px !important; }
+  .app-shell .app-topbar-title h1 { font-size: 16px !important; }
+  .app-shell .app-content { padding-inline: 11px !important; }
+  .app-shell .page-intro { align-items: stretch !important; }
+  .app-shell .page-intro h2 { font-size: 22px !important; }
+  .app-shell :is(.stat,.dash-total,.dash-card,.report-card,.doc-card,.users-card,.profile-card) { border-radius: 16px !important; }
+  .app-shell .dash-chart { min-height: 175px; }
+  .app-shell .app-menu { position: fixed; inset-inline: 12px; top: 66px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,.app-shell *, .app-shell *::before,.app-shell *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
