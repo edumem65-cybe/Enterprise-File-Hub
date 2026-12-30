@@ -8,14 +8,15 @@ import { LibraryPublishDialog, type PublishTarget } from '@/components/library-p
 import { FolderTree } from '@/components/folder-tree';
 import { VersionsDialog } from '@/components/sections/versions-dialog';
 import { ActionMenu, type MenuItem } from '@/components/action-menu';
+import { NameDialog } from '@/components/name-dialog';
 import { Icon } from '@/components/icons';
 import '@/app/files/files-page.css';
 import '@/app/files-pages.css';
 import '@/components/tree.css';
 
 // "My files" section. One toolbar, one primary action per item, everything else in the item's menu.
-// Same behaviour as before: upload, folders, rename, copy, move (drag and drop), sharing, publishing,
-// versions, preview, download (single and ZIP), move to trash, favourites, search, sort and two views.
+// Names are entered in the design's own dialog. Behaviour otherwise unchanged: upload, folders, rename, copy,
+// move (drag and drop), sharing, publishing, versions, preview, download (single and ZIP), trash, favourites.
 
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = {
@@ -29,6 +30,10 @@ type FileItem = {
   updatedAt: number;
 };
 type Browse = { folder: Folder | null; breadcrumb: { id: string; name: string }[]; folders: Folder[]; files: FileItem[] };
+type NameTask =
+  | { kind: 'new-folder' }
+  | { kind: 'rename-folder'; folder: Folder }
+  | { kind: 'rename-file'; file: FileItem };
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const dateText = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
@@ -70,6 +75,7 @@ export function FilesSection() {
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
   const [versionsOf, setVersionsOf] = useState<FileItem | null>(null);
+  const [nameTask, setNameTask] = useState<NameTask | null>(null);
   const [, setUploads] = useState<UploadProgress[]>([]);
 
   const open = useCallback(async (id: string | null) => {
@@ -140,27 +146,24 @@ export function FilesSection() {
   const copyFile = (f: FileItem) => void act(() => api(`/api/v1/files/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'یک کپی مستقل از فایل ساخته شد');
   const copyFolder = (f: Folder) => void act(() => api(`/api/v1/folders/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'کپی پوشه و محتویات آن ساخته شد');
 
-  const newFolder = () => {
-    const name = window.prompt('نام پوشه‌ی جدید:');
-    if (!name?.trim()) return;
-    void act(() => api('/api/v1/folders', { method: 'POST', body: json({ parentId: folderId, name: name.trim() }) }), 'پوشه ساخته شد');
-  };
-
-  const renameFolder = (f: Folder) => {
-    const name = window.prompt('نام جدید پوشه:', f.name);
-    if (!name?.trim() || name.trim() === f.name) return;
-    void act(() => api(`/api/v1/folders/${f.id}`, { method: 'PATCH', body: json({ name: name.trim() }) }), 'نام پوشه تغییر کرد');
+  const submitName = (value: string) => {
+    const task = nameTask;
+    setNameTask(null);
+    if (!task) return;
+    if (task.kind === 'new-folder') {
+      void act(() => api('/api/v1/folders', { method: 'POST', body: json({ parentId: folderId, name: value }) }), 'پوشه ساخته شد');
+    } else if (task.kind === 'rename-folder') {
+      if (value === task.folder.name) return;
+      void act(() => api(`/api/v1/folders/${task.folder.id}`, { method: 'PATCH', body: json({ name: value }) }), 'نام پوشه تغییر کرد');
+    } else {
+      if (value === task.file.name) return;
+      void act(() => api(`/api/v1/files/${task.file.id}`, { method: 'PATCH', body: json({ name: value }) }), 'نام فایل تغییر کرد');
+    }
   };
 
   const deleteFolder = (f: Folder) => {
     if (!window.confirm(`پوشه‌ی «${f.name}» حذف شود؟ فقط پوشه‌ی خالی حذف می‌شود.`)) return;
     void act(() => api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }), 'پوشه حذف شد');
-  };
-
-  const renameFile = (f: FileItem) => {
-    const name = window.prompt('نام جدید فایل:', f.name);
-    if (!name?.trim() || name.trim() === f.name) return;
-    void act(() => api(`/api/v1/files/${f.id}`, { method: 'PATCH', body: json({ name: name.trim() }) }), 'نام فایل تغییر کرد');
   };
 
   const trashFile = (f: FileItem) => {
@@ -203,7 +206,7 @@ export function FilesSection() {
     { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'file', id: f.id, name: f.name }), disabled: f.scanState !== 'clean' },
     { label: 'افزودن به علاقه‌مندی‌ها', onSelect: () => void favorite(f) },
     { label: 'کپی', onSelect: () => copyFile(f) },
-    { label: 'تغییر نام', onSelect: () => renameFile(f) },
+    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-file', file: f }) },
     { label: 'انتقال به سطل زباله', onSelect: () => trashFile(f), danger: true },
   ];
 
@@ -211,7 +214,7 @@ export function FilesSection() {
     { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
     { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
     { label: 'کپی پوشه', onSelect: () => copyFolder(f) },
-    { label: 'تغییر نام', onSelect: () => renameFolder(f) },
+    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
     { label: 'حذف پوشه', onSelect: () => deleteFolder(f), danger: true },
   ];
 
@@ -256,7 +259,7 @@ export function FilesSection() {
             <Icon name="list" size={17} />
           </button>
         </div>
-        <button className="btn primary ui-toolbar-action" disabled={busy} onClick={newFolder}>
+        <button className="btn primary ui-toolbar-action" disabled={busy} onClick={() => setNameTask({ kind: 'new-folder' })}>
           <Icon name="plus" size={16} /> پوشه‌ی جدید
         </button>
       </div>
@@ -392,6 +395,16 @@ export function FilesSection() {
         </div>
       </div>
 
+      {nameTask && (
+        <NameDialog
+          title={nameTask.kind === 'new-folder' ? 'پوشه‌ی جدید' : nameTask.kind === 'rename-folder' ? 'تغییر نام پوشه' : 'تغییر نام فایل'}
+          label={nameTask.kind === 'new-folder' ? 'نام پوشه' : 'نام جدید'}
+          initial={nameTask.kind === 'rename-folder' ? nameTask.folder.name : nameTask.kind === 'rename-file' ? nameTask.file.name : ''}
+          confirmLabel={nameTask.kind === 'new-folder' ? 'ایجاد' : 'ذخیره'}
+          onSubmit={submitName}
+          onClose={() => setNameTask(null)}
+        />
+      )}
       {shareTarget && <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />}
       {publishTarget && (
         <LibraryPublishDialog
