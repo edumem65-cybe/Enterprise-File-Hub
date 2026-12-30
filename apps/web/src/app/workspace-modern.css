@@ -812,3 +812,104 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media(prefers-reduced-motion:reduce) {
   .app-shell .document-management-panel :is(.btn,.upload-row) { transition:none!important; }
 }
+
+
+/* Explicit selector layouts for group membership and additive/deny permission sets. */
+.app-shell .users-admin .modal-body .permission-options {
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px!important;
+  padding:12px!important;
+  border:1px solid var(--line)!important;
+  border-radius:14px!important;
+  background:var(--surface-subtle)!important;
+}
+.app-shell .users-admin .modal-body .permission-options > label {
+  display:flex!important;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  min-height:40px;
+  padding:8px 10px!important;
+  border:1px solid var(--line)!important;
+  border-radius:10px!important;
+  background:var(--surface)!important;
+  color:var(--ink-soft)!important;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:11px;
+  font-weight:650;
+  overflow-wrap:anywhere;
+  transition:border-color .18s,background .18s,transform .18s,box-shadow .18s;
+}
+.app-shell .users-admin .modal-body .permission-options > label:hover {
+  border-color:var(--focus)!important;
+  background:var(--primary-soft)!important;
+  transform:translateY(-1px);
+}
+.app-shell .users-admin .modal-body .permission-options > label:has(input:checked) {
+  border-color:color-mix(in srgb,var(--primary) 42%,var(--line))!important;
+  background:var(--primary-soft)!important;
+  color:var(--primary)!important;
+  box-shadow:inset 0 0 0 1px rgba(23,107,88,.06);
+}
+.app-shell .users-admin .modal-body .permission-options input[type="checkbox"],
+.app-shell .users-admin .modal-body .org-group-member input[type="checkbox"] {
+  accent-color:var(--primary);
+  width:16px;height:16px;flex:0 0 auto;
+}
+.app-shell .users-admin .modal-body .org-group-members {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  max-height:280px;
+  overflow:auto;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:13px;
+  background:var(--surface-subtle);
+}
+.app-shell .users-admin .modal-body .org-group-member {
+  display:flex!important;
+  align-items:center;
+  gap:9px!important;
+  min-width:0;
+  min-height:42px;
+  padding:8px 10px!important;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--ink-soft);
+  font-size:11px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+  transition:border-color .18s,background .18s,transform .18s;
+}
+.app-shell .users-admin .modal-body .org-group-member:hover {
+  border-color:var(--focus);
+  background:var(--primary-soft);
+  transform:translateY(-1px);
+}
+.app-shell .users-admin .modal-body .org-group-member:has(input:checked) {
+  border-color:color-mix(in srgb,var(--primary) 42%,var(--line));
+  background:var(--primary-soft);
+  color:var(--primary);
+}
+:root[data-theme="dark"] .app-shell .users-admin .modal-body .permission-options,
+:root[data-theme="dark"] .app-shell .users-admin .modal-body .org-group-members {
+  background:var(--surface-muted)!important;
+  border-color:var(--line)!important;
+}
+:root[data-theme="dark"] .app-shell .users-admin .modal-body :is(.permission-options,.org-group-members) > label {
+  background:var(--surface)!important;
+  border-color:var(--line)!important;
+  color:var(--ink-soft)!important;
+}
+:root[data-theme="dark"] .app-shell .users-admin .modal-body :is(.permission-options,.org-group-members) > label:has(input:checked) {
+  background:#1b3d32!important;
+  color:#a7e6c2!important;
+  border-color:#39775b!important;
+}
+@media(max-width:560px) {
+  .app-shell .users-admin .modal-body .permission-options,
+  .app-shell .users-admin .modal-body .org-group-members { grid-template-columns:1fr; }
+}
