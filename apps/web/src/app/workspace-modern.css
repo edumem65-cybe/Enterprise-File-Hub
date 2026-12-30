@@ -1215,3 +1215,45 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
  .app-shell .users-admin .modal-backdrop,.app-shell .users-admin .modal-backdrop>div{animation:none}
  .app-shell .users-admin .modal-body .input,.app-shell .users-admin .permission-options label,.app-shell .users-admin .org-group-member{transition:none}
 }
+
+
+/* File browser: toolbar, cards, tree and compact table */
+.app-shell .fs-section{display:grid;gap:15px;min-width:0;color:var(--text)}
+.app-shell .fs-section .fp-crumbs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;padding:10px 13px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.app-shell .fs-section .fp-crumb{color:var(--muted);font-size:12px}
+.app-shell .fs-section .fp-crumb.is-current{color:var(--accent);font-weight:750}
+.app-shell .fs-section .ui-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px;border:1px solid var(--border);border-radius:15px;background:var(--surface)}
+.app-shell .fs-section .ui-search{flex:1 1 230px;min-width:160px;min-height:41px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);outline:none}
+.app-shell .fs-section .ui-search:focus,.app-shell .fs-section .ui-select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.app-shell .fs-section .ui-select{min-height:40px;max-width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+.app-shell .fs-section .ui-search-clear{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:9px;background:var(--surface-2);color:var(--muted);cursor:pointer}
+.app-shell .fs-section .ui-segment{display:flex;gap:4px;padding:4px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.app-shell .fs-section .ui-segment button{min-height:32px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:11px;cursor:pointer}
+.app-shell .fs-section .ui-segment button[aria-pressed=true],.app-shell .fs-section .ui-segment button.active{background:var(--surface);color:var(--accent);box-shadow:0 1px 4px rgba(15,23,42,.09)}
+.app-shell .fs-section .ui-results-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+.app-shell .fs-section .ui-bulk{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--border));border-radius:12px;background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.app-shell .fs-section .files-layout{display:grid;grid-template-columns:minmax(210px,260px) minmax(0,1fr);gap:15px;align-items:start}
+.app-shell .fs-section .files-tree,.app-shell .fs-section .files-main{min-width:0;border:1px solid var(--border);border-radius:15px;background:var(--surface);overflow:hidden}
+.app-shell .fs-section .files-tree{padding:12px}
+.app-shell .fs-section .ui-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px;padding:14px}
+.app-shell .fs-section .ui-card{position:relative;display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface);transition:transform .16s,border-color .16s,box-shadow .16s}
+.app-shell .fs-section .ui-card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 50%,var(--border));box-shadow:0 9px 22px rgba(15,23,42,.07)}
+.app-shell .fs-section .ui-card.is-folder{background:color-mix(in srgb,var(--accent) 4%,var(--surface))}
+.app-shell .fs-section .ui-card-open{display:flex;align-items:center;gap:9px;min-width:0;border:0;background:transparent;color:var(--text);text-align:start;cursor:pointer}
+.app-shell .fs-section .ui-card-icon,.app-shell .fs-section .ui-row-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:var(--surface-2);color:var(--accent)}
+.app-shell .fs-section .ui-card-title{min-width:0;overflow-wrap:anywhere;font-size:12px;font-weight:750}
+.app-shell .fs-section .ui-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px}
+.app-shell .fs-section .ui-check{accent-color:var(--accent)}
+.app-shell .fs-section .ui-table-wrap{max-width:100%;overflow:auto}
+.app-shell .fs-section .ui-table{width:100%;min-width:680px;border-collapse:collapse}
+.app-shell .fs-section .ui-table th{padding:12px;background:var(--surface-2);color:var(--muted);font-size:11px;text-align:right;white-space:nowrap}
+.app-shell .fs-section .ui-table td{padding:11px 12px;border-top:1px solid var(--border);color:var(--text);font-size:12px}
+.app-shell .fs-section .ui-table tbody tr:hover{background:var(--surface-2)}
+.app-shell .fs-section .ui-row-name{display:flex;align-items:center;gap:9px;min-width:0}
+.app-shell .fs-section .ui-row-name strong{overflow-wrap:anywhere}
+.app-shell .fs-section .ui-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.app-shell .fs-section .ui-empty{display:grid;justify-items:center;gap:8px;padding:42px 16px;text-align:center;color:var(--muted)}
+.app-shell .fs-section .ui-empty-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--surface-2);color:var(--accent);font-size:22px}
+@media(max-width:850px){.app-shell .fs-section .files-layout{grid-template-columns:1fr}.app-shell .fs-section .files-tree{max-height:260px;overflow:auto}}
+@media(max-width:560px){.app-shell .fs-section .ui-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.app-shell .fs-section .ui-card{padding:10px}.app-shell .fs-section .ui-toolbar{padding:9px}.app-shell .fs-section .ui-search{flex-basis:100%;width:100%}}
+@media(prefers-reduced-motion:reduce){.app-shell .fs-section .ui-card{transition:none}.app-shell .fs-section .ui-card:hover{transform:none}}
