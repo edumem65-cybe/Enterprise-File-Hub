@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocale } from '@/components/locale-provider';
 import { Icon, type IconName } from '@/components/icons';
 import { sectionGroups, type Role, type SectionId } from '@/lib/sections';
 
-// Application frame of the unified dashboard: a sidebar built from the section registry, a top bar with
-// language, direction, theme and one user menu (profile, change password, sign out), and a drawer on small screens.
+// Application frame of the unified dashboard: a sidebar built from the section registry, a top bar with the theme
+// switch and one user menu (profile, change password, sign out), and a drawer on small screens.
+// The interface is Persian and right-to-left only, so there is no language or direction switch.
 
 const ICONS: Record<SectionId, IconName> = {
   files: 'files',
@@ -39,51 +39,26 @@ type ShellProps = {
   children: ReactNode;
 };
 
-function Segmented({ label, options, value, onChange }: {
-  label: string;
-  options: { value: string; text: string }[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="app-seg" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'is-on' : undefined} onClick={() => onChange(o.value)}>
-          {o.text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function AppShell({ active, title, description, role, userName, userEmail, onSignOut, onChangePassword, children }: ShellProps) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [direction, setDirection] = useState<'rtl' | 'ltr'>('rtl');
-  const { locale, setLocale } = useLocale();
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const drawerWasOpen = useRef(false);
 
   useEffect(() => {
+    // Always right-to-left; the saved theme is the only preference kept.
+    document.documentElement.dir = 'rtl';
+    document.documentElement.lang = 'fa';
     try {
-      const savedTheme = window.localStorage.getItem('filehub:theme');
-      const savedDirection = window.localStorage.getItem('filehub:direction');
-      const nextTheme = savedTheme === 'dark' || savedTheme === 'light'
-        ? savedTheme
-        : document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-      const nextDirection = savedDirection === 'ltr' || savedDirection === 'rtl'
-        ? savedDirection
-        : document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl';
-      document.documentElement.dataset.theme = nextTheme;
-      document.documentElement.dir = nextDirection;
-      setTheme(nextTheme);
-      setDirection(nextDirection);
+      const saved = window.localStorage.getItem('filehub:theme');
+      const next = saved === 'dark' || saved === 'light' ? saved : document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
     } catch {
       setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-      setDirection(document.documentElement.dir === 'ltr' ? 'ltr' : 'rtl');
     }
     const close = (e: PointerEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setDrawer(false); } };
@@ -128,21 +103,6 @@ export function AppShell({ active, title, description, role, userName, userEmail
     setTheme(next);
     document.documentElement.dataset.theme = next;
     try { window.localStorage.setItem('filehub:theme', next); } catch { /* Session preference remains active. */ }
-  };
-
-  const applyDirection = (next: 'rtl' | 'ltr') => {
-    setDirection(next);
-    document.documentElement.dir = next;
-    try { window.localStorage.setItem('filehub:direction', next); } catch { /* Session preference remains active. */ }
-  };
-
-  const applyLocale = (next: 'fa' | 'en') => {
-    setLocale(next);
-    const nextDirection = next === 'en' ? 'ltr' : 'rtl';
-    setDirection(nextDirection);
-    document.documentElement.lang = next;
-    document.documentElement.dir = nextDirection;
-    try { window.localStorage.setItem('filehub:direction', nextDirection); } catch { /* Session direction still changes. */ }
   };
 
   const initials = userName.trim().slice(0, 1) || '•';
@@ -195,8 +155,6 @@ export function AppShell({ active, title, description, role, userName, userEmail
             {description && <p>{description}</p>}
           </div>
           <div className="app-topbar-actions">
-            <Segmented label="زبان" value={locale === 'en' ? 'en' : 'fa'} onChange={(v) => applyLocale(v as 'fa' | 'en')} options={[{ value: 'fa', text: 'FA' }, { value: 'en', text: 'EN' }]} />
-            <Segmented label="جهت صفحه" value={direction} onChange={(v) => applyDirection(v as 'rtl' | 'ltr')} options={[{ value: 'rtl', text: 'RTL' }, { value: 'ltr', text: 'LTR' }]} />
             <button type="button" className="app-icon-btn" aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تاریک'} onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}>
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
             </button>
