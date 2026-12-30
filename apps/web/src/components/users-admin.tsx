@@ -527,8 +527,8 @@ function GroupsDialog({ groups, users, onClose, onDone }: { groups: OrgGroup[]; 
       <form onSubmit={save}>
         {!current && <label className="field">{t("نام گروه")}<input className="input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>}
         <div className="muted" style={{ margin: '12px 0' }}>{t("اعضای گروه؛ فقط کاربران مجاز در محدوده مدیریتی شما قابل انتخاب هستند.")}</div>
-        <div style={{ maxHeight: 280, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 10 }}>
-          {users.map((u) => <label key={u.id} style={{ display: 'flex', gap: 8, padding: '6px 0' }}><input type="checkbox" checked={members.includes(u.id)} onChange={() => toggle(u.id)} />{u.firstName} {u.lastName} — {u.email}</label>)}
+        <div className="org-group-members">
+          {users.map((u) => <label key={u.id} className="org-group-member"><input type="checkbox" checked={members.includes(u.id)} onChange={() => toggle(u.id)} />{u.firstName} {u.lastName} — {u.email}</label>)}
           {!users.length && <div className="muted">{t("کاربری برای افزودن وجود ندارد.")}</div>}
         </div>
         {error && <div className="notice error">{error}</div>}
@@ -614,7 +614,7 @@ function CustomRolesDialog({ users, roles, allowManagerRole, onClose, onDone }: 
         <h4>{t("تعریف پروفایل جدید")}</h4>
         <label className="field">{t("نام نقش")}<input className="input" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">{t("نقش پایه")}<select className="input" value={baseRole} onChange={(e) => setBaseRole(e.target.value as 'user' | 'region_manager')}><option value="user">{t("کاربر")}</option>{allowManagerRole && <option value="region_manager">{t("مدیر منطقه")}</option>}</select></label>
-        <h5>{t("مجوزهای افزایشی")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div><h5>{t("مجوزهای منع‌کننده")}</h5><div className="toolbar">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={denyPermissions.includes(p)} onChange={() => toggleDeny(p)} /> {p}</label>)}</div>
+        <h5>{t("مجوزهای افزایشی")}</h5><div className="toolbar permission-options">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={permissions.includes(p)} onChange={() => toggle(p)} /> {p}</label>)}</div><h5>{t("مجوزهای منع‌کننده")}</h5><div className="toolbar permission-options">{['VIEW','DOWNLOAD','UPLOAD','EDIT_METADATA','DELETE','SHARE','MANAGE_VERSIONS','MANAGE_ACL'].map((p) => <label key={p}><input type="checkbox" checked={denyPermissions.includes(p)} onChange={() => toggleDeny(p)} /> {p}</label>)}</div>
         <div className="modal-actions"><button className="btn primary" disabled={working || !name.trim()}>{t("ایجاد پروفایل")}</button></div>
       </form>
       <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '18px 0' }} />
