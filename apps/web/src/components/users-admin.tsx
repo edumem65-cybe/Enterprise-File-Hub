@@ -211,23 +211,23 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
               const manage = canManage(u);
               return (
                 <tr key={u.id}>
-                  <td><div className="users-person"><span className="users-avatar">{u.firstName.trim().slice(0, 1) || '•'}</span><span className="users-name"><strong>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</strong><small dir="ltr">{u.email}</small></span></div></td>
-                  <td><span className={`users-role role-${u.role}`}>{t(roleNames[u.role] ?? u.role)}</span>{u.customRoleName && <div className="muted">{u.customRoleName}</div>}</td>
-                  <td>{users.find((manager) => manager.id === u.managedBy)?.firstName ?? '—'} {users.find((manager) => manager.id === u.managedBy)?.lastName ?? ''}</td>
-                  <td>{u.orgUnit ?? '—'}</td>
-                  <td style={{ minWidth: 190 }}>
+                  <td data-label="کاربر"><div className="users-person"><span className="users-avatar">{u.firstName.trim().slice(0, 1) || '•'}</span><span className="users-name"><strong>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</strong><small dir="ltr">{u.email}</small></span></div></td>
+                  <td data-label="نقش"><span className={`users-role role-${u.role}`}>{t(roleNames[u.role] ?? u.role)}</span>{u.customRoleName && <div className="muted">{u.customRoleName}</div>}</td>
+                  <td data-label="مدیر مستقیم">{users.find((manager) => manager.id === u.managedBy)?.firstName ?? '—'} {users.find((manager) => manager.id === u.managedBy)?.lastName ?? ''}</td>
+                  <td data-label="واحد سازمانی">{u.orgUnit ?? '—'}</td>
+                  <td data-label="مصرف و سهمیه" style={{ minWidth: 190 }}>
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
                       <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
                     </div>
                     <div className="muted">{bytes(used, locale)} از {bytes(quota, locale)}</div>
                   </td>
-                  <td>{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
-                  <td>
+                  <td data-label="فایل‌ها">{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
+                  <td data-label="وضعیت">
                     {u.status === 'active' ? <span className="users-state is-on">{t("فعال")}</span> : <span className="users-state">{t("غیرفعال")}</span>}
                     {u.mustChangePassword && <div className="muted">{t("نیاز به تغییر رمز")}</div>}
                     {u.locked && <div className="muted" style={{ color: 'var(--red)' }}>{t("قفل موقت")}</div>}
                   </td>
-                  <td>
+                  <td data-label="عملیات">
                     {manage ? (
                       <div className="actions">
                         {u.role !== 'super_admin' && <button className="btn small user-action user-action-limits" disabled={busy} title={t("سهمیه")} onClick={() => { setTarget(u); setDialog('limits'); }}><Icon name="reports" size={15} />{t("سهمیه")}</button>}
