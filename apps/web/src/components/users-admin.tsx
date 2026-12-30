@@ -91,6 +91,8 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     if (orgUnitFilter !== 'all' && (u.orgUnit ?? '') !== orgUnitFilter) return false;
     return true;
   }), [users, query, roleFilter, statusFilter, orgUnitFilter]);
+  const hasUserFilters = Boolean(query || roleFilter !== 'all' || statusFilter !== 'all' || orgUnitFilter !== 'all');
+  const clearUserFilters = () => { setQuery(''); setRoleFilter('all'); setStatusFilter('all'); setOrgUnitFilter('all'); };
 
   const act = async (work: () => Promise<unknown>, success: string) => {
     setBusy(true); setNotice(null);
@@ -153,6 +155,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
           {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}><Icon name="users" size={16} />{t("گروه‌های سازمانی")}</button>}
           {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}><Icon name="key" size={16} />{t("نقش‌ها و مجوزهای سفارشی")}</button>}
           {canCreate && <button className="btn" onClick={() => setDialog('import')}><Icon name="upload" size={16} />{t("ورود از CSV")}</button>}
+          {hasUserFilters && <button className="btn" onClick={clearUserFilters}><Icon name="edit" size={15} />{t("پاک‌کردن فیلترها")}</button>}
           {canCreate && <button className="btn primary" onClick={() => setDialog('create')}><Icon name="plus" size={16} />{t("کاربر جدید")}</button>}
         </div>
       </div>
