@@ -278,10 +278,10 @@ export function FilesSection() {
       <div className="ui-toolbar" role="toolbar" aria-label="ابزار فهرست">
         <label className="ui-search">
           <Icon name="search" size={17} />
-          <input type="search" placeholder={globalSearch ? 'جست‌وجو در همه فایل‌های مجاز…' : 'نام فایل، پسوند یا بخشی از نام را بنویسید…'} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
+          <input type="search" placeholder={globalSearch ? 'جست‌وجو در همه فایل‌های شما و زیرمجموعه…' : 'نام فایل، پسوند یا بخشی از نام را بنویسید…'} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
           {query && <button type="button" className="ui-search-clear" aria-label="پاک کردن جست‌وجو" onClick={() => setQuery('')}>×</button>}
         </label>
-        <button type="button" className={`ui-global-search ${globalSearch ? 'is-active' : ''}`} aria-pressed={globalSearch} onClick={() => { setGlobalSearch((v) => !v); setGlobalResults([]); setGlobalError(''); }}><Icon name="search" size={15} /> {globalSearch ? 'جست‌وجوی سراسری' : 'فقط این پوشه'}</button>
+        <button type="button" className={`ui-global-search ${globalSearch ? 'is-active' : ''}`} aria-pressed={globalSearch} onClick={() => { setGlobalSearch((v) => !v); setGlobalResults([]); setGlobalError(''); }}><Icon name="search" size={15} /> {globalSearch ? 'جست‌وجوی همه فایل‌های شما' : 'فقط این پوشه'}</button>
         <label className="ui-select">
           <span className="sr-only">مرتب‌سازی</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -329,7 +329,7 @@ export function FilesSection() {
       </div>
 
       <div className="ui-results-bar" aria-live="polite">
-        <span>{globalSearch ? (q.length < 2 ? 'برای جست‌وجوی سراسری حداقل ۲ نویسه وارد کنید' : globalLoading ? 'در حال جست‌وجو در فایل‌های مجاز…' : `${fa(files.length)} نتیجه از همه پوشه‌های مجاز`) : `${fa(folders.length + files.length)} مورد در این نما`}</span>
+        <span>{globalSearch ? (q.length < 2 ? 'برای جست‌وجوی سراسری حداقل ۲ نویسه وارد کنید' : globalLoading ? 'در حال جست‌وجو در فایل‌های شما و زیرمجموعه…' : `${fa(files.length)} نتیجه از همه پوشه‌های مجاز`) : `${fa(folders.length + files.length)} مورد در این نما`}</span>
         {(query || activeFilters > 0) && <button type="button" onClick={clearFilters}>× پاک‌کردن جست‌وجو و فیلترها</button>}
       </div>
 
