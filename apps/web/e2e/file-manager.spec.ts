@@ -2,6 +2,16 @@ import { test, expect } from '@playwright/test';
 
 const json = (value: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
 
+async function openMobileNavigation(page: import('@playwright/test').Page) {
+  const isMobileLayout = await page.evaluate(() => window.matchMedia('(max-width: 820px)').matches);
+  if (isMobileLayout) await page.getByRole('button', { name: 'جمع یا باز کردن نوار کناری' }).click();
+}
+
+async function openFileVersions(page: import('@playwright/test').Page, fileName: string) {
+  await page.getByRole('button', { name: `عملیات ${fileName}` }).click();
+  await page.getByRole('menuitem', { name: 'نسخه‌ها' }).click();
+}
+
 test('login page switches locale before authentication and reports rejected credentials', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized' }) }));
   await page.route('**/api/v1/auth/login', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'invalid_credentials' }) }));
@@ -46,6 +56,7 @@ test('administrator role exposes user administration navigation', async ({ page 
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
+  await openMobileNavigation(page);
   await expect(page.getByRole('link', { name: 'کاربران' })).toBeVisible();
 });
 
@@ -82,6 +93,7 @@ test('administrator can permanently delete selected Trash items with an audit re
   await page.getByLabel('ایمیل سازمانی').fill('admin@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
+  await openMobileNavigation(page);
   const menu = page.getByRole('button', { name: 'باز کردن منو' });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole('link', { name: 'سطل زباله' }).click();
@@ -109,7 +121,7 @@ test('user can download selected historical versions as one ZIP', async ({ page 
   await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await openFileVersions(page, 'report.pdf');
   await page.getByRole('checkbox', { name: 'انتخاب نسخه ۱' }).check();
   await page.getByRole('checkbox', { name: 'انتخاب نسخه ۲' }).check();
   const [download] = await Promise.all([
@@ -148,7 +160,7 @@ test('user can remove eligible historical versions while retaining the current v
   await page.getByLabel('ایمیل سازمانی').fill('person@example.test');
   await page.getByLabel('گذرواژه').fill('a-strong-test-password');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await page.getByRole('button', { name: 'نسخه‌ها' }).click();
+  await openFileVersions(page, 'report.pdf');
   await page.getByRole('checkbox', { name: 'انتخاب نسخه ۱' }).check();
   await page.getByLabel('دلیل حذف نسخه‌های تاریخی').fill('approved old version cleanup');
   await page.getByRole('button', { name: 'حذف نسخه‌های انتخاب‌شده' }).click();
