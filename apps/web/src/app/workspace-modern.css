@@ -341,3 +341,9 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 @media (max-width:620px) {
   .app-shell .ui-toolbar .ui-global-search { flex:1 1 100%; width:100%; }
 }
+
+
+/* A fixed sidebar leaves grid flow; explicitly place the content in the remaining RTL column. */
+@media (min-width:1081px) {
+  .app-shell > .app-main { grid-column:2; grid-row:1; min-width:0; width:100%; }
+}
