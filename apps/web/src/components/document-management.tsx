@@ -151,7 +151,7 @@ export function DocumentManagementPanel({ files, canManage, actorId }: { files: 
   };
   const applySavedSearch = (s:SavedSearch) => {const q=String(s.querySpec.q??'');setQuery(q);setSearchType(String(s.querySpec.typeId??''));setSearchStatus(String(s.querySpec.status??''));setSearchMetadataKey(String(s.querySpec.metadataKey??''));setSearchMetadataValue(String(s.querySpec.metadataValue??''));setSearchTag(String(s.querySpec.tagId??''));setSearchOwner(String(s.querySpec.ownerId??''));setSearchOrgUnit(String(s.querySpec.orgUnitId??''));setSearchFrom(String(s.querySpec.from??''));setSearchTo(String(s.querySpec.to??''));void runSearch(q,s.querySpec);};
 
-  return <section className="panel">
+  return <section className="panel document-management-panel">
     <div className="panel-head"><div><h3>مدیریت اسناد</h3><div className="muted">نوع سند، متادیتا، برچسب، شماره‌گذاری و گردش بررسی</div></div><button className="btn" onClick={()=>void loadCatalog()}>بروزرسانی</button></div>
     {error&&<div className="notice error">{error}</div>}{notice&&<div className="notice success">{notice}</div>}
     {inbox.length>0&&<div style={{padding:16,borderBottom:'1px solid var(--line)'}}><strong>کارتابل بررسی اسناد</strong><label className="field">توضیح تصمیم<input className="input" value={inboxComment} onChange={e=>setInboxComment(e.target.value)} placeholder="توضیح اختیاری برای تأیید یا رد" /></label>
