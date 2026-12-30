@@ -7,16 +7,16 @@ import { ShareDialog, type ShareTarget } from '@/components/share-dialog';
 import { LibraryPublishDialog, type PublishTarget } from '@/components/library-publish';
 import { FolderTree } from '@/components/folder-tree';
 import { VersionsDialog } from '@/components/sections/versions-dialog';
-import { ActionMenu, type MenuItem } from '@/components/action-menu';
 import { NameDialog } from '@/components/name-dialog';
-import { Icon } from '@/components/icons';
+import { MoveDialog } from '@/components/move-dialog';
+import { Icon, type IconName } from '@/components/icons';
 import '@/app/files/files-page.css';
 import '@/app/files-pages.css';
 import '@/components/tree.css';
+import '@/components/item-actions.css';
 
-// "My files" section. One toolbar, one primary action per item, everything else in the item's menu.
-// Names are entered in the design's own dialog. Behaviour otherwise unchanged: upload, folders, rename, copy,
-// move (drag and drop), sharing, publishing, versions, preview, download (single and ZIP), trash, favourites.
+// "My files" section. Every action is a visible button on its card or row; there is no hidden menu.
+// Names are entered in the design's dialog, destinations are chosen in the move dialog.
 
 type Folder = { id: string; parentId: string | null; name: string };
 type FileItem = {
@@ -34,6 +34,7 @@ type NameTask =
   | { kind: 'new-folder' }
   | { kind: 'rename-folder'; folder: Folder }
   | { kind: 'rename-file'; file: FileItem };
+type MoveTask = { kind: 'file'; file: FileItem } | { kind: 'folder'; folder: Folder };
 
 const fa = (n: number) => new Intl.NumberFormat('fa-IR').format(n);
 const dateText = (ms: number) => new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(new Date(ms));
@@ -62,6 +63,15 @@ function StatusPill({ scanState }: { scanState: string }) {
   return <span className={`ui-pill tone-${s.tone}`}>{s.text}</span>;
 }
 
+// An icon-only action button. The label is the accessible name and the tooltip.
+function IconAction({ icon, label, onClick, disabled, danger }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <button type="button" className={danger ? 'ia-btn is-danger' : 'ia-btn'} title={label} aria-label={label} onClick={onClick} disabled={disabled}>
+      <Icon name={icon} size={16} />
+    </button>
+  );
+}
+
 export function FilesSection() {
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [mode, setMode] = useState<'grid' | 'list'>('grid');
@@ -76,6 +86,7 @@ export function FilesSection() {
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null);
   const [versionsOf, setVersionsOf] = useState<FileItem | null>(null);
   const [nameTask, setNameTask] = useState<NameTask | null>(null);
+  const [moveTask, setMoveTask] = useState<MoveTask | null>(null);
   const [, setUploads] = useState<UploadProgress[]>([]);
 
   const open = useCallback(async (id: string | null) => {
@@ -143,6 +154,18 @@ export function FilesSection() {
     }
   };
 
+  const favorite = async (file: FileItem) => {
+    setBusy(true); setNotice(null);
+    try {
+      await api(`/api/v1/files/${file.id}/favorite`, { method: 'PUT', body: json({ enabled: true }) });
+      setNotice({ kind: 'success', text: 'به علاقه‌مندی‌ها افزوده شد' });
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'افزودن به علاقه‌مندی انجام نشد.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copyFile = (f: FileItem) => void act(() => api(`/api/v1/files/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'یک کپی مستقل از فایل ساخته شد');
   const copyFolder = (f: Folder) => void act(() => api(`/api/v1/folders/${f.id}/copy`, { method: 'POST', body: json({ targetFolderId: folderId }) }), 'کپی پوشه و محتویات آن ساخته شد');
 
@@ -161,6 +184,20 @@ export function FilesSection() {
     }
   };
 
+  const submitMove = (targetId: string | null) => {
+    const task = moveTask;
+    setMoveTask(null);
+    if (!task) return;
+    if (task.kind === 'file') {
+      if (targetId === task.file.folderId) return;
+      if (targetId === null) return;
+      void act(() => api(`/api/v1/files/${task.file.id}`, { method: 'PATCH', body: json({ folderId: targetId }) }), 'فایل به پوشه‌ی مقصد منتقل شد');
+    } else {
+      if (targetId === task.folder.parentId) return;
+      void act(() => api(`/api/v1/folders/${task.folder.id}`, { method: 'PATCH', body: json({ parentId: targetId }) }), 'پوشه به مقصد منتقل شد');
+    }
+  };
+
   const deleteFolder = (f: Folder) => {
     if (!window.confirm(`پوشه‌ی «${f.name}» حذف شود؟ فقط پوشه‌ی خالی حذف می‌شود.`)) return;
     void act(() => api(`/api/v1/folders/${f.id}`, { method: 'DELETE' }), 'پوشه حذف شد');
@@ -169,18 +206,6 @@ export function FilesSection() {
   const trashFile = (f: FileItem) => {
     if (!window.confirm(`«${f.name}» به سطل زباله منتقل شود؟`)) return;
     void act(() => api(`/api/v1/files/${f.id}`, { method: 'DELETE' }), 'فایل به سطل زباله رفت');
-  };
-
-  const favorite = async (file: FileItem) => {
-    setBusy(true); setNotice(null);
-    try {
-      await api(`/api/v1/files/${file.id}/favorite`, { method: 'PUT', body: json({ enabled: true }) });
-      setNotice({ kind: 'success', text: 'به علاقه‌مندی‌ها افزوده شد' });
-    } catch (e) {
-      setNotice({ kind: 'error', text: e instanceof ApiError ? e.code : 'افزودن به علاقه‌مندی انجام نشد.' });
-    } finally {
-      setBusy(false);
-    }
   };
 
   const toggleSelected = (id: string) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -198,25 +223,6 @@ export function FilesSection() {
 
   const moveFile = (fileId: string, target: string) => void act(() => api(`/api/v1/files/${fileId}`, { method: 'PATCH', body: json({ folderId: target }) }), 'فایل به پوشه‌ی مقصد منتقل شد');
   const moveFolder = (movingId: string, parentId: string | null) => void act(() => api(`/api/v1/folders/${movingId}`, { method: 'PATCH', body: json({ parentId }) }), 'پوشه به مقصد منتقل شد');
-
-  const fileMenu = (f: FileItem): MenuItem[] => [
-    { label: 'پیش‌نمایش', onSelect: () => void preview(f), disabled: !canPreview(f.name) || f.scanState !== 'clean' || !f.currentVersionId },
-    { label: 'نسخه‌ها', onSelect: () => setVersionsOf(f) },
-    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'file', id: f.id, name: f.name }) },
-    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'file', id: f.id, name: f.name }), disabled: f.scanState !== 'clean' },
-    { label: 'افزودن به علاقه‌مندی‌ها', onSelect: () => void favorite(f) },
-    { label: 'کپی', onSelect: () => copyFile(f) },
-    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-file', file: f }) },
-    { label: 'انتقال به سطل زباله', onSelect: () => trashFile(f), danger: true },
-  ];
-
-  const folderMenu = (f: Folder): MenuItem[] => [
-    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'کپی پوشه', onSelect: () => copyFolder(f) },
-    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
-    { label: 'حذف پوشه', onSelect: () => deleteFolder(f), danger: true },
-  ];
 
   if (error) return <div className="notice error">{error}</div>;
   if (!browse) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری فایل‌ها…</div>;
@@ -300,9 +306,13 @@ export function FilesSection() {
                     <strong>{f.name}</strong>
                     <small>پوشه</small>
                   </button>
-                  <div className="ui-card-foot">
-                    <span />
-                    <ActionMenu items={folderMenu(f)} label={`عملیات پوشه ${f.name}`} />
+                  <div className="ia-row">
+                    <IconAction icon="share" label="اشتراک‌گذاری" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })} />
+                    <IconAction icon="publish" label="انتشار عمومی" disabled={busy} onClick={() => setPublishTarget({ kind: 'folder', id: f.id, name: f.name })} />
+                    <IconAction icon="copy" label="کپی پوشه" disabled={busy} onClick={() => copyFolder(f)} />
+                    <IconAction icon="move" label="انتقال به پوشه‌ی دیگر" disabled={busy} onClick={() => setMoveTask({ kind: 'folder', folder: f })} />
+                    <IconAction icon="edit" label="تغییر نام" disabled={busy} onClick={() => setNameTask({ kind: 'rename-folder', folder: f })} />
+                    <IconAction icon="trash" label="حذف پوشه" danger disabled={busy} onClick={() => deleteFolder(f)} />
                   </div>
                 </article>
               ))}
@@ -315,11 +325,17 @@ export function FilesSection() {
                   </div>
                   <strong className="ui-card-title" title={f.name}>{f.name}</strong>
                   <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
-                  <div className="ui-card-foot">
-                    <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
-                      <Icon name="download" size={15} /> دریافت
-                    </button>
-                    <ActionMenu items={fileMenu(f)} label={`عملیات ${f.name}`} />
+                  <div className="ia-row">
+                    <IconAction icon="download" label="دریافت" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)} />
+                    <IconAction icon="eye" label="پیش‌نمایش" disabled={busy || !canPreview(f.name) || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void preview(f)} />
+                    <IconAction icon="history" label="نسخه‌ها" disabled={busy} onClick={() => setVersionsOf(f)} />
+                    <IconAction icon="share" label="اشتراک‌گذاری" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })} />
+                    <IconAction icon="publish" label="انتشار عمومی" disabled={busy || f.scanState !== 'clean'} onClick={() => setPublishTarget({ kind: 'file', id: f.id, name: f.name })} />
+                    <IconAction icon="favorites" label="افزودن به علاقه‌مندی‌ها" disabled={busy} onClick={() => void favorite(f)} />
+                    <IconAction icon="copy" label="کپی" disabled={busy} onClick={() => copyFile(f)} />
+                    <IconAction icon="move" label="انتقال به پوشه‌ی دیگر" disabled={busy} onClick={() => setMoveTask({ kind: 'file', file: f })} />
+                    <IconAction icon="edit" label="تغییر نام" disabled={busy} onClick={() => setNameTask({ kind: 'rename-file', file: f })} />
+                    <IconAction icon="trash" label="انتقال به سطل زباله" danger disabled={busy} onClick={() => trashFile(f)} />
                   </div>
                 </article>
               ))}
@@ -337,7 +353,7 @@ export function FilesSection() {
                     <th scope="col" className="c-num">نسخه‌ها</th>
                     <th scope="col">آخرین تغییر</th>
                     <th scope="col">وضعیت</th>
-                    <th scope="col" className="c-actions"><span className="sr-only">عملیات</span></th>
+                    <th scope="col" className="c-actions">عملیات</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -354,7 +370,16 @@ export function FilesSection() {
                       <td className="c-num" />
                       <td />
                       <td />
-                      <td className="c-actions"><ActionMenu items={folderMenu(f)} label={`عملیات پوشه ${f.name}`} /></td>
+                      <td className="c-actions">
+                        <div className="ia-row">
+                          <IconAction icon="share" label="اشتراک‌گذاری" disabled={busy} onClick={() => setShareTarget({ kind: 'folder', id: f.id, name: f.name })} />
+                          <IconAction icon="publish" label="انتشار عمومی" disabled={busy} onClick={() => setPublishTarget({ kind: 'folder', id: f.id, name: f.name })} />
+                          <IconAction icon="copy" label="کپی پوشه" disabled={busy} onClick={() => copyFolder(f)} />
+                          <IconAction icon="move" label="انتقال به پوشه‌ی دیگر" disabled={busy} onClick={() => setMoveTask({ kind: 'folder', folder: f })} />
+                          <IconAction icon="edit" label="تغییر نام" disabled={busy} onClick={() => setNameTask({ kind: 'rename-folder', folder: f })} />
+                          <IconAction icon="trash" label="حذف پوشه" danger disabled={busy} onClick={() => deleteFolder(f)} />
+                        </div>
+                      </td>
                     </tr>
                   ))}
                   {files.map((f) => (
@@ -371,11 +396,17 @@ export function FilesSection() {
                       <td>{dateText(f.updatedAt)}</td>
                       <td><StatusPill scanState={f.scanState} /></td>
                       <td className="c-actions">
-                        <div className="ui-row-actions">
-                          <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
-                            <Icon name="download" size={15} /> دریافت
-                          </button>
-                          <ActionMenu items={fileMenu(f)} label={`عملیات ${f.name}`} />
+                        <div className="ia-row">
+                          <IconAction icon="download" label="دریافت" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)} />
+                          <IconAction icon="eye" label="پیش‌نمایش" disabled={busy || !canPreview(f.name) || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void preview(f)} />
+                          <IconAction icon="history" label="نسخه‌ها" disabled={busy} onClick={() => setVersionsOf(f)} />
+                          <IconAction icon="share" label="اشتراک‌گذاری" disabled={busy} onClick={() => setShareTarget({ kind: 'file', id: f.id, name: f.name })} />
+                          <IconAction icon="publish" label="انتشار عمومی" disabled={busy || f.scanState !== 'clean'} onClick={() => setPublishTarget({ kind: 'file', id: f.id, name: f.name })} />
+                          <IconAction icon="favorites" label="افزودن به علاقه‌مندی‌ها" disabled={busy} onClick={() => void favorite(f)} />
+                          <IconAction icon="copy" label="کپی" disabled={busy} onClick={() => copyFile(f)} />
+                          <IconAction icon="move" label="انتقال به پوشه‌ی دیگر" disabled={busy} onClick={() => setMoveTask({ kind: 'file', file: f })} />
+                          <IconAction icon="edit" label="تغییر نام" disabled={busy} onClick={() => setNameTask({ kind: 'rename-file', file: f })} />
+                          <IconAction icon="trash" label="انتقال به سطل زباله" danger disabled={busy} onClick={() => trashFile(f)} />
                         </div>
                       </td>
                     </tr>
@@ -403,6 +434,15 @@ export function FilesSection() {
           confirmLabel={nameTask.kind === 'new-folder' ? 'ایجاد' : 'ذخیره'}
           onSubmit={submitName}
           onClose={() => setNameTask(null)}
+        />
+      )}
+      {moveTask && (
+        <MoveDialog
+          title={moveTask.kind === 'file' ? `انتقال «${moveTask.file.name}»` : `انتقال پوشه‌ی «${moveTask.folder.name}»`}
+          currentParentId={moveTask.kind === 'file' ? moveTask.file.folderId : moveTask.folder.parentId}
+          excludeFolderId={moveTask.kind === 'folder' ? moveTask.folder.id : undefined}
+          onPick={submitMove}
+          onClose={() => setMoveTask(null)}
         />
       )}
       {shareTarget && <ShareDialog target={shareTarget} onClose={() => setShareTarget(null)} />}
