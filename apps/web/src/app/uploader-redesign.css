@@ -343,3 +343,136 @@ a { transition: color var(--up-ease); }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* -------------------------------------------------------------------------
+   Section-specific polish — deliberate layouts for every product workspace
+   ------------------------------------------------------------------------- */
+
+/* Shared section rhythm */
+.app-shell :is(.users-summary,.dash-totals,.doc-layout,.doc-manage,.dash-grid) { gap: 16px !important; }
+.app-shell :is(.users-stat,.users-summary > *, .profile-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card,.access-card) {
+  background: var(--up-surface) !important; border: 1px solid var(--up-line) !important;
+  border-radius: var(--up-radius) !important; box-shadow: var(--up-shadow-sm) !important;
+}
+.app-shell :is(.users-stat,.profile-card,.report-card,.scan-card,.quar-card) { padding: 19px !important; }
+.app-shell :is(.users-stat span,.users-stat small,.users-quota-sub,.doc-count,.doc-row-body small,.doc-result-main small) { color: var(--up-muted) !important; }
+.app-shell .users-stat strong { color: var(--up-ink) !important; font-size: 27px; font-variant-numeric: tabular-nums; }
+.app-shell .users-tools { background: var(--up-surface-raised) !important; border-color: var(--up-line) !important; }
+.app-shell .users-table { color: var(--up-ink) !important; }
+.app-shell .users-table th { background: var(--up-surface-muted) !important; color: var(--up-muted) !important; border-color: var(--up-line) !important; }
+.app-shell .users-table td { border-color: var(--up-line) !important; }
+.app-shell .users-name strong,.app-shell .users-quota { color: var(--up-ink) !important; }
+.app-shell .users-role { background: var(--up-surface-muted) !important; color: var(--up-muted) !important; }
+.app-shell .users-role.role-super_admin { background: var(--up-primary-soft) !important; color: var(--up-primary) !important; }
+.app-shell .users-role.role-region_manager { background: var(--up-warning-soft) !important; color: var(--up-warning) !important; }
+.app-shell .users-state.is-on { background: var(--up-success-soft) !important; color: var(--up-success) !important; }
+.app-shell .users-state { background: var(--up-surface-muted) !important; color: var(--up-muted) !important; }
+
+/* File browser: clear toolbar, folder hierarchy and file tiles */
+.app-shell .fp-crumb { color: var(--up-primary) !important; }
+.app-shell .fp-crumb:hover { background: var(--up-primary-soft) !important; }
+.app-shell .fp-crumb.is-current { color: var(--up-ink) !important; }
+.app-shell .fp-tools { background: var(--up-surface-raised) !important; border-color: var(--up-line) !important; }
+.app-shell .fp-grid { gap: 14px !important; }
+.app-shell .fp-folder,.app-shell .fp-file {
+  border-color: var(--up-line) !important; border-radius: 15px !important;
+  background: var(--up-surface) !important; padding: 16px !important;
+  transition: transform var(--up-ease), border-color var(--up-ease), box-shadow var(--up-ease);
+}
+.app-shell .fp-folder:hover:not(:disabled),.app-shell .fp-file:hover { transform: translateY(-2px); border-color: var(--up-line-strong) !important; box-shadow: var(--up-shadow-md) !important; }
+.app-shell .fp-folder strong,.app-shell .fp-file strong { color: var(--up-ink) !important; }
+.app-shell .fp-folder small,.app-shell .fp-file small { color: var(--up-muted) !important; }
+.app-shell .fp-folder-icon { background: var(--up-warning-soft) !important; color: var(--up-warning) !important; }
+.app-shell .fp-file-icon { background: var(--up-primary-soft) !important; color: var(--up-primary) !important; }
+.app-shell .fp-view { background: var(--up-surface-muted) !important; }
+.app-shell .fp-view button { color: var(--up-muted) !important; }
+.app-shell .fp-view button.is-on { background: var(--up-surface) !important; color: var(--up-ink) !important; box-shadow: var(--up-shadow-sm) !important; }
+
+/* Documents and approvals */
+.app-shell .doc-layout { align-items: stretch !important; }
+.app-shell .doc-card-head { padding-bottom: 12px; border-bottom: 1px solid var(--up-line); }
+.app-shell .doc-card-head h3,.app-shell .doc-section h4 { color: var(--up-ink) !important; }
+.app-shell .doc-section { border-color: var(--up-line) !important; }
+.app-shell .doc-field { color: var(--up-muted) !important; }
+.app-shell .doc-row,.app-shell .doc-result { background: var(--up-surface-raised) !important; border-color: var(--up-line) !important; border-radius: 13px !important; }
+.app-shell .doc-row:hover,.app-shell .doc-result:hover { border-color: var(--up-line-strong) !important; background: var(--up-primary-soft) !important; }
+.app-shell .doc-result.is-active { border-color: var(--up-primary) !important; background: var(--up-primary-soft) !important; }
+.app-shell .doc-result-main strong,.app-shell .doc-row-body strong { color: var(--up-ink) !important; }
+.app-shell .doc-snippet { background: var(--up-surface-muted) !important; color: var(--up-muted) !important; }
+.app-shell .doc-empty-line { color: var(--up-muted) !important; }
+
+/* Reports and analytics */
+.app-shell :is(.report-grid,.reports-grid,.report-summary,.scan-summary,.quar-summary) {
+  gap: 15px !important;
+}
+.app-shell :is(.report-card,.report-panel,.reports-panel) {
+  border: 1px solid var(--up-line) !important; border-radius: var(--up-radius) !important;
+  background: var(--up-surface) !important; box-shadow: var(--up-shadow-sm) !important;
+}
+.app-shell :is(.report-card h2,.report-card h3,.report-panel h2,.report-panel h3) { color: var(--up-ink) !important; }
+.app-shell :is(.report-card p,.report-card small,.report-panel p,.report-panel small) { color: var(--up-muted) !important; }
+.app-shell :is(.report-card strong,.report-metric,.report-value) { color: var(--up-ink) !important; font-variant-numeric: tabular-nums; }
+
+/* Scan center, quarantine, shared files and recycle bin */
+.app-shell :is(.scan-card,.quar-card,.shared-card,.trash-card) { padding: 18px !important; }
+.app-shell :is(.scan-card h2,.scan-card h3,.quar-card h2,.quar-card h3,.shared-card h2,.trash-card h2) { color: var(--up-ink) !important; }
+.app-shell :is(.scan-card p,.quar-card p,.shared-card p,.trash-card p) { color: var(--up-muted) !important; }
+.app-shell :is(.scan-progress,.progress-track,.quota-track) { background: var(--up-surface-muted) !important; border-radius: 999px !important; overflow: hidden; }
+.app-shell :is(.scan-progress > span,.progress-track > span,.quota-track > span) { background: var(--up-primary) !important; border-radius: inherit; }
+.app-shell :is(.quar-row,.shared-row,.trash-row,.audit-item) { border-color: var(--up-line) !important; border-radius: 12px; }
+.app-shell :is(.quar-row,.shared-row,.trash-row):hover { background: var(--up-surface-raised) !important; }
+
+/* Profile, sessions and access requests */
+.app-shell :is(.profile-card,.profile-panel,.sessions-card,.access-request-card) { padding: 20px !important; }
+.app-shell :is(.profile-card h2,.profile-card h3,.profile-panel h2,.sessions-card h2) { color: var(--up-ink) !important; }
+.app-shell :is(.profile-card p,.profile-panel p,.sessions-card small) { color: var(--up-muted) !important; }
+.app-shell :is(.session-row,.access-request-row,.profile-row) { border-color: var(--up-line) !important; }
+.app-shell :is(.session-row,.access-request-row):hover { background: var(--up-surface-raised) !important; }
+
+/* Library dashboard and publication administration */
+.app-shell :is(.ld-card,.ld-toolbar,.ld-table-wrap) { background: var(--up-surface) !important; border: 1px solid var(--up-line) !important; border-radius: var(--up-radius) !important; }
+.app-shell .ld-card { padding: 18px !important; box-shadow: var(--up-shadow-sm) !important; }
+.app-shell :is(.ld-card h2,.ld-card h3,.ld-card strong) { color: var(--up-ink) !important; }
+.app-shell :is(.ld-card p,.ld-card small,.ld-muted) { color: var(--up-muted) !important; }
+
+/* Dialogs, dropdowns and floating action surfaces */
+.app-shell :is(.action-menu,.action-menu-content,.dropdown-menu,[data-radix-popper-content-wrapper] > *) {
+  border: 1px solid var(--up-line) !important; border-radius: 14px !important;
+  background: var(--up-surface) !important; color: var(--up-ink) !important; box-shadow: var(--up-shadow-lg) !important;
+}
+.app-shell :is(.action-menu button,.dropdown-menu button):hover { background: var(--up-primary-soft) !important; }
+
+/* Reduce visual noise while keeping interactions discoverable */
+.app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card) {
+  box-shadow: var(--up-shadow-sm) !important;
+}
+.app-shell :is(.fp-card,.doc-card,.users-card,.dash-card,.report-card,.scan-card,.quar-card,.shared-card,.trash-card):focus-within {
+  border-color: var(--up-line-strong) !important;
+}
+
+/* Responsive page-specific behavior */
+@media (max-width: 900px) {
+  .app-shell .doc-layout,.app-shell .doc-manage { grid-template-columns: minmax(0,1fr) !important; }
+  .app-shell .users-summary { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+}
+@media (max-width: 600px) {
+  .app-shell .fp-tools { align-items: stretch !important; }
+  .app-shell .fp-search { max-width: none !important; flex-basis: 100% !important; }
+  .app-shell .fp-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; padding: 12px !important; gap: 9px !important; }
+  .app-shell .fp-folder,.app-shell .fp-file { padding: 12px !important; }
+  .app-shell .users-summary { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  .app-shell .users-stat { padding: 13px !important; }
+  .app-shell .doc-actions { justify-content: stretch !important; }
+  .app-shell .doc-actions > * { flex: 1 1 auto; }
+  .app-shell .doc-row,.app-shell .doc-result { align-items: flex-start !important; }
+}
+@media (max-width: 360px) {
+  .app-shell .fp-grid,.app-shell .users-summary { grid-template-columns: minmax(0,1fr) !important; }
+}
+
+/* High contrast preference */
+@media (prefers-contrast: more) {
+  :root { --up-line: #9aaea4; --up-line-strong: #6e897b; --up-muted: #43584e; }
+  :root[data-theme="dark"] { --up-line: #61796d; --up-line-strong: #8ba99a; --up-muted: #c1d1c8; }
+}
