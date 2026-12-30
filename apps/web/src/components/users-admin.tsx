@@ -7,6 +7,7 @@ import { api, ApiError, json } from '@/lib/api';
 import type { IssuedPassword } from '@/components/issued-password-dialog';
 import { PasswordInput } from '@/components/password-input';
 import { Dialog } from '@/components/ui-primitives';
+import { Icon } from '@/components/icons';
 
 // Full user administration. The server decides what each role may see and change (region scope, self-protection);
 // this screen only offers the actions that the server accepts for the current role.
@@ -53,6 +54,7 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [orgUnitFilter, setOrgUnitFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
   const [dialog, setDialog] = useState<null | 'create' | 'import' | 'limits' | 'org' | 'profiles' | 'transfer' | 'groups' | 'sessions' | 'custom-roles'>(null);
@@ -84,8 +86,13 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
     if (roleFilter !== 'all' && u.role !== roleFilter) return false;
     if (statusFilter === 'active' && u.status !== 'active') return false;
     if (statusFilter === 'disabled' && u.status === 'active') return false;
+    if (statusFilter === 'locked' && !u.locked) return false;
+    if (statusFilter === 'password' && !u.mustChangePassword) return false;
+    if (orgUnitFilter !== 'all' && (u.orgUnit ?? '') !== orgUnitFilter) return false;
     return true;
-  }), [users, query, roleFilter, statusFilter]);
+  }), [users, query, roleFilter, statusFilter, orgUnitFilter]);
+  const hasUserFilters = Boolean(query || roleFilter !== 'all' || statusFilter !== 'all' || orgUnitFilter !== 'all');
+  const clearUserFilters = () => { setQuery(''); setRoleFilter('all'); setStatusFilter('all'); setOrgUnitFilter('all'); };
 
   const act = async (work: () => Promise<unknown>, success: string) => {
     setBusy(true); setNotice(null);
@@ -114,16 +121,20 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
   };
 
   const canManage = (u: AdminUser) => u.id !== actor.id && (isSuper ? true : u.role === 'user' && u.managedBy === actor.id);
+  const activeUsers = users.filter((u) => u.status === 'active').length;
+  const managerUsers = users.filter((u) => u.role === 'super_admin' || u.role === 'region_manager').length;
+  const totalFiles = users.reduce((sum, u) => sum + Number(u.usage.fileCount || 0), 0);
+  const activePercent = users.length ? Math.round((activeUsers / users.length) * 100) : 0;
 
   return (
-    <section className="panel">
+    <section className="panel users-admin">
       <div className="panel-head">
         <div>
           <h3>{t("مدیریت کاربران")}</h3>
-          <div className="muted">{t(isSuper ? 'همه‌ی کاربران سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
+          <div className="muted">{t(isSuper ? 'کاربران قابل مشاهده در سازمان' : 'کاربران زیرمجموعه‌ی شما')} · {fa(visible.length, locale)} {t('مورد')}</div>
         </div>
         <div className="toolbar">
-          <input className="input search" placeholder={t("جست‌وجوی نام یا ایمیل…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input search" type="search" aria-label={t("جست‌وجوی نام یا ایمیل")} placeholder={t("جست‌وجوی نام یا ایمیل…")} value={query} onChange={(e) => setQuery(e.target.value)} />
           <select className="input" style={{ width: 'auto' }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label={t("فیلتر نقش")}>
             <option value="all">{t("همه‌ی نقش‌ها")}</option>
             {Object.entries(roleNames).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -132,19 +143,44 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
             <option value="all">{t("همه‌ی وضعیت‌ها")}</option>
             <option value="active">{t("فعال")}</option>
             <option value="disabled">{t("غیرفعال")}</option>
+            <option value="locked">{t("حساب‌های قفل‌شده")}</option>
+            <option value="password">{t("نیازمند تغییر گذرواژه")}</option>
           </select>
-          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}>{t("قالب‌های سهمیه")}</button>}
-          {isSuper && <button className="btn" onClick={() => setDialog('org')}>{t("واحد سازمانی جدید")}</button>}
-          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}>{t("گروه‌های سازمانی")}</button>}
-          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}>{t("نقش‌ها و مجوزهای سفارشی")}</button>}
-          {canCreate && <button className="btn" onClick={() => setDialog('import')}>{t("ورود از CSV")}</button>}
-          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}>{t("＋ کاربر جدید")}</button>}
+          <select className="input" style={{ width: 'auto' }} value={orgUnitFilter} onChange={(e) => setOrgUnitFilter(e.target.value)} aria-label={t("فیلتر واحد سازمانی")}>
+            <option value="all">{t("همه‌ی واحدها")}</option>
+            {orgUnits.map((unit) => <option key={unit.id} value={unit.name}>{unit.name}</option>)}
+          </select>
+          {isSuper && <button className="btn" onClick={() => setDialog('profiles')}><Icon name="reports" size={16} />{t("قالب‌های سهمیه")}</button>}
+          {isSuper && <button className="btn" onClick={() => setDialog('org')}><Icon name="categories" size={16} />{t("واحد سازمانی جدید")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('groups')}><Icon name="users" size={16} />{t("گروه‌های سازمانی")}</button>}
+          {actor.role !== 'user' && <button className="btn" onClick={() => setDialog('custom-roles')}><Icon name="key" size={16} />{t("نقش‌ها و مجوزهای سفارشی")}</button>}
+          {canCreate && <button className="btn" onClick={() => setDialog('import')}><Icon name="upload" size={16} />{t("ورود از CSV")}</button>}
+          {hasUserFilters && <button className="btn" onClick={clearUserFilters}><Icon name="edit" size={15} />{t("پاک‌کردن فیلترها")}</button>}
+          {canCreate && <button className="btn primary" onClick={() => setDialog('create')}><Icon name="plus" size={16} />{t("کاربر جدید")}</button>}
         </div>
       </div>
 
       {notice && <div className={`notice ${notice.kind === 'error' ? 'error' : 'success'}`} style={{ margin: 16 }}>{t(notice.text)}</div>}
 
-      <section style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
+      <div className="users-summary" aria-label="خلاصه کاربران">
+        <article className="users-stat"><span>کل اعضای سازمان</span><strong>{fa(users.length, locale)}</strong><small>از میان کاربران بارگذاری‌شده</small></article>
+        <article className="users-stat"><span>حساب‌های فعال</span><strong>{fa(activeUsers, locale)}</strong><small>{fa(activePercent, locale)}٪ از کل اعضا</small><i className="users-stat-ring" style={{ background: `conic-gradient(var(--up-primary) ${activePercent}%, var(--up-surface-muted) 0)` }} /></article>
+        <article className="users-stat"><span>مدیران و سرپرستان</span><strong>{fa(managerUsers, locale)}</strong><small>مدیر ارشد و مدیر منطقه</small></article>
+        <article className="users-stat"><span>فایل‌های ثبت‌شده</span><strong>{fa(totalFiles, locale)}</strong><small>مجموع فایل‌های کاربران قابل مشاهده</small></article>
+      </div>
+
+      <section className="users-insights" aria-label="نمای تحلیلی کاربران">
+        <div className="users-insights-head"><div><h4>ترکیب اعضای سازمان</h4><p>نمای سریع نقش‌ها و وضعیت حساب‌ها</p></div><span className="users-insights-total">{fa(users.length, locale)} عضو</span></div>
+        <div className="users-role-bars">
+          {Object.entries(roleNames).map(([role, label]) => {
+            const count = users.filter((u) => u.role === role).length;
+            const pct = users.length ? Math.round((count / users.length) * 100) : 0;
+            return <div className={`users-role-bar role-${role}`} key={role}><div><span>{t(label)}</span><strong>{fa(count, locale)}</strong></div><div className="users-role-track"><span style={{ width: `${pct}%` }} /></div></div>;
+          })}
+        </div>
+      </section>
+
+      <section className="users-hierarchy-section" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
         <h4 style={{ margin: '0 0 12px', fontSize: 13 }}>{t("نمودار سلسله‌مراتب سازمانی")}</h4>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
           {users.filter((u) => u.role !== 'user' && (isSuper || u.id === actor.id)).map((manager) => (
@@ -164,8 +200,8 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
         </div>
       </section>
 
-      <div className="table-wrap">
-        <table>
+      <div className="users-table-wrap">
+        <table className="users-table">
           <thead><tr><th>{t("کاربر")}</th><th>{t("نقش")}</th><th>{t("مدیر مستقیم")}</th><th>{t("واحد")}</th><th>{t("مصرف و سهمیه")}</th><th>{t("فایل‌ها")}</th><th>{t("وضعیت")}</th><th>{t("عملیات")}</th></tr></thead>
           <tbody>
             {visible.map((u) => {
@@ -175,30 +211,31 @@ export function UsersAdmin({ actor, onIssued }: { actor: Actor; onIssued: (data:
               const manage = canManage(u);
               return (
                 <tr key={u.id}>
-                  <td><div>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</div><div className="muted" dir="ltr">{u.email}</div></td>
-                  <td>{t(roleNames[u.role] ?? u.role)}{u.customRoleName && <div className="muted">{u.customRoleName}</div>}</td>
-                  <td>{u.orgUnit ?? '—'}</td>
-                  <td style={{ minWidth: 190 }}>
+                  <td data-label="کاربر"><div className="users-person"><span className="users-avatar">{u.firstName.trim().slice(0, 1) || '•'}</span><span className="users-name"><strong>{u.firstName} {u.lastName}{u.id === actor.id && <span className="muted"> {t("(شما)")}</span>}</strong><small dir="ltr">{u.email}</small></span></div></td>
+                  <td data-label="نقش"><span className={`users-role role-${u.role}`}>{t(roleNames[u.role] ?? u.role)}</span>{u.customRoleName && <div className="muted">{u.customRoleName}</div>}</td>
+                  <td data-label="مدیر مستقیم">{users.find((manager) => manager.id === u.managedBy)?.firstName ?? '—'} {users.find((manager) => manager.id === u.managedBy)?.lastName ?? ''}</td>
+                  <td data-label="واحد سازمانی">{u.orgUnit ?? '—'}</td>
+                  <td data-label="مصرف و سهمیه" style={{ minWidth: 190 }}>
                     <div className={`bar ${pct >= 90 ? 'bar-full' : ''}`}>
                       <div className="progress" style={{ marginTop: 0 }}><span style={{ width: `${pct}%` }} /></div>
                     </div>
                     <div className="muted">{bytes(used, locale)} از {bytes(quota, locale)}</div>
                   </td>
-                  <td>{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
-                  <td>
-                    {u.status === 'active' ? <span className="status clean">{t("فعال")}</span> : <span className="status failed">{t("غیرفعال")}</span>}
+                  <td data-label="فایل‌ها">{fa(u.usage.fileCount, locale)} از {u.maxFiles === null ? '∞' : fa(u.maxFiles, locale)}</td>
+                  <td data-label="وضعیت">
+                    {u.status === 'active' ? <span className="users-state is-on">{t("فعال")}</span> : <span className="users-state">{t("غیرفعال")}</span>}
                     {u.mustChangePassword && <div className="muted">{t("نیاز به تغییر رمز")}</div>}
                     {u.locked && <div className="muted" style={{ color: 'var(--red)' }}>{t("قفل موقت")}</div>}
                   </td>
-                  <td>
+                  <td data-label="عملیات">
                     {manage ? (
                       <div className="actions">
-                        {u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('limits'); }}>{t("سهمیه")}</button>}
-                        <button className="btn small" disabled={busy} onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button>
-                        <button className="btn small" disabled={busy} onClick={() => resetPassword(u)}>{t("بازنشانی رمز")}</button>
-                        {isSuper && u.role !== 'super_admin' && <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('transfer'); }}>{t("انتقال به مدیر دیگر")}</button>}
-                        <button className="btn small" disabled={busy} onClick={() => { if (window.confirm('تمام نشست‌های فعال این کاربر خاتمه یابد؟')) void act(() => api(`/api/v1/users/${u.id}/revoke-sessions`, { method: 'POST', body: '{}' }), 'همه نشست‌های کاربر خاتمه یافت'); }}>{t("خروج از همه دستگاه‌ها")}</button>
-                        <button className="btn small" disabled={busy} onClick={() => { setTarget(u); setDialog('sessions'); }}>{t("مدیریت نشست‌ها")}</button>
+                        {u.role !== 'super_admin' && <button className="btn small user-action user-action-limits" disabled={busy} title={t("سهمیه")} onClick={() => { setTarget(u); setDialog('limits'); }}><Icon name="reports" size={15} />{t("سهمیه")}</button>}
+                        <button className="btn small user-action user-action-status" disabled={busy} onClick={() => toggleStatus(u)}><Icon name={u.status === 'active' ? 'logout' : 'users'} size={15} />{u.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</button>
+                        <button className="btn small user-action user-action-password" disabled={busy} onClick={() => resetPassword(u)}><Icon name="key" size={15} />{t("بازنشانی رمز")}</button>
+                        {isSuper && u.role !== 'super_admin' && <button className="btn small user-action user-action-transfer" disabled={busy} onClick={() => { setTarget(u); setDialog('transfer'); }}><Icon name="shared" size={15} />{t("انتقال به مدیر دیگر")}</button>}
+                        <button className="btn small user-action user-action-revoke" disabled={busy} onClick={() => { if (window.confirm('تمام نشست‌های فعال این کاربر خاتمه یابد؟')) void act(() => api(`/api/v1/users/${u.id}/revoke-sessions`, { method: 'POST', body: '{}' }), 'همه نشست‌های کاربر خاتمه یافت'); }}><Icon name="logout" size={15} />{t("خروج از همه دستگاه‌ها")}</button>
+                        <button className="btn small user-action user-action-sessions" disabled={busy} onClick={() => { setTarget(u); setDialog('sessions'); }}><Icon name="profile" size={15} />{t("مدیریت نشست‌ها")}</button>
                       </div>
                     ) : <span className="muted">{t("فقط مشاهده")}</span>}
                   </td>

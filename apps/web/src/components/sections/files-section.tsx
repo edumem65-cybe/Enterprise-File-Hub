@@ -66,7 +66,15 @@ export function FilesSection() {
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [mode, setMode] = useState<'grid' | 'list'>('grid');
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<'date' | 'name' | 'size'>('date');
+  const [globalSearch, setGlobalSearch] = useState(false);
+  const [globalResults, setGlobalResults] = useState<FileItem[]>([]);
+  const [globalLoading, setGlobalLoading] = useState(false);
+  const [globalError, setGlobalError] = useState('');
+  const [sort, setSort] = useState<'date' | 'oldest' | 'name' | 'size'>('date');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [scanFilter, setScanFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('all');
+  const [sizeFilter, setSizeFilter] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -106,15 +114,42 @@ export function FilesSection() {
   };
 
   const q = query.trim().toLowerCase();
-  const folders = useMemo(() => (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q]);
+  useEffect(() => {
+    if (!globalSearch || q.length < 2) { setGlobalResults([]); setGlobalError(''); setGlobalLoading(false); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setGlobalLoading(true); setGlobalError('');
+      api<FileItem[]>(`/api/v1/files/search?q=${encodeURIComponent(q)}`)
+        .then((rows) => { if (!cancelled) setGlobalResults(rows); })
+        .catch((e) => { if (!cancelled) { setGlobalResults([]); setGlobalError(e instanceof ApiError ? e.code : 'جست‌وجوی سراسری انجام نشد.'); } })
+        .finally(() => { if (!cancelled) setGlobalLoading(false); });
+    }, 280);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [globalSearch, q]);
+  const folders = useMemo(() => globalSearch ? [] : (browse?.folders ?? []).filter((f) => !q || f.name.toLowerCase().includes(q)), [browse, q, globalSearch]);
   const files = useMemo(() => {
-    const list = (browse?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q));
+    const list = (globalSearch ? globalResults : (browse?.files ?? [])).filter((f) => {
+      if (q && !f.name.toLowerCase().includes(q)) return false;
+      if (scanFilter !== 'all' && f.scanState !== scanFilter) return false;
+      const age = Date.now() - f.updatedAt;
+      if (dateFilter === 'today' && age > 86400000) return false;
+      if (dateFilter === 'week' && age > 7 * 86400000) return false;
+      if (dateFilter === 'month' && age > 30 * 86400000) return false;
+      const size = Number(f.sizeBytes);
+      if (sizeFilter === 'small' && size >= 10 * 1024 * 1024) return false;
+      if (sizeFilter === 'medium' && (size < 10 * 1024 * 1024 || size >= 100 * 1024 * 1024)) return false;
+      if (sizeFilter === 'large' && size < 100 * 1024 * 1024) return false;
+      const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
+      const kind = /^(png|jpe?g|gif|webp|svg|bmp)$/.test(ext) ? 'image' : /^(pdf|docx?|odt|txt|rtf)$/.test(ext) ? 'document' : /^(xlsx?|csv|ods)$/.test(ext) ? 'sheet' : /^(pptx?|odp)$/.test(ext) ? 'presentation' : 'other';
+      return typeFilter === 'all' || kind === typeFilter;
+    });
     return [...list].sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name, 'fa');
       if (sort === 'size') return Number(b.sizeBytes) - Number(a.sizeBytes);
+      if (sort === 'oldest') return a.updatedAt - b.updatedAt;
       return b.updatedAt - a.updatedAt;
     });
-  }, [browse, q, sort]);
+  }, [browse, q, sort, typeFilter, scanFilter, dateFilter, sizeFilter, globalSearch, globalResults]);
 
   const download = async (file: FileItem) => {
     if (!file.currentVersionId || file.scanState !== 'clean') return;
@@ -211,17 +246,19 @@ export function FilesSection() {
   ];
 
   const folderMenu = (f: Folder): MenuItem[] => [
-    { label: 'اشتراک‌گذاری', onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'انتشار عمومی', onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
-    { label: 'کپی پوشه', onSelect: () => copyFolder(f) },
-    { label: 'تغییر نام', onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
-    { label: 'حذف پوشه', onSelect: () => deleteFolder(f), danger: true },
+    { label: 'اشتراک‌گذاری', icon: <Icon name="share" size={16} />, onSelect: () => setShareTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'انتشار عمومی', icon: <Icon name="publish" size={16} />, onSelect: () => setPublishTarget({ kind: 'folder', id: f.id, name: f.name }) },
+    { label: 'کپی پوشه', icon: <Icon name="copy" size={16} />, onSelect: () => copyFolder(f) },
+    { label: 'تغییر نام', icon: <Icon name="edit" size={16} />, onSelect: () => setNameTask({ kind: 'rename-folder', folder: f }) },
+    { label: 'حذف پوشه', icon: <Icon name="trash" size={16} />, onSelect: () => deleteFolder(f), danger: true },
   ];
 
   if (error) return <div className="notice error">{error}</div>;
   if (!browse) return <div className="loading-state"><span className="loading-spinner" aria-hidden="true" /> در حال بارگذاری فایل‌ها…</div>;
 
   const empty = folders.length === 0 && files.length === 0;
+  const activeFilters = [typeFilter !== 'all', scanFilter !== 'all', dateFilter !== 'all', sizeFilter !== 'all'].filter(Boolean).length;
+  const clearFilters = () => { setQuery(''); setTypeFilter('all'); setScanFilter('all'); setDateFilter('all'); setSizeFilter('all'); setSort('date'); setGlobalResults([]); setGlobalError(''); };
 
   return (
     <section className="fs-section" aria-label="فایل‌های من">
@@ -241,14 +278,41 @@ export function FilesSection() {
       <div className="ui-toolbar" role="toolbar" aria-label="ابزار فهرست">
         <label className="ui-search">
           <Icon name="search" size={17} />
-          <input type="search" placeholder="جست‌وجو در این پوشه" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در پوشه" />
+          <input type="search" placeholder={globalSearch ? 'جست‌وجو در همه فایل‌های شما و زیرمجموعه…' : 'نام فایل، پسوند یا بخشی از نام را بنویسید…'} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
+          {query && <button type="button" className="ui-search-clear" aria-label="پاک کردن جست‌وجو" onClick={() => setQuery('')}>×</button>}
         </label>
+        <button type="button" className={`ui-global-search ${globalSearch ? 'is-active' : ''}`} aria-pressed={globalSearch} onClick={() => { setGlobalSearch((v) => !v); setGlobalResults([]); setGlobalError(''); }}><Icon name="search" size={15} /> {globalSearch ? 'جست‌وجوی همه فایل‌های شما' : 'فقط این پوشه'}</button>
         <label className="ui-select">
           <span className="sr-only">مرتب‌سازی</span>
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="date">جدیدترین</option>
+            <option value="oldest">قدیمی‌ترین</option>
             <option value="name">نام</option>
-            <option value="size">حجم</option>
+            <option value="size">بیشترین حجم</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">نوع فایل</span>
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="فیلتر نوع فایل">
+            <option value="all">همه نوع فایل</option><option value="document">اسناد</option><option value="image">تصاویر</option><option value="sheet">صفحه‌گسترده</option><option value="presentation">ارائه‌ها</option><option value="other">سایر فایل‌ها</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">بازه زمانی</span>
+          <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} aria-label="فیلتر بازه زمانی">
+            <option value="all">هر زمان</option><option value="today">۲۴ ساعت اخیر</option><option value="week">۷ روز اخیر</option><option value="month">۳۰ روز اخیر</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">حجم فایل</span>
+          <select value={sizeFilter} onChange={(e) => setSizeFilter(e.target.value)} aria-label="فیلتر حجم فایل">
+            <option value="all">هر حجمی</option><option value="small">کمتر از ۱۰ مگابایت</option><option value="medium">۱۰ تا ۱۰۰ مگابایت</option><option value="large">بیشتر از ۱۰۰ مگابایت</option>
+          </select>
+        </label>
+        <label className="ui-select">
+          <span className="sr-only">وضعیت بررسی امنیتی</span>
+          <select value={scanFilter} onChange={(e) => setScanFilter(e.target.value)} aria-label="فیلتر وضعیت بررسی">
+            <option value="all">همه وضعیت‌ها</option><option value="clean">سالم</option><option value="queued">در صف بررسی</option><option value="scanning">در حال بررسی</option><option value="rejected">ردشده</option><option value="quarantined">قرنطینه</option><option value="failed">ناموفق</option>
           </select>
         </label>
         <div className="ui-segment" role="group" aria-label="نوع نمایش">
@@ -264,6 +328,11 @@ export function FilesSection() {
         </button>
       </div>
 
+      <div className="ui-results-bar" aria-live="polite">
+        <span>{globalSearch ? (q.length < 2 ? 'برای جست‌وجوی سراسری حداقل ۲ نویسه وارد کنید' : globalLoading ? 'در حال جست‌وجو در فایل‌های شما و زیرمجموعه…' : `${fa(files.length)} نتیجه از همه پوشه‌های مجاز`) : `${fa(folders.length + files.length)} مورد در این نما`}</span>
+        {(query || activeFilters > 0) && <button type="button" onClick={clearFilters}>× پاک‌کردن جست‌وجو و فیلترها</button>}
+      </div>
+
       {selectedIds.length > 0 && (
         <div className="ui-bulk" role="status">
           <span><strong>{fa(selectedIds.length)}</strong> مورد انتخاب شده</span>
@@ -275,6 +344,7 @@ export function FilesSection() {
         </div>
       )}
 
+      {globalError && <div className="notice error">{globalError}</div>}
       {notice && <div className={notice.kind === 'error' ? 'notice error' : 'notice success'}>{notice.text}</div>}
 
       <div className="files-layout">
@@ -316,6 +386,7 @@ export function FilesSection() {
                   <strong className="ui-card-title" title={f.name}>{f.name}</strong>
                   <small>{bytesText(f.sizeBytes)} · {fa(f.versionCount)} نسخه</small>
                   <div className="ui-card-foot">
+                    {globalSearch && <button className="btn small" disabled={busy} onClick={() => { setGlobalSearch(false); void open(f.folderId); }}><Icon name="folder" size={15} /> محل فایل</button>}
                     <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
                       <Icon name="download" size={15} /> دریافت
                     </button>
@@ -372,6 +443,7 @@ export function FilesSection() {
                       <td><StatusPill scanState={f.scanState} /></td>
                       <td className="c-actions">
                         <div className="ui-row-actions">
+                          {globalSearch && <button className="btn small" disabled={busy} onClick={() => { setGlobalSearch(false); void open(f.folderId); }}><Icon name="folder" size={15} /> محل فایل</button>}
                           <button className="btn small" disabled={busy || f.scanState !== 'clean' || !f.currentVersionId} onClick={() => void download(f)}>
                             <Icon name="download" size={15} /> دریافت
                           </button>
