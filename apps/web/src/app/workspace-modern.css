@@ -1583,3 +1583,82 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .users-admin .user-action,
   .app-shell .users-admin > .panel-head .toolbar .btn { transition:none!important; }
 }
+
+
+/* Jalali picker token alignment and calendar interaction states. */
+.app-shell .document-management-panel .jalali-picker-trigger {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-height:44px;padding:9px 12px;border-color:var(--line-strong)!important;
+  border-radius:11px;background:var(--surface)!important;color:var(--ink)!important;
+  text-align:start;transition:border-color .16s,box-shadow .16s,background .16s;
+}
+.app-shell .document-management-panel .jalali-picker-trigger:hover:not(:disabled) {
+  border-color:var(--focus)!important;background:var(--surface-subtle)!important;
+}
+.app-shell .document-management-panel .jalali-picker-trigger:focus-visible,
+.app-shell .document-management-panel .jalali-picker-clear:focus-visible,
+.app-shell .document-management-panel .jalali-calendar button:focus-visible {
+  outline:3px solid color-mix(in srgb,var(--focus) 55%,transparent)!important;outline-offset:2px;
+}
+.app-shell .document-management-panel .jalali-picker-trigger svg {
+  width:18px;height:18px;flex:0 0 18px;fill:none;stroke:var(--primary);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.app-shell .document-management-panel .jalali-picker-placeholder { color:var(--muted); }
+.app-shell .document-management-panel .jalali-picker-clear {
+  width:32px;height:32px;flex:0 0 32px;border:1px solid var(--line);
+  background:var(--surface-muted)!important;color:var(--muted)!important;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.app-shell .document-management-panel .jalali-picker-clear:hover { border-color:var(--red)!important;background:var(--red-soft)!important;color:var(--red)!important; }
+.app-shell .document-management-panel .jalali-calendar {
+  width:min(340px,calc(100vw - 32px));padding:14px;
+  border:1px solid var(--line-strong)!important;border-radius:17px;
+  background:var(--surface)!important;color:var(--ink)!important;box-shadow:var(--shadow-md);
+  animation:jalali-calendar-in .16s ease-out;
+}
+@keyframes jalali-calendar-in { from { opacity:0;transform:translateY(-5px) scale(.985); } to { opacity:1;transform:translateY(0) scale(1); } }
+.app-shell .document-management-panel .jalali-calendar-header { grid-template-columns:38px 1fr 38px;gap:8px;margin-bottom:13px; }
+.app-shell .document-management-panel .jalali-calendar-header button {
+  min-height:36px;border:1px solid var(--line)!important;border-radius:10px;
+  background:var(--surface-subtle)!important;color:var(--ink)!important;font-size:18px;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.app-shell .document-management-panel .jalali-calendar-header button:hover { border-color:var(--focus)!important;background:var(--primary-soft)!important;color:var(--primary)!important; }
+.app-shell .document-management-panel .jalali-calendar-month { display:grid;gap:2px; }
+.app-shell .document-management-panel .jalali-calendar-month strong { color:var(--ink);font-size:14px;font-weight:800; }
+.app-shell .document-management-panel .jalali-calendar-month span { color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums; }
+.app-shell .document-management-panel .jalali-calendar-weekdays { color:var(--muted);font-size:11px;font-weight:750; }
+.app-shell .document-management-panel .jalali-calendar-days { gap:5px; }
+.app-shell .document-management-panel .jalali-calendar-day {
+  min-height:37px;border:1px solid transparent!important;border-radius:10px;
+  background:transparent!important;color:var(--ink)!important;font-size:12px;font-weight:600;
+  font-variant-numeric:tabular-nums;transition:background .14s,border-color .14s,color .14s,transform .14s;
+}
+.app-shell .document-management-panel .jalali-calendar-day:hover { border-color:var(--line-strong)!important;background:var(--surface-muted)!important;transform:translateY(-1px); }
+.app-shell .document-management-panel .jalali-calendar-day.is-outside { color:var(--muted)!important;opacity:.48; }
+.app-shell .document-management-panel .jalali-calendar-day.is-today { border-color:var(--focus)!important;color:var(--primary)!important;font-weight:850; }
+.app-shell .document-management-panel .jalali-calendar-day.is-selected,
+.app-shell .document-management-panel .jalali-calendar-day.is-selected:hover {
+  border-color:var(--primary)!important;background:var(--primary)!important;color:#fff!important;
+  box-shadow:0 3px 9px rgba(23,107,88,.2);transform:none;
+}
+.app-shell .document-management-panel .jalali-calendar-footer {
+  align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:11px;
+  border-top:1px solid var(--line);color:var(--muted);font-size:10px;
+}
+.app-shell .document-management-panel .jalali-calendar-footer span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.app-shell .document-management-panel .jalali-calendar-footer button {
+  min-height:32px;padding:5px 12px;border:1px solid var(--line)!important;border-radius:9px;
+  background:var(--primary-soft)!important;color:var(--primary)!important;font-size:11px;font-weight:750;
+}
+:root[data-theme="dark"] .app-shell .document-management-panel .jalali-calendar {
+  background:#172720!important;border-color:#365345!important;color:#e6f1eb!important;
+}
+:root[data-theme="dark"] .app-shell .document-management-panel .jalali-calendar-day { color:#dcebe2!important; }
+:root[data-theme="dark"] .app-shell .document-management-panel .jalali-calendar-day:hover { background:#294638!important; }
+:root[data-theme="dark"] .app-shell .document-management-panel .jalali-calendar-day.is-selected { background:var(--primary)!important;color:#fff!important; }
+@media(prefers-reduced-motion:reduce) {
+  .app-shell .document-management-panel .jalali-calendar,
+  .app-shell .document-management-panel .jalali-picker-trigger,
+  .app-shell .document-management-panel .jalali-calendar button { animation:none!important;transition:none!important; }
+}
