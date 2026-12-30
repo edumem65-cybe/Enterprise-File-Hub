@@ -1,0 +1,63 @@
+# Uploader Design System v2
+
+The approved product direction is **Emerald / Deep Forest / Rounded / Compact / Rich Motion**.
+
+## Design principles
+
+- **Emerald is the product/action color.** Use it for primary actions, active navigation, selected filters, progress and positive emphasis. Do not use it as a substitute for destructive or warning colors.
+- **Deep Forest is the dark canvas.** Use layered green-charcoal surfaces rather than pure black. Keep borders visible and secondary text readable.
+- **Rounded geometry is consistent.** Small controls use compact radii; cards and dialogs use larger radii. Avoid mixing sharp and pill-shaped containers without semantic reason.
+- **Compact is an information-density choice, not a typography reduction.** Tighten vertical rhythm, card padding and table spacing while preserving readable font sizes and usable hit targets.
+- **Rich motion is purposeful.** Use short entrance transitions, subtle hover elevation, responsive feedback and progress cues. Respect `prefers-reduced-motion`.
+
+## Core tokens
+
+| Token | Light | Dark |
+|---|---|---|
+| Canvas | `#F5F8F6` | `#0E1916` |
+| Surface | `#FFFFFF` | `#15231E` |
+| Raised surface | `#FBFDFC` | `#1A2B24` |
+| Muted surface | `#EDF4F0` | `#20372D` |
+| Text | `#172923` | `#EDF6F0` |
+| Secondary text | `#63766D` | `#A5B9AE` |
+| Border | `#DCE8E1` | `#2A4035` |
+| Primary | `#087F5B` | `#28A879` |
+| Primary hover | `#066849` | `#3CBD8E` |
+| Danger | `#C13F48` | `#FF8585` |
+| Warning | `#A66A12` | `#F0C36F` |
+| Info | `#2563A8` | `#8BBCFF` |
+
+CSS custom properties live in `apps/web/src/app/uploader-redesign.css`. The final v2 block is authoritative and intentionally overrides earlier legacy theme layers.
+
+## Action semantics
+
+- **Primary / emerald:** create, save, upload, submit, confirm.
+- **Secondary / neutral:** cancel, back, close, low-emphasis actions.
+- **Danger / red:** delete, revoke, block, destructive confirmation.
+- **Warning / amber:** expiry, attention required, irreversible caution.
+- **Info / blue:** details, help, informational navigation.
+- **Success / green:** completed state and positive confirmation.
+
+A page should have one visually dominant primary action per decision area. Destructive actions must never be styled as primary emerald actions.
+
+## Dialogs and overlays
+
+- Form dialogs use a clear title, concise description, grouped fields and a stable footer.
+- Confirmation dialogs are short and name the consequence explicitly.
+- Destructive confirmations place the destructive action in the danger color and the cancel action in neutral styling.
+- Long dialogs scroll internally; their action footer remains visible.
+- Popovers and menus use the same surface, border, radius and elevation tokens.
+- Keyboard focus remains visible; Escape closes only when doing so will not silently discard important user input.
+
+## Density and motion
+
+- Compact mode reduces whitespace and card padding, not text size or essential control targets.
+- Motion uses the shared timing/easing tokens. Entrance and hover effects should communicate hierarchy or state, never delay task completion.
+- Every motion-heavy interaction has a reduced-motion fallback.
+
+## Accessibility and responsive behavior
+
+- Maintain readable contrast in both themes.
+- Use visible keyboard focus and preserve semantic button/link behavior.
+- Keep mobile targets comfortably tappable and allow wide tables to scroll horizontally.
+- Theme changes must update the document theme attribute and persist through the existing theme preference mechanism.
