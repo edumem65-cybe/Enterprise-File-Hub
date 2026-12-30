@@ -153,7 +153,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
               <option value="">انتخاب کاربر</option>
               {people.map((p) => <option key={p.id} value={p.id}>{p.kind === 'group' ? 'گروه: ' : ''}{p.firstName} {p.lastName} — {p.email}</option>)}
             </select>
-            <div className="sd-expiry-fields"><JalaliDatePicker value={expiry.slice(0,10)} placeholder="تاریخ انقضا (اختیاری)" onChange={(date) => setExpiry(date ? `${date}T${expiry.slice(11,16) || '23:59'}` : '')} /><input className="sd-input" type="time" value={expiry.slice(11,16)} disabled={!expiry.slice(0,10)} onChange={(e) => setExpiry(`${expiry.slice(0,10)}T${e.target.value}`)} aria-label="ساعت انقضا" /></div>
+            <div className="sd-expiry-fields"><JalaliDatePicker value={expiry.slice(0,10)} className="sd-input" placeholder="تاریخ انقضا (اختیاری)" onChange={(date) => setExpiry(date ? `${date}T${expiry.slice(11,16) || '23:59'}` : '')} /><input className="sd-input" type="time" value={expiry.slice(11,16)} disabled={!expiry.slice(0,10)} onChange={(e) => setExpiry(`${expiry.slice(0,10)}T${e.target.value}`)} aria-label="ساعت انقضا" /></div>
             <div className="sd-perms" role="group" aria-label="مجوزها">
               {perms.map((p) => (
                 <label key={p} className={selected.includes(p) ? 'sd-perm is-on' : 'sd-perm'}>
@@ -183,7 +183,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
           <section className="sd-section">
             <h3>لینک عمومی امن</h3>
             <form className="sd-form" onSubmit={createLink}>
-              <div className="sd-expiry-fields"><JalaliDatePicker value={linkExpiry.slice(0,10)} placeholder="تاریخ انقضای لینک" onChange={(date) => setLinkExpiry(date ? `${date}T${linkExpiry.slice(11,16) || '23:59'}` : '')} /><input className="sd-input" type="time" value={linkExpiry.slice(11,16)} disabled={!linkExpiry.slice(0,10)} onChange={(e) => setLinkExpiry(`${linkExpiry.slice(0,10)}T${e.target.value}`)} aria-label="ساعت انقضای لینک" /></div>
+              <div className="sd-expiry-fields"><JalaliDatePicker value={linkExpiry.slice(0,10)} className="sd-input" placeholder="تاریخ انقضای لینک" onChange={(date) => setLinkExpiry(date ? `${date}T${linkExpiry.slice(11,16) || '23:59'}` : '')} /><input className="sd-input" type="time" value={linkExpiry.slice(11,16)} disabled={!linkExpiry.slice(0,10)} onChange={(e) => setLinkExpiry(`${linkExpiry.slice(0,10)}T${e.target.value}`)} aria-label="ساعت انقضای لینک" /></div>
               <input className="sd-input" type="password" minLength={10} maxLength={128} placeholder="رمز لینک (اختیاری، حداقل ۱۰ نویسه)" value={linkPassword} onChange={(e) => setLinkPassword(e.target.value)} />
               <button className="btn primary" disabled={busy}>ساخت لینک</button>
             </form>
