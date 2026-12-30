@@ -724,3 +724,91 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .users-table .user-action-status.is-enable:hover:not(:disabled) { background:#d4f0df!important;border-color:#9ed8b7!important; }
 :root[data-theme="dark"] .app-shell .users-table .user-action-status.is-disable { color:#ffb8b2!important;background:#48262a!important;border-color:#69383d!important; }
 :root[data-theme="dark"] .app-shell .users-table .user-action-status.is-enable { color:#9ce2b8!important;background:#183c2d!important;border-color:#285b43!important; }
+
+
+/* Document-management panel: styles scoped to this module, without changing document workflows. */
+.app-shell .document-management-panel {
+  padding:clamp(14px,2vw,22px)!important;
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  background:var(--surface)!important;
+  box-shadow:var(--shadow-xs)!important;
+  min-width:0;
+}
+.app-shell .document-management-panel > .panel-head {
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line);
+}
+.app-shell .document-management-panel > .panel-head h3 {
+  margin:0 0 4px;color:var(--ink);font-size:17px;font-weight:750;
+}
+.app-shell .document-management-panel :is(.panel,.upload-row) {
+  border:1px solid var(--line)!important;border-radius:13px!important;
+  background:var(--surface-subtle)!important;
+}
+.app-shell .document-management-panel .form-grid {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px!important;
+  align-items:start;
+}
+.app-shell .document-management-panel .field {
+  display:grid;gap:7px;min-width:0;color:var(--ink-soft);font-size:12px;font-weight:650;
+}
+.app-shell .document-management-panel :is(.input,select.input,textarea.input) {
+  min-width:0;width:100%;min-height:42px;padding:9px 11px!important;
+  border:1px solid var(--line-strong)!important;border-radius:10px!important;
+  background:var(--surface)!important;color:var(--ink)!important;font:inherit;font-size:13px;
+}
+.app-shell .document-management-panel :is(.input,select.input,textarea.input):focus {
+  outline:0!important;border-color:var(--primary)!important;
+  box-shadow:0 0 0 4px rgba(23,107,88,.11)!important;
+}
+.app-shell .document-management-panel .toolbar {
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0;
+}
+.app-shell .document-management-panel .toolbar > .input { flex:1 1 180px; }
+.app-shell .document-management-panel .actions {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.app-shell .document-management-panel :is(.btn,.actions .btn) {
+  min-height:37px;border-radius:10px!important;padding:8px 12px!important;
+  font-size:12px!important;font-weight:680!important;
+  transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease!important;
+}
+.app-shell .document-management-panel .btn:not(:disabled):hover {
+  transform:translateY(-2px)!important;box-shadow:0 6px 14px rgba(17,65,48,.12)!important;
+}
+.app-shell .document-management-panel .btn:not(:disabled):active { transform:scale(.97)!important; }
+.app-shell .document-management-panel .btn.primary {
+  color:#fff!important;background:linear-gradient(135deg,#19765f,#125b49)!important;
+  border-color:#176b58!important;
+}
+.app-shell .document-management-panel .btn.danger {
+  color:#a53e3e!important;background:#fff0ef!important;border-color:#f1cfcb!important;
+}
+.app-shell .document-management-panel .upload-row {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 14px!important;margin:9px 0;min-width:0;
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.app-shell .document-management-panel .upload-row:hover {
+  border-color:var(--focus)!important;box-shadow:0 4px 12px rgba(17,65,48,.07);
+}
+.app-shell .document-management-panel .notice {
+  border-radius:12px!important;padding:11px 13px!important;line-height:1.85;
+}
+.app-shell .document-management-panel .divider { border-color:var(--line)!important;margin:16px 0; }
+.app-shell .document-management-panel input[type="checkbox"] { accent-color:var(--primary);width:16px;height:16px;vertical-align:middle; }
+.app-shell .document-management-panel :is(.field,label):has(input[type="checkbox"]) {
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+}
+:root[data-theme="dark"] .app-shell .document-management-panel .btn.danger {
+  color:#ffb8b2!important;background:#48262a!important;border-color:#69383d!important;
+}
+@media(max-width:680px) {
+  .app-shell .document-management-panel .form-grid { grid-template-columns:1fr; }
+  .app-shell .document-management-panel .upload-row { align-items:flex-start;flex-direction:column; }
+  .app-shell .document-management-panel .upload-row > .actions { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-shell .document-management-panel :is(.btn,.upload-row) { transition:none!important; }
+}
