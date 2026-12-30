@@ -8,12 +8,10 @@ import './ui-polish.css';
 import './ui-modern.css';
 import './experience-system.css';
 import './type-fixes.css';
-import './theme-warm.css';
 import './shell-frame.css';
-import './theme-light-v2.css';
-import './theme-light-sections.css';
 import './shell-desktop.css';
 import './uploader-redesign.css';
+import './workspace-modern.css';
 import { LocaleProvider } from '@/components/locale-provider';
 
 // Fonts are shipped with the code, so rendering never depends on a third-party font CDN.
