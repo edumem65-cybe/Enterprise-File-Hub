@@ -1348,3 +1348,32 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
  .app-shell .trash-table{min-width:680px}
 }
 @media(prefers-reduced-motion:reduce){.app-shell .loading-spinner{animation:none}}
+
+
+/* Audit timeline: filter chips, event rows and empty feedback */
+.app-shell .audit{display:grid;gap:14px;min-width:0;color:var(--text)}
+.app-shell .audit-tools{display:grid;gap:12px;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.app-shell .audit .chips{display:flex;gap:7px;flex-wrap:wrap}
+.app-shell .audit .chip{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:6px 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:11px;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
+.app-shell .audit .chip:hover,.app-shell .audit .chip.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));color:var(--accent)}
+.app-shell .audit .chip-count{font-size:10px;font-variant-numeric:tabular-nums;opacity:.8}
+.app-shell .audit-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.app-shell .audit-filters .search{flex:1 1 260px}
+.app-shell .audit-count{margin:0;color:var(--muted);font-size:11px}
+.app-shell .audit-day{min-width:0;padding:15px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.app-shell .audit-day-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;font-size:13px}
+.app-shell .audit-list{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+.app-shell .audit-item{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.app-shell .audit-body{display:grid;gap:5px;min-width:0;flex:1}
+.app-shell .audit-sentence{font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+.app-shell .audit-target{color:var(--accent);font-weight:700}
+.app-shell .audit-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:10px}
+.app-shell .audit-time{flex:0 0 auto;color:var(--muted);font-size:10px;white-space:nowrap}
+.app-shell .empty-state{display:grid;justify-items:center;gap:8px;padding:34px 16px;border:1px dashed var(--border);border-radius:15px;color:var(--muted);text-align:center}
+.app-shell .empty-state-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--surface-2);font-size:22px}
+@media(max-width:620px){
+ .app-shell .audit-tools{padding:12px}
+ .app-shell .audit-filters>*{flex:1 1 100%}
+ .app-shell .audit-item{flex-direction:column}
+ .app-shell .audit-time{white-space:normal}
+}
