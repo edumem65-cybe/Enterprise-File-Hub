@@ -176,7 +176,7 @@ test('real @real: PostgreSQL, filesystem storage and background scanner work thr
   await page.getByLabel('ایمیل سازمانی').fill('e2e-admin@example.test');
   await page.getByLabel('گذرواژه').fill('Real-E2E-Password-2026!');
   await page.getByRole('button', { name: 'ورود امن' }).click();
-  await expect(page.getByRole('heading', { name: 'مدیریت فایل‌ها' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'فایل‌های من' })).toBeVisible();
 
   const eicar = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
   await page.getByLabel('↑ بارگذاری فایل').setInputFiles([
