@@ -60,7 +60,7 @@ function startOfPersianMonth(anchor: Date): Date {
 
 function addPersianMonths(anchor: Date, amount: number): Date {
   const shifted = new Date(anchor);
-  shifted.setDate(shifted.getDate() + amount * 31);
+  shifted.setDate(shifted.getDate() + amount * 35);
   return shifted;
 }
 
