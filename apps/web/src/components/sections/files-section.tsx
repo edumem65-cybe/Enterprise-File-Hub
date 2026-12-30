@@ -263,7 +263,7 @@ export function FilesSection() {
         <label className="ui-search">
           <Icon name="search" size={17} />
           <input type="search" placeholder="نام فایل، پسوند یا بخشی از نام را بنویسید…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="جست‌وجو در نام فایل و پوشه" />
-          {query && <button type="button" className="ui-search-clear" aria-label="پاک کردن جست‌وجو" onClick={() => setQuery('')}><Icon name="close" size={15} /></button>}
+          {query && <button type="button" className="ui-search-clear" aria-label="پاک کردن جست‌وجو" onClick={() => setQuery('')}>×</button>}
         </label>
         <label className="ui-select">
           <span className="sr-only">مرتب‌سازی</span>
@@ -313,7 +313,7 @@ export function FilesSection() {
 
       <div className="ui-results-bar" aria-live="polite">
         <span>{fa(folders.length + files.length)} مورد در این نما</span>
-        {(query || activeFilters > 0) && <button type="button" onClick={clearFilters}><Icon name="close" size={14} /> پاک‌کردن جست‌وجو و فیلترها</button>}
+        {(query || activeFilters > 0) && <button type="button" onClick={clearFilters}>× پاک‌کردن جست‌وجو و فیلترها</button>}
       </div>
 
       {selectedIds.length > 0 && (
