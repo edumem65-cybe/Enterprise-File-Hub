@@ -1004,7 +1004,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .quar-item { gap:12px;padding:13px 15px; }
 .app-shell .quar-body { min-width:0; }
 .app-shell .quar-body strong { overflow-wrap:anywhere; }
-.app-shell .quar-state { flex:0 0 auto;white-space:nowrap; }
+.app-shell .quar-item :is(.badge,.status-pill) { flex:0 0 auto;white-space:nowrap; }
 .app-shell .quar-empty { padding:34px 18px; }
 
 /* Security scan: progress and verdict hierarchy */
@@ -1020,7 +1020,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .scs-bar { height:8px;border-radius:999px;overflow:hidden; }
 .app-shell .scs-bar span { border-radius:inherit;transition:width .4s ease; }
 .app-shell .scs-verdict { min-width:110px; }
-.app-shell .scs-pill { min-height:27px;display:inline-flex;align-items:center;justify-content:center;padding:4px 10px;border-radius:999px;font-weight:750; }
+.app-shell .scs-verdict { display:inline-flex;align-items:center;justify-content:center;padding:5px 10px;border-radius:999px;font-weight:750; }
 
 /* Audit log */
 .app-shell .audit { display:grid;gap:14px; }
@@ -1034,7 +1034,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
 .app-shell .audit-item { gap:12px;padding:13px 0; }
 .app-shell .audit-body { min-width:0; }
 .app-shell .audit-body :is(p,strong,span) { overflow-wrap:anywhere; }
-.app-shell .audit-outcome { display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;font-weight:700; }
+.app-shell .audit-meta { display:flex;align-items:center;gap:7px;flex-wrap:wrap; }
 .app-shell .audit-time { flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums; }
 
 /* Profile and quota */
@@ -1085,7 +1085,7 @@ html,body,.app-shell { background:var(--bg)!important; color:var(--ink)!importan
   .app-shell .profile-session > .btn { margin-inline-start:auto; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card,.ld-row,.ld-bar-track span,.dash-bar-track span,.scs-bar span,.profile-bar span) {
+  .app-shell :is(.ld-card,.dash-card,.quar-card,.scs-card,.audit-day,.profile-card,.ld-row,.ld-scope button,.dash-bar-track span,.scs-bar span,.profile-bar span) {
     transition:none!important;animation:none!important;
   }
   .app-shell :is(.ld-section,.quar-section,.scs-section,.dash-section,.audit,.profile-grid) :is(button,.btn):not(:disabled):hover { transform:none; }
