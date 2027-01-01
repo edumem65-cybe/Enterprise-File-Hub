@@ -1,0 +1,61 @@
+/* Fixes from review: numbers use the text font (the heading font has no Persian zero glyph),
+   publication toolbar and row layout, trash action row. Loaded last. */
+
+/* Numbers in stat cards: text font, tabular, never the decorative heading face */
+.app-shell .ld-stat strong,
+.app-shell .users-stat strong,
+.app-shell .trash-stat strong,
+.app-shell .quar-stat strong,
+.app-shell .shared-stat strong,
+.app-shell .scs-stat strong,
+.app-shell .dash-total strong,
+.app-shell .profile-pct {
+  font-family: var(--font-body-stack, 'Vazirmatn', Tahoma, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Publications: head note, toolbar and rows */
+.app-shell .pb-head { margin-bottom: 12px; font-size: 14px; }
+.app-shell .pb-head a { color: var(--ink-accent, #a8371f); text-decoration: underline; text-underline-offset: 3px; }
+.app-shell .pb-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.app-shell .pb-toolbar .ld-scope { flex-wrap: wrap; }
+.app-shell .pb-search { flex: 1 1 240px; min-width: 200px; max-width: 360px; }
+.app-shell .pb-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  align-items: center;
+}
+.app-shell .pb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  grid-column: 1 / -1;
+}
+.app-shell .pb-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.app-shell .pb-row .ld-edit { grid-column: 1 / -1; }
+
+/* Trash: action buttons in one row */
+.app-shell .trash-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.app-shell .trash-actions .btn { white-space: nowrap; }
+.app-shell .trash-table .col-actions { width: auto; min-width: 180px; }
+
+@media (max-width: 820px) {
+  .app-shell .pb-row { grid-template-columns: 1fr; }
+  .app-shell .pb-actions { justify-content: flex-start; }
+  .app-shell .pb-search { max-width: none; flex-basis: 100%; }
+}

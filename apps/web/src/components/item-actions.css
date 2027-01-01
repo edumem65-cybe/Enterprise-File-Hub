@@ -1,0 +1,65 @@
+/* Visible item actions: an icon-only button row on cards and in table rows, replacing the hidden menu.
+   Each button has a label and a tooltip; the danger action is coloured, not hidden. */
+
+.ia-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ui-card .ia-row { margin-top: 8px; padding-top: 10px; border-top: 1px solid #f0e7dc; }
+.ui-table .ia-row { justify-content: flex-start; flex-wrap: nowrap; }
+
+.ia-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid #e3d6c7;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #5e4d42;
+  cursor: pointer;
+  transition: background-color .18s, border-color .18s, color .18s, transform .18s;
+}
+.ia-btn:hover:not(:disabled) {
+  background: #faf1e7;
+  border-color: #d8c3ad;
+  color: #a8371f;
+  transform: translateY(-1px);
+}
+.ia-btn:active:not(:disabled) { transform: translateY(0); }
+.ia-btn:disabled { opacity: .4; cursor: not-allowed; }
+.ia-btn.is-danger { color: #b2412d; }
+.ia-btn.is-danger:hover:not(:disabled) { background: #fbe9e3; border-color: #ebc1b3; color: #a8371f; }
+.ia-btn:focus-visible { outline: 2px solid #c24a2e; outline-offset: 2px; }
+
+/* Tooltip on hover/focus, in Persian, without extra markup */
+.ia-btn { position: relative; }
+.ia-btn:hover::after,
+.ia-btn:focus-visible::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  inset-inline-start: 50%;
+  transform: translateX(50%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #2b1c14;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 40;
+}
+
+@media (max-width: 480px) {
+  .ia-btn { width: 36px; height: 36px; }
+  .ui-card .ia-row { justify-content: flex-start; }
+}
+
+:root[data-theme="dark"] .ia-btn { background: #241b17; border-color: #3a2c24; color: #cdb9aa; }
+:root[data-theme="dark"] .ia-btn:hover:not(:disabled) { background: #2d211b; border-color: #5a4438; color: #f0a68f; }
+:root[data-theme="dark"] .ui-card .ia-row { border-top-color: #3a2c24; }
